@@ -1,0 +1,63 @@
+from functools import lru_cache
+from pathlib import Path
+import os
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+class Settings:
+    """Application settings loaded from environment variables (server-side only)."""
+
+    def __init__(self) -> None:
+        self.project_root: Path = PROJECT_ROOT
+        self.sarvam_api_key: str = os.getenv("SARVAM_API_KEY", "").strip()
+        self.sarvam_base_url: str = os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").strip().rstrip("/")
+        self.content_studio_enabled: bool = os.getenv("CONTENT_STUDIO_ENABLED", "true").lower() in ("1", "true", "yes")
+        self.voice_cloning_enabled: bool = os.getenv("VOICE_CLONING_ENABLED", "true").lower() in ("1", "true", "yes")
+        self.dubbing_enabled: bool = os.getenv("DUBBING_ENABLED", "false").lower() in ("1", "true", "yes")
+
+        raw_db = os.getenv("DATABASE_URL", "sqlite:///./data/smritiya.db").strip()
+        if raw_db.startswith("sqlite:///"):
+            rel_path = raw_db.replace("sqlite:///", "", 1)
+            db_path = Path(rel_path)
+            if not db_path.is_absolute():
+                db_path = PROJECT_ROOT / "backend" / db_path
+            self.db_path: Path = db_path
+        else:
+            self.db_path = PROJECT_ROOT / "backend" / "data" / "smritiya.db"
+
+        raw_storage = os.getenv("STORAGE_DIR", "./storage").strip()
+        storage_path = Path(raw_storage)
+        if not storage_path.is_absolute():
+            storage_path = PROJECT_ROOT / "backend" / storage_path
+        self.storage_dir: Path = storage_path
+        self.originals_dir: Path = storage_path / "originals"
+        self.generated_dir: Path = storage_path / "generated"
+        self.voice_samples_dir: Path = storage_path / "voice_samples"
+
+        self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "25"))
+        self.max_upload_bytes: int = self.max_upload_mb * 1024 * 1024
+        self.backend_host: str = os.getenv("BACKEND_HOST", "127.0.0.1")
+        self.backend_port: int = int(os.getenv("BACKEND_PORT", "8000"))
+
+        cors_raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+        self.cors_origins: list[str] = [o.strip() for o in cors_raw.split(",") if o.strip()]
+
+    @property
+    def has_api_key(self) -> bool:
+        return bool(self.sarvam_api_key)
+
+    def ensure_directories(self) -> None:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.originals_dir.mkdir(parents=True, exist_ok=True)
+        self.generated_dir.mkdir(parents=True, exist_ok=True)
+        self.voice_samples_dir.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    settings = Settings()
+    settings.ensure_directories()
+    return settings

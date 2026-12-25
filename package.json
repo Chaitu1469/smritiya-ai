@@ -1,0 +1,13 @@
+{
+  "name": "smritiya-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Smritiya AI — Every Voice Holds a Memory. Built for the Sarvam AI Year-End Hackathon (Resolution 06: Call Family More).",
+  "scripts": {
+    "dev": "python scripts/dev.py",
+    "dev:backend": "backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --reload --reload-dir backend/app --host 127.0.0.1 --port 8000",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix frontend run test && backend/.venv/Scripts/python.exe -m pytest tests"
+  }
+}
