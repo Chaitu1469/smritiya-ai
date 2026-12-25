@@ -19,22 +19,22 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/45 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="consent-modal-title"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-sand bg-ivory p-6 shadow-card">
+      <div className="album-book-cover w-full max-w-lg p-6 sm:p-7">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest-soft text-forest">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-olive/35 bg-olive-soft text-olive-dark">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h2 id="consent-modal-title" className="font-serif text-lg font-semibold text-espresso">
-                Voice Cloning Consent & Rights
+              <h2 id="consent-modal-title" className="font-serif text-xl font-semibold text-ink">
+                Voice Cloning Consent &amp; Rights
               </h2>
-              <p className="text-xs text-umber">
+              <p className="font-sans text-xs text-sepia">
                 Required before creating or synthesizing any voice clone.
               </p>
             </div>
@@ -42,16 +42,16 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-umber hover:bg-cream"
+            className="rounded-lg p-1.5 text-sepia hover:bg-aged/60"
             aria-label="Close consent dialog"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-4 text-sm text-espresso">
+        <div className="space-y-4 font-sans text-sm text-ink">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-umber">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sepia">
               Speaker Giving Permission
             </label>
             <input
@@ -63,24 +63,24 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             />
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-xl border border-sand bg-white p-3.5">
+          <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-card p-3.5">
             <input
               type="checkbox"
               checked={hasPermission}
               onChange={(e) => setHasPermission(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-sand text-forest focus:ring-forest"
+              className="mt-1 h-4 w-4 rounded border-warmborder text-olive focus:ring-olive"
             />
             <span>
               I confirm that <strong>{name.trim() || 'the speaker'}</strong> gave explicit consent to record, process, and clone their voice solely for private family storytelling, and I hold rights to use this audio.
             </span>
           </label>
 
-          <label className="flex items-start gap-2.5 rounded-xl border border-sand bg-white p-3.5">
+          <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-card p-3.5">
             <input
               type="checkbox"
               checked={understandsAiLabel}
               onChange={(e) => setUnderstandsAiLabel(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-sand text-forest focus:ring-forest"
+              className="mt-1 h-4 w-4 rounded border-warmborder text-olive focus:ring-olive"
             />
             <span>
               I understand generated speech will always be clearly labeled as <strong>AI-Generated Audio</strong>, kept separate from original recordings, and can be revoked anytime.

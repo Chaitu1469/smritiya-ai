@@ -118,46 +118,47 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <h1 className="font-serif text-3xl font-semibold text-espresso">
+        <p className="font-hand text-lg text-olive-dark">✦ Family Trust &amp; Stewardship</p>
+        <h1 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
           Privacy, Consent &amp; Voice Governance
         </h1>
-        <p className="max-w-2xl text-sm text-umber">
+        <p className="max-w-2xl text-sm leading-relaxed text-sepia">
           Family voices are sacred. Smritiya AI stores recordings locally, keeps API keys strictly on the backend, never trains models on your audio, and enforces explicit consent and one-click revocation for voice cloning.
         </p>
       </div>
 
       <section className="grid gap-4 md:grid-cols-3">
         <div className="smritiya-card space-y-2 p-5">
-          <Lock className="h-5 w-5 text-forest" />
-          <h2 className="font-serif text-lg font-semibold">Private Storage &amp; Key Safety</h2>
-          <p className="text-sm text-umber">
-            Recordings are stored locally in separated <code>originals/</code> and <code>generated/</code> directories. Sarvam keys never touch browser code.
+          <Lock className="h-5 w-5 text-olive" />
+          <h2 className="font-serif text-xl font-semibold text-ink">Private Storage &amp; Key Safety</h2>
+          <p className="text-sm leading-relaxed text-sepia">
+            Recordings are stored locally in separated <code className="rounded bg-paper px-1 text-xs">originals/</code> and <code className="rounded bg-paper px-1 text-xs">generated/</code> directories. Sarvam keys never touch browser code.
           </p>
         </div>
         <div className="smritiya-card space-y-2 p-5">
-          <ShieldCheck className="h-5 w-5 text-forest" />
-          <h2 className="font-serif text-lg font-semibold">Explicit Voice Consent</h2>
-          <p className="text-sm text-umber">
+          <ShieldCheck className="h-5 w-5 text-olive" />
+          <h2 className="font-serif text-xl font-semibold text-ink">Explicit Voice Consent</h2>
+          <p className="text-sm leading-relaxed text-sepia">
             Content Studio voice cloning is locked until the speaker confirms permission and rights. Generated speech is always labeled AI-Generated Audio.
           </p>
         </div>
         <div className="smritiya-card space-y-2 p-5">
-          <CheckCircle2 className="h-5 w-5 text-forest" />
-          <h2 className="font-serif text-lg font-semibold">Honest Integration Matrix</h2>
-          <p className="text-sm text-umber">
+          <CheckCircle2 className="h-5 w-5 text-gold-dark" />
+          <h2 className="font-serif text-xl font-semibold text-ink">Honest Integration Matrix</h2>
+          <p className="text-sm leading-relaxed text-sepia">
             Sarvam API key:{' '}
-            <strong>{capabilities?.sarvam_api_configured ? 'Configured' : 'Awaiting .env key'}</strong>.
+            <strong className="text-walnut">{capabilities?.sarvam_api_configured ? 'Configured' : 'Awaiting .env key'}</strong>.
             No fabricated transcripts, summaries, or cloned voices are ever simulated.
           </p>
         </div>
       </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <form onSubmit={handleOpenConsent} className="smritiya-card space-y-4 p-6">
-          <h2 className="font-serif text-xl font-semibold text-espresso">
+        <form onSubmit={handleOpenConsent} className="album-book-cover space-y-4 p-6">
+          <h2 className="border-b border-warmborder/70 pb-2 font-serif text-2xl font-semibold text-ink">
             Register Consented Family Voice Profile
           </h2>
-          <p className="text-xs text-umber">
+          <p className="font-sans text-xs text-sepia">
             Provide a clean 10–15 second reference clip (minimum 5 seconds) to enable authorized Content Studio voice cloning.
           </p>
 
@@ -190,9 +191,9 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
             ))}
           </select>
 
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-sand bg-ivory p-4 text-sm">
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-warmborder bg-card/85 p-4 font-sans text-sm transition hover:border-terracotta">
             <Upload className="h-5 w-5 text-terracotta" />
-            <span className="text-espresso">
+            <span className="text-ink">
               {sampleFile ? sampleFile.name : 'Choose 10–15s WAV/MP3 reference clip...'}
             </span>
             <input
@@ -211,14 +212,14 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
         </form>
 
         <div className="space-y-4">
-          <h2 className="font-serif text-xl font-semibold text-espresso">
+          <h2 className="font-serif text-2xl font-semibold text-ink">
             Authorized Voice Profiles ({profiles.length})
           </h2>
 
           {loading ? (
-            <div className="smritiya-surface p-6 text-sm text-umber">Loading voice profiles...</div>
+            <div className="smritiya-surface p-6 font-sans text-sm text-sepia">Loading voice profiles...</div>
           ) : profiles.length === 0 ? (
-            <div className="smritiya-surface p-6 text-sm text-umber">
+            <div className="letter-paper p-6 text-sm text-sepia">
               No voice cloning profiles created yet. You can still use Standard AI Narration (Bulbul) without cloning any voice.
             </div>
           ) : (
@@ -226,20 +227,20 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
               <div key={p.id} className="smritiya-card space-y-3 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-serif text-lg font-semibold text-espresso">
+                    <h3 className="font-serif text-xl font-semibold text-ink">
                       {p.family_member_name}
                     </h3>
-                    <p className="text-xs text-umber">
+                    <p className="font-sans text-xs text-sepia">
                       {[p.relationship, getLanguageLabel(p.language_code)].filter(Boolean).join(' · ')}
                     </p>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-semibold ${
                       p.status === 'active'
-                        ? 'bg-forest-soft text-forest'
+                        ? 'bg-olive-soft text-olive-dark'
                         : p.status === 'failed'
                           ? 'bg-terracotta-soft text-terracotta-dark'
-                          : 'bg-cream text-umber'
+                          : 'border border-warmborder bg-paper text-sepia'
                     }`}
                   >
                     {p.status === 'active'
@@ -250,10 +251,12 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
                   </span>
                 </div>
 
-                <p className="text-xs text-umber">{p.consent_statement}</p>
+                <p className="text-xs leading-relaxed text-sepia">{p.consent_statement}</p>
 
                 {p.error_message && (
-                  <p className="rounded-lg bg-cream px-3 py-2 text-xs text-umber">{p.error_message}</p>
+                  <p className="rounded-lg border border-warmborder bg-paper px-3 py-2 font-sans text-xs text-sepia">
+                    {p.error_message}
+                  </p>
                 )}
 
                 <AudioWaveformPlayer
@@ -274,7 +277,7 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
                   <button
                     type="button"
                     onClick={() => void handleRevoke(p)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-terracotta/40 px-3 py-1.5 text-xs font-semibold text-terracotta-dark hover:bg-terracotta-soft"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-terracotta/45 bg-paper px-3 py-1.5 font-sans text-xs font-semibold text-terracotta-dark hover:bg-terracotta-soft"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Revoke Consent &amp; Delete

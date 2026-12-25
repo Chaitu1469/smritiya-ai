@@ -117,7 +117,7 @@ export function VoiceBridgePage() {
   }
 
   if (loading) {
-    return <div className="smritiya-surface p-8 text-center text-sm text-umber">Loading Multilingual Voice Bridge...</div>
+    return <div className="smritiya-surface p-8 text-center font-sans text-sm text-sepia">Loading Multilingual Voice Bridge...</div>
   }
 
   if (!memory) {
@@ -129,21 +129,22 @@ export function VoiceBridgePage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to={`/memories/${memory.id}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-umber hover:text-espresso">
+        <Link to={`/memories/${memory.id}`} className="inline-flex items-center gap-1.5 font-sans text-sm font-medium text-sepia hover:text-ink">
           <ArrowLeft className="h-4 w-4" />
           Back to {memory.title}
         </Link>
-        <Link to="/privacy" className="text-xs font-semibold text-forest hover:underline">
+        <Link to="/privacy" className="font-sans text-xs font-semibold text-olive-dark hover:underline">
           Manage Voice Consent &amp; Revocation →
         </Link>
       </div>
 
       <div className="space-y-1">
-        <h1 className="font-serif text-3xl font-semibold text-espresso">
+        <p className="font-hand text-lg text-terracotta-dark">✦ Across Generations &amp; Tongues</p>
+        <h1 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
           Multilingual Voice Bridge
         </h1>
-        <p className="text-sm text-umber">
-          Source Language: <strong>{getLanguageLabel(memory.detected_language || memory.spoken_language)}</strong>. Original recordings always stay separate and untouched.
+        <p className="text-sm text-sepia">
+          Source Language: <strong className="text-walnut">{getLanguageLabel(memory.detected_language || memory.spoken_language)}</strong>. Original recordings always remain separate and untouched.
         </p>
       </div>
 
@@ -153,8 +154,12 @@ export function VoiceBridgePage() {
         downloadFilename={memory.original_filename}
       />
 
+      <div className="heirloom-divider font-sans text-xs uppercase tracking-[0.18em]">
+        <span>✦ Bridging Voices Across Languages ✦</span>
+      </div>
+
       {!hasText && (
-        <div className="rounded-2xl border border-amberwarm/35 bg-cream p-4 text-sm text-espresso">
+        <div className="rounded-xl border border-gold/45 bg-paper p-4 font-sans text-sm text-ink">
           This memory has no transcript or story text yet.{' '}
           <Link to={`/memories/${memory.id}`} className="font-semibold text-terracotta-dark underline">
             Transcribe or enter text on the memory page first
@@ -165,12 +170,12 @@ export function VoiceBridgePage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <form onSubmit={handleGenerate} className="smritiya-card space-y-5 p-6">
-          <h2 className="font-serif text-xl font-semibold text-espresso">
+          <h2 className="border-b border-warmborder/70 pb-2 font-serif text-2xl font-semibold text-ink">
             Translate &amp; Speak Across Languages
           </h2>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-umber">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Target Language
             </label>
             <select
@@ -186,12 +191,12 @@ export function VoiceBridgePage() {
             </select>
           </div>
 
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wide text-umber">
+          <div className="space-y-2.5">
+            <label className="block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Audio Synthesis Mode (Honest &amp; Consent-Gated)
             </label>
 
-            <label className="flex items-start gap-2.5 rounded-xl border border-sand bg-ivory p-3.5 text-sm">
+            <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-paper p-3.5 text-sm">
               <input
                 type="radio"
                 name="bridgeMode"
@@ -201,16 +206,16 @@ export function VoiceBridgePage() {
                 className="mt-1"
               />
               <div>
-                <p className="font-semibold text-espresso">
+                <p className="font-sans font-semibold text-ink">
                   Consented Voice Clone (Sarvam Content Studio IVC)
                 </p>
-                <p className="text-xs text-umber">
+                <p className="mt-0.5 text-xs text-sepia">
                   Preserves the family member&apos;s voice identity across 12 languages when explicit consent and a registered sample exist.
                 </p>
               </div>
             </label>
 
-            <label className="flex items-start gap-2.5 rounded-xl border border-sand bg-ivory p-3.5 text-sm">
+            <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-paper p-3.5 text-sm">
               <input
                 type="radio"
                 name="bridgeMode"
@@ -220,16 +225,16 @@ export function VoiceBridgePage() {
                 className="mt-1"
               />
               <div>
-                <p className="font-semibold text-espresso">
+                <p className="font-sans font-semibold text-ink">
                   Standard AI Narrator (Bulbul Fallback)
                 </p>
-                <p className="text-xs text-umber">
+                <p className="mt-0.5 text-xs text-sepia">
                   Natural Indian-language narrator without cloning anyone&apos;s personal voice. Always clearly labeled AI-generated.
                 </p>
               </div>
             </label>
 
-            <label className="flex items-start gap-2.5 rounded-xl border border-sand bg-ivory p-3.5 text-sm">
+            <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-paper p-3.5 text-sm">
               <input
                 type="radio"
                 name="bridgeMode"
@@ -239,8 +244,8 @@ export function VoiceBridgePage() {
                 className="mt-1"
               />
               <div>
-                <p className="font-semibold text-espresso">Translated Text Only</p>
-                <p className="text-xs text-umber">
+                <p className="font-sans font-semibold text-ink">Translated Text Only</p>
+                <p className="mt-0.5 text-xs text-sepia">
                   Translate the story cleanly using Sarvam 105B with zero synthesized audio.
                 </p>
               </div>
@@ -248,15 +253,15 @@ export function VoiceBridgePage() {
           </div>
 
           {bridgeMode === 'cloned_voice' && (
-            <div className="space-y-3 rounded-2xl border border-forest/25 bg-forest-soft/45 p-4 text-sm">
+            <div className="space-y-3 rounded-xl border border-olive/35 bg-olive-soft/60 p-4 text-sm">
               <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-forest">
+                <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-olive-dark">
                   Consented Voice Profile
                 </label>
                 <select
                   value={selectedProfileId}
                   onChange={(e) => setSelectedProfileId(e.target.value)}
-                  className="input-field bg-white"
+                  className="input-field bg-paper"
                 >
                   <option value="">Select a consented profile...</option>
                   {profiles.map((p) => (
@@ -273,8 +278,8 @@ export function VoiceBridgePage() {
                 </select>
               </div>
 
-              <div className="rounded-xl border border-sand bg-white p-3 text-xs">
-                <p className="mb-1.5 font-semibold text-espresso">
+              <div className="rounded-lg border border-warmborder bg-paper p-3 font-sans text-xs">
+                <p className="mb-1.5 font-semibold text-ink">
                   Need to add a 10–15s consented sample for {memory.family_member_name || 'this speaker'}?
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -297,7 +302,7 @@ export function VoiceBridgePage() {
                 </div>
               </div>
 
-              <label className="flex items-start gap-2 text-xs text-espresso">
+              <label className="flex items-start gap-2 font-sans text-xs text-ink">
                 <input
                   type="checkbox"
                   checked={consentChecked}
@@ -321,24 +326,24 @@ export function VoiceBridgePage() {
 
         {/* Generated Outputs Column */}
         <div className="space-y-4">
-          <h2 className="font-serif text-xl font-semibold text-espresso">
+          <h2 className="font-serif text-2xl font-semibold text-ink">
             Generated Translations &amp; Audio ({outputs.length})
           </h2>
 
           {outputs.length === 0 ? (
-            <div className="smritiya-surface p-8 text-center text-sm text-umber">
+            <div className="letter-paper p-8 text-center text-sm text-sepia">
               No Voice Bridge outputs generated for this memory yet. Choose a target language on the left to translate or dub this story.
             </div>
           ) : (
             outputs.map((out) => (
-              <div key={out.id} className="smritiya-card space-y-4 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <div key={out.id} className="letter-paper space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/70 pb-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2.5 py-0.5 text-xs font-semibold text-terracotta-dark">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-terracotta-soft px-2.5 py-0.5 font-sans text-xs font-semibold text-terracotta-dark">
                       <Sparkles className="h-3 w-3" />
                       {getLanguageLabel(out.source_language)} → {getLanguageLabel(out.target_language)}
                     </span>
-                    <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-medium text-umber">
+                    <span className="rounded border border-warmborder bg-card px-2.5 py-0.5 font-sans text-[11px] font-medium text-sepia">
                       {out.audio_provider === 'content-studio-ivc'
                         ? 'Content Studio IVC'
                         : out.audio_provider === 'bulbul:v4-flash'
@@ -349,7 +354,7 @@ export function VoiceBridgePage() {
                   <button
                     type="button"
                     onClick={() => void handleDeleteOutput(out.id)}
-                    className="rounded-lg p-1.5 text-umber hover:bg-cream hover:text-terracotta-dark"
+                    className="rounded-lg p-1.5 text-sepia hover:bg-aged/60 hover:text-terracotta-dark"
                     aria-label="Delete generated output"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -357,10 +362,12 @@ export function VoiceBridgePage() {
                 </div>
 
                 {out.error_message && (
-                  <p className="rounded-xl bg-cream px-3 py-2 text-xs text-umber">{out.error_message}</p>
+                  <p className="rounded-lg border border-warmborder bg-card px-3 py-2 font-sans text-xs text-sepia">
+                    {out.error_message}
+                  </p>
                 )}
 
-                <p className="whitespace-pre-wrap rounded-xl bg-ivory p-3.5 text-sm leading-relaxed text-espresso">
+                <p className="whitespace-pre-wrap rounded-lg border border-warmborder/60 bg-paper/90 p-3.5 text-sm leading-relaxed text-ink">
                   {out.translated_text}
                 </p>
 

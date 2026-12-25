@@ -56,23 +56,41 @@ export function VaultPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl font-semibold text-espresso">Family Memory Vault</h1>
-          <p className="mt-1 text-sm text-umber">
-            Search across spoken stories, family members, languages, and preserved transcripts.
+    <div className="space-y-7">
+      <div className="album-book-cover grid items-center gap-6 p-6 sm:p-8 lg:grid-cols-12">
+        <div className="space-y-2 lg:col-span-8">
+          <p className="font-hand text-lg text-terracotta-dark">✦ Family Photo &amp; Story Archive</p>
+          <h1 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
+            Family Memory Vault
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-sepia">
+            Search across spoken stories, family members, languages, and preserved transcripts arranged like pages in your family album.
           </p>
+          <div className="pt-2">
+            <Link to="/record" className="btn-primary">
+              <Mic className="h-4 w-4" />
+              Add Memory
+            </Link>
+          </div>
         </div>
-        <Link to="/record" className="btn-primary">
-          <Mic className="h-4 w-4" />
-          Add Memory
-        </Link>
+
+        <div className="hidden lg:col-span-4 lg:block">
+          <div className="vintage-photo-frame rotate-[1.25deg]">
+            <img
+              src="/assets/heirloom-gathering.jpg"
+              alt="Three generations of an Indian family laughing together over chai"
+              className="vintage-photo-img aspect-[16/10] rounded-[2px]"
+            />
+            <p className="mt-1.5 text-center font-hand text-sm text-sepia">
+              Every generation&apos;s voice preserved
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="smritiya-surface grid gap-3 p-4 md:grid-cols-4">
         <div className="relative md:col-span-2">
-          <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-umber" />
+          <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-sepia" />
           <input
             type="search"
             value={query}
@@ -114,29 +132,31 @@ export function VaultPage() {
       <ErrorAlert message={error} onRetry={() => void loadMemories()} />
 
       {loading ? (
-        <div className="smritiya-surface p-8 text-center text-sm text-umber">
-          Searching your family vault...
+        <div className="smritiya-surface p-8 text-center font-sans text-sm text-sepia">
+          Searching your family album...
         </div>
       ) : memories.length === 0 ? (
-        <div className="smritiya-surface flex flex-col items-center gap-3 p-10 text-center">
-          <BookOpen className="h-8 w-8 text-terracotta" />
-          <h2 className="font-serif text-xl font-semibold text-espresso">No matching memories found</h2>
-          <p className="max-w-md text-sm text-umber">
+        <div className="letter-paper flex flex-col items-center gap-3 p-10 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-gold/40 bg-card text-terracotta">
+            <BookOpen className="h-6 w-6" />
+          </div>
+          <h2 className="font-serif text-2xl font-semibold text-ink">No matching memories found</h2>
+          <p className="max-w-md text-sm text-sepia">
             {query || languageFilter !== 'all' || topicFilter !== 'all'
               ? 'Try clearing your search or language/topic filters.'
               : 'Record or upload your first family story to begin building your vault.'}
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {memories.map((m) => (
-            <article key={m.id} className="smritiya-card flex flex-col justify-between p-5">
+            <article key={m.id} className="album-book-cover flex flex-col justify-between p-6">
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-umber">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/70 pb-2.5">
+                  <span className="rounded border border-warmborder bg-card px-2.5 py-0.5 font-sans text-xs font-medium text-walnut">
                     {getLanguageLabel(m.detected_language || m.spoken_language)}
                   </span>
-                  <span className="text-xs text-umber">
+                  <span className="font-sans text-xs text-sepia">
                     {new Date(m.created_at).toLocaleDateString()} · {formatDuration(m.duration_seconds)}
                   </span>
                 </div>
@@ -144,18 +164,18 @@ export function VaultPage() {
                 <div>
                   <Link
                     to={`/memories/${m.id}`}
-                    className="font-serif text-xl font-semibold text-espresso hover:text-terracotta-dark"
+                    className="font-serif text-2xl font-semibold text-ink hover:text-terracotta-dark"
                   >
                     {m.title}
                   </Link>
                   {(m.family_member_name || m.relationship) && (
-                    <p className="text-xs font-medium text-umber">
+                    <p className="font-hand text-base text-walnut">
                       {[m.family_member_name, m.relationship].filter(Boolean).join(' · ')}
                     </p>
                   )}
                 </div>
 
-                <p className="line-clamp-3 text-sm leading-relaxed text-umber">
+                <p className="line-clamp-3 text-sm leading-relaxed text-sepia">
                   {m.short_summary ||
                     m.edited_transcript ||
                     m.transcript ||
@@ -167,7 +187,7 @@ export function VaultPage() {
                     {m.topics.slice(0, 4).map((topic) => (
                       <span
                         key={topic}
-                        className="rounded-lg bg-forest-soft px-2 py-0.5 text-xs font-medium text-forest"
+                        className="rounded border border-olive/30 bg-olive-soft px-2 py-0.5 font-sans text-xs font-medium text-olive-dark"
                       >
                         {topic}
                       </span>
@@ -176,14 +196,14 @@ export function VaultPage() {
                 )}
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-sand/80 pt-3">
-                <Link to={`/memories/${m.id}`} className="text-sm font-semibold text-terracotta-dark hover:underline">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-warmborder/80 pt-3">
+                <Link to={`/memories/${m.id}`} className="font-sans text-sm font-medium text-terracotta-dark hover:underline">
                   Open Details &amp; Voice Bridge →
                 </Link>
                 <div className="flex items-center gap-2">
                   <a
                     href={`/api/memories/${m.id}/export?format=markdown`}
-                    className="rounded-lg border border-sand bg-white p-1.5 text-umber hover:text-espresso"
+                    className="rounded-lg border border-warmborder bg-paper p-1.5 text-sepia hover:bg-aged/70 hover:text-ink"
                     title="Export Markdown"
                     aria-label={`Export ${m.title}`}
                   >
@@ -192,7 +212,7 @@ export function VaultPage() {
                   <button
                     type="button"
                     onClick={() => void handleDelete(m)}
-                    className="rounded-lg border border-sand bg-white p-1.5 text-umber hover:border-terracotta hover:text-terracotta-dark"
+                    className="rounded-lg border border-warmborder bg-paper p-1.5 text-sepia hover:border-terracotta hover:text-terracotta-dark"
                     title="Delete Memory"
                     aria-label={`Delete ${m.title}`}
                   >

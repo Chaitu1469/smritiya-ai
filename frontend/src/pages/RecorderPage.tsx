@@ -158,54 +158,59 @@ export function RecorderPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-2">
-        <h1 className="font-serif text-3xl font-semibold text-espresso">
+        <p className="font-hand text-lg text-terracotta-dark">✦ New Memory Entry</p>
+        <h1 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
           Preserve a Family Memory
         </h1>
-        <p className="text-sm text-umber">
-          Record directly in your browser or upload an audio clip. Original recordings are always preserved untouched alongside AI transcriptions.
+        <p className="text-sm leading-relaxed text-sepia">
+          Sit down with a loved one or upload a voice note they shared. Original recordings are preserved safely untouched alongside transcriptions.
         </p>
       </div>
 
-      <div className="inline-flex rounded-2xl border border-sand bg-cream p-1">
+      <div className="inline-flex rounded-xl border border-warmborder bg-aged/80 p-1 shadow-soft">
         <button
           type="button"
           onClick={() => setModeTab('record')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            modeTab === 'record' ? 'bg-white text-espresso shadow-soft' : 'text-umber hover:text-espresso'
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-sans text-sm font-medium transition ${
+            modeTab === 'record' ? 'bg-paper text-ink shadow-soft' : 'text-sepia hover:text-ink'
           }`}
         >
-          <Mic className="h-4 w-4" />
+          <Mic className="h-4 w-4 text-terracotta" />
           Microphone Recorder
         </button>
         <button
           type="button"
           onClick={() => setModeTab('upload')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            modeTab === 'upload' ? 'bg-white text-espresso shadow-soft' : 'text-umber hover:text-espresso'
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-sans text-sm font-medium transition ${
+            modeTab === 'upload' ? 'bg-paper text-ink shadow-soft' : 'text-sepia hover:text-ink'
           }`}
         >
-          <Upload className="h-4 w-4" />
+          <Upload className="h-4 w-4 text-olive" />
           Upload Audio File
         </button>
       </div>
 
-      <form onSubmit={handleSaveAndProcess} className="smritiya-card space-y-6 p-6 sm:p-8">
+      <form onSubmit={handleSaveAndProcess} className="album-book-cover space-y-6 p-6 sm:p-8">
         {modeTab === 'record' ? (
-          <div className="rounded-2xl border border-sand bg-ivory p-6 text-center">
-            <div className="mx-auto mb-4 flex h-16 max-w-md items-center justify-center gap-1.5">
+          <div className="rounded-xl border border-warmborder bg-card/85 p-6 text-center shadow-inner">
+            <div className="mb-3 flex items-center justify-center gap-2 font-sans text-[11px] uppercase tracking-widest text-sepia">
+              <span>✦ Keepsake Audio Studio ✦</span>
+            </div>
+
+            <div className="mx-auto mb-5 flex h-16 max-w-md items-center justify-center gap-1.5 rounded-lg border border-warmborder/80 bg-paper px-4">
               {liveLevels.map((lv, idx) => (
                 <div
                   key={idx}
                   className={`w-2 rounded-full transition-all duration-100 ${
-                    isRecording ? 'bg-terracotta' : 'bg-sand'
+                    isRecording ? 'bg-terracotta' : 'bg-gold/55'
                   }`}
                   style={{ height: `${Math.round(lv * 100)}%` }}
                 />
               ))}
             </div>
 
-            <div className="mb-4 text-sm font-semibold tabular-nums text-espresso">
-              {isRecording ? `Recording live · ${formatDuration(elapsedSeconds)}` : 'Ready to record WAV audio'}
+            <div className="mb-4 font-sans text-sm font-medium tabular-nums text-walnut">
+              {isRecording ? `Recording live · ${formatDuration(elapsedSeconds)}` : 'Ready to record family audio (WAV)'}
             </div>
 
             {!isRecording ? (
@@ -217,7 +222,7 @@ export function RecorderPage() {
               <button
                 type="button"
                 onClick={() => void handleStopRecording()}
-                className="inline-flex items-center gap-2 rounded-xl bg-espresso px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-umber"
+                className="inline-flex items-center gap-2 rounded-lg border border-walnut bg-walnut px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition hover:bg-ink"
               >
                 <Square className="h-4 w-4 fill-current" />
                 Stop Recording
@@ -225,15 +230,15 @@ export function RecorderPage() {
             )}
           </div>
         ) : (
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-sand bg-ivory/70 p-8 text-center transition hover:border-terracotta/50 hover:bg-cream/50">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-terracotta-soft text-terracotta-dark">
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-warmborder bg-card/75 p-8 text-center transition hover:border-terracotta hover:bg-paper">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-terracotta/25 bg-terracotta-soft text-terracotta-dark">
               <FileAudio className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-espresso">
+              <p className="font-serif text-lg font-semibold text-ink">
                 Choose an audio file from your device
               </p>
-              <p className="mt-1 text-xs text-umber">
+              <p className="mt-1 font-sans text-xs text-sepia">
                 Supports WAV, MP3, WebM, OGG, M4A, FLAC, OPUS · Max 25 MB
               </p>
             </div>
@@ -248,8 +253,8 @@ export function RecorderPage() {
 
         {audioFile && previewUrl && (
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-umber">
-              <span className="inline-flex items-center gap-1.5 font-medium text-forest">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-xs text-sepia">
+              <span className="inline-flex items-center gap-1.5 font-medium text-olive-dark">
                 <CheckCircle2 className="h-4 w-4" />
                 {audioFile.name}
               </span>
@@ -264,7 +269,7 @@ export function RecorderPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-umber">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Memory Title (Optional — Sarvam 105B can generate one)
             </label>
             <input
@@ -277,7 +282,7 @@ export function RecorderPage() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-umber">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Family Member
             </label>
             <input
@@ -290,7 +295,7 @@ export function RecorderPage() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-umber">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Relationship
             </label>
             <input
@@ -303,7 +308,7 @@ export function RecorderPage() {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-umber">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Spoken Language
             </label>
             <select
@@ -320,13 +325,13 @@ export function RecorderPage() {
           </div>
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-sand bg-cream/60 p-4 text-sm">
+        <div className="space-y-3 rounded-xl border border-warmborder bg-card/85 p-4 font-sans text-sm">
           <label className="flex items-start gap-2.5">
             <input
               type="checkbox"
               checked={recordingConsent}
               onChange={(e) => setRecordingConsent(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-sand text-forest focus:ring-forest"
+              className="mt-1 h-4 w-4 rounded border-warmborder text-olive focus:ring-olive"
             />
             <span>
               I confirm I have permission from the speaker to record, save, and transcribe this family story privately.
@@ -338,7 +343,7 @@ export function RecorderPage() {
               type="checkbox"
               checked={runAiAfterSave}
               onChange={(e) => setRunAiAfterSave(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-sand text-terracotta focus:ring-terracotta"
+              className="mt-1 h-4 w-4 rounded border-warmborder text-terracotta focus:ring-terracotta"
             />
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-terracotta" />
@@ -350,7 +355,7 @@ export function RecorderPage() {
         <ErrorAlert message={error} />
 
         {submitting && stageMessage && (
-          <div className="flex items-center gap-2.5 rounded-xl bg-cream px-4 py-3 text-sm font-medium text-espresso">
+          <div className="flex items-center gap-2.5 rounded-xl border border-warmborder bg-paper px-4 py-3 font-sans text-sm font-medium text-ink">
             <Loader2 className="h-4 w-4 animate-spin text-terracotta" />
             <span>{stageMessage}</span>
           </div>

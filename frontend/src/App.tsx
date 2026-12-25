@@ -22,7 +22,7 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-ivory text-espresso flex flex-col">
+      <div className="vintage-grain min-h-screen bg-parchment text-ink flex flex-col">
         <Header capabilities={capabilities} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
           <Routes>
@@ -35,8 +35,15 @@ export function App() {
             <Route path="/privacy" element={<PrivacyPage capabilities={capabilities} />} />
           </Routes>
         </main>
-        <footer className="border-t border-sand bg-cream/60 py-5 text-center text-xs text-umber">
-          Smritiya AI · Built for Sarvam AI Year-End Hackathon (Resolution 06: Call Family More) · Private-first family memory preservation
+        <footer className="border-t border-warmborder bg-aged/65 py-6 text-center font-sans text-xs text-sepia">
+          <div className="mx-auto max-w-4xl px-4 space-y-1">
+            <p className="font-serif text-sm italic text-walnut">
+              ✦ Preserve their stories. Understand their voices. Stay closer. ✦
+            </p>
+            <p>
+              Smritiya AI · Built for Sarvam AI Year-End Hackathon (Resolution 06: Call Family More) · Private-first family memory archive
+            </p>
+          </div>
         </footer>
       </div>
     </BrowserRouter>
