@@ -9,6 +9,7 @@ import {
   Loader2,
   MapPin,
   PhoneCall,
+  Quote,
   Save,
   Sparkles,
   Trash2,
@@ -150,7 +151,13 @@ export function MemoryDetailPage() {
   }
 
   if (loading) {
-    return <div className="smritiya-surface p-8 text-center font-sans text-sm text-sepia">Opening family journal entry...</div>
+    return (
+      <div className="memoir-sheet space-y-4 p-8" aria-label="Loading memory">
+        <div className="skeleton-warm h-5 w-40 rounded" />
+        <div className="skeleton-warm h-10 w-2/3 rounded" />
+        <div className="skeleton-warm h-28 w-full rounded" />
+      </div>
+    )
   }
 
   if (!memory) {
@@ -166,13 +173,13 @@ export function MemoryDetailPage() {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/vault" className="inline-flex items-center gap-1.5 font-sans text-sm font-medium text-sepia hover:text-ink">
+        <Link to="/vault" className="inline-flex min-h-[40px] items-center gap-1.5 font-sans text-sm font-medium text-sepia hover:text-ink">
           <ArrowLeft className="h-4 w-4" />
           Back to Memory Vault
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link to={`/voice-bridge/${memory.id}`} className="btn-secondary">
             <Languages className="h-4 w-4" />
             Multilingual Voice Bridge
@@ -187,7 +194,7 @@ export function MemoryDetailPage() {
           <button
             type="button"
             onClick={() => void handleDelete()}
-            className="btn-outline text-terracotta-dark hover:bg-terracotta-soft"
+            className="btn-outline text-burgundy hover:bg-burgundy-soft"
             aria-label="Delete this memory"
           >
             <Trash2 className="h-4 w-4" />
@@ -197,27 +204,28 @@ export function MemoryDetailPage() {
 
       <ErrorAlert message={error} />
 
-      <section className="album-book-cover space-y-5 p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-warmborder/80 pb-4">
-          <div className="flex-1 space-y-2">
-            <p className="font-hand text-base text-terracotta-dark">✦ Family Journal Entry</p>
-            <input
-              type="text"
-              value={titleInput}
-              onChange={(e) => setTitleInput(e.target.value)}
-              className="w-full border-b border-transparent bg-transparent font-serif text-3xl font-semibold text-ink focus:border-gold focus:outline-none sm:text-4xl"
-              aria-label="Memory Title"
-            />
-            <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-sepia">
-              {(memory.family_member_name || memory.relationship) && (
-                <span className="rounded-full border border-warmborder bg-card px-3 py-0.5 font-medium text-walnut">
-                  {[memory.family_member_name, memory.relationship].filter(Boolean).join(' · ')}
-                </span>
-              )}
-              <span>Spoken / Detected: {getLanguageLabel(memory.detected_language || memory.spoken_language)}</span>
-              <span>Duration: {formatDuration(memory.duration_seconds)}</span>
-              <span>Saved: {new Date(memory.created_at).toLocaleString()}</span>
-            </div>
+      {/* Editorial Dark Walnut Memoir Masthead + Original Recording */}
+      <section className="exhibition-panel space-y-6 p-6 sm:p-8">
+        <div className="space-y-3 border-b border-gold/30 pb-5">
+          <p className="font-sans text-xs font-medium uppercase tracking-[0.2em] text-gold">
+            ✦ Family Memoir Entry ✦
+          </p>
+          <input
+            type="text"
+            value={titleInput}
+            onChange={(e) => setTitleInput(e.target.value)}
+            className="w-full border-b border-transparent bg-transparent font-serif text-3xl font-semibold text-paper placeholder:text-antique/60 focus:border-gold focus:outline-none sm:text-4xl"
+            aria-label="Memory Title"
+          />
+          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-antique/85">
+            {(memory.family_member_name || memory.relationship) && (
+              <span className="rounded-full border border-gold/45 bg-espresso px-3 py-0.5 font-medium text-paper">
+                {[memory.family_member_name, memory.relationship].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            <span>Spoken / Detected: {getLanguageLabel(memory.detected_language || memory.spoken_language)}</span>
+            <span className="tabular-nums">Duration: {formatDuration(memory.duration_seconds)}</span>
+            <span className="tabular-nums">Saved: {new Date(memory.created_at).toLocaleString()}</span>
           </div>
         </div>
 
@@ -228,10 +236,10 @@ export function MemoryDetailPage() {
         />
       </section>
 
+      {/* Editorial Reading & Transcription Sheets */}
       <section className="grid gap-6 lg:grid-cols-2">
-        {/* Saaras Transcription Card */}
-        <div className="letter-paper space-y-4 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/70 pb-3">
+        <div className="memoir-sheet space-y-4 p-6 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/80 pb-3">
             <div>
               <h2 className="font-serif text-2xl font-semibold text-ink">
                 1. Saaras Transcript
@@ -252,7 +260,7 @@ export function MemoryDetailPage() {
             </button>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             <select
               value={sttLanguage}
               onChange={(e) => setSttLanguage(e.target.value)}
@@ -280,17 +288,17 @@ export function MemoryDetailPage() {
           </div>
 
           {memory.transcription_error && (
-            <p className="rounded-lg border border-terracotta/30 bg-terracotta-soft px-3 py-2 font-sans text-xs text-terracotta-dark">
+            <p className="rounded-lg border border-burgundy/35 bg-burgundy-soft px-3 py-2 font-sans text-xs text-burgundy-dark">
               {memory.transcription_error}
             </p>
           )}
 
           <div>
-            <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Editable Transcript
             </label>
             <textarea
-              rows={7}
+              rows={8}
               value={transcriptInput}
               onChange={(e) => setTranscriptInput(e.target.value)}
               placeholder="Run Saaras transcription above—or type/edit the spoken story directly here..."
@@ -299,18 +307,17 @@ export function MemoryDetailPage() {
           </div>
 
           {memory.transcript && memory.edited_transcript !== memory.transcript && (
-            <details className="rounded-lg border border-warmborder bg-card p-3 font-sans text-xs text-sepia">
+            <details className="rounded-lg border border-warmborder bg-antique/50 p-3 font-sans text-xs text-sepia">
               <summary className="cursor-pointer font-semibold text-ink">
                 View raw original Saaras transcript
               </summary>
-              <p className="mt-2 whitespace-pre-wrap font-body">{memory.transcript}</p>
+              <p className="mt-2 whitespace-pre-wrap font-body leading-relaxed">{memory.transcript}</p>
             </details>
           )}
         </div>
 
-        {/* Sarvam 105B Story Intelligence Card */}
-        <div className="letter-paper space-y-4 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/70 pb-3">
+        <div className="memoir-sheet space-y-4 p-6 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/80 pb-3">
             <div>
               <h2 className="font-serif text-2xl font-semibold text-ink">
                 2. Sarvam 105B Story Intelligence
@@ -331,13 +338,20 @@ export function MemoryDetailPage() {
           </div>
 
           {memory.intelligence_error && (
-            <p className="rounded-lg border border-terracotta/30 bg-terracotta-soft px-3 py-2 font-sans text-xs text-terracotta-dark">
+            <p className="rounded-lg border border-burgundy/35 bg-burgundy-soft px-3 py-2 font-sans text-xs text-burgundy-dark">
               {memory.intelligence_error}
             </p>
           )}
 
+          {summaryInput && (
+            <blockquote className="flex items-start gap-2.5 rounded-lg border-l-4 border-gold bg-antique/45 px-4 py-3 font-serif text-base italic text-espresso">
+              <Quote className="mt-0.5 h-4 w-4 shrink-0 text-gold-dark" />
+              <span>{summaryInput}</span>
+            </blockquote>
+          )}
+
           <div>
-            <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Short Summary (Editable)
             </label>
             <textarea
@@ -345,12 +359,12 @@ export function MemoryDetailPage() {
               value={summaryInput}
               onChange={(e) => setSummaryInput(e.target.value)}
               placeholder="Concise summary grounded strictly in the recording..."
-              className="input-field font-body"
+              className="input-field font-body leading-relaxed"
             />
           </div>
 
           <div>
-            <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
+            <label className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
               Detailed Story (Editable)
             </label>
             <textarea
@@ -358,7 +372,7 @@ export function MemoryDetailPage() {
               value={detailedInput}
               onChange={(e) => setDetailedInput(e.target.value)}
               placeholder="Readable family story preserving spoken details without invented events..."
-              className="input-field font-body"
+              className="input-field font-body leading-relaxed"
             />
           </div>
 
@@ -382,16 +396,16 @@ export function MemoryDetailPage() {
         </div>
       </section>
 
-      {/* Extracted Facts, People, Places, Chapters & Epistemic Separation */}
+      {/* Archival Metadata & Truthfulness Separation */}
       <section className="grid gap-6 lg:grid-cols-3">
-        <div className="smritiya-card space-y-4 p-5">
-          <h3 className="border-b border-warmborder/70 pb-2 font-serif text-xl font-semibold text-ink">
+        <div className="antique-folio space-y-4 p-6">
+          <h3 className="border-b border-warmborder pb-2 font-serif text-xl font-semibold text-ink">
             Extracted Elements
           </h3>
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3.5 text-sm">
             <div>
               <p className="mb-1 flex items-center gap-1.5 font-sans text-xs font-semibold uppercase text-sepia">
-                <Users className="h-3.5 w-3.5 text-gold-dark" /> People Mentioned
+                <Users className="h-3.5 w-3.5 text-copper" /> People Mentioned
               </p>
               <p className="text-ink">
                 {memory.people.length ? memory.people.join(', ') : 'None extracted yet.'}
@@ -399,7 +413,7 @@ export function MemoryDetailPage() {
             </div>
             <div>
               <p className="mb-1 flex items-center gap-1.5 font-sans text-xs font-semibold uppercase text-sepia">
-                <MapPin className="h-3.5 w-3.5 text-terracotta" /> Places Mentioned
+                <MapPin className="h-3.5 w-3.5 text-burgundy" /> Places Mentioned
               </p>
               <p className="text-ink">
                 {memory.places.length ? memory.places.join(', ') : 'None extracted yet.'}
@@ -416,7 +430,7 @@ export function MemoryDetailPage() {
             {memory.topics.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {memory.topics.map((t) => (
-                  <span key={t} className="rounded border border-warmborder bg-paper px-2.5 py-0.5 font-sans text-xs font-medium text-walnut">
+                  <span key={t} className="rounded border border-warmborder bg-paper px-2.5 py-0.5 font-sans text-xs font-medium text-espresso">
                     {t}
                   </span>
                 ))}
@@ -425,12 +439,12 @@ export function MemoryDetailPage() {
           </div>
         </div>
 
-        <div className="smritiya-card space-y-4 p-5 lg:col-span-2">
-          <h3 className="border-b border-warmborder/70 pb-2 font-serif text-xl font-semibold text-ink">
+        <div className="memoir-sheet space-y-4 p-6 lg:col-span-2">
+          <h3 className="border-b border-warmborder pb-2 font-serif text-xl font-semibold text-ink">
             Truthfulness Separation: Explicit vs. AI-Inferred vs. Unknown
           </h3>
           <div className="grid gap-4 text-xs sm:grid-cols-3">
-            <div className="rounded-lg border border-olive/35 bg-olive-soft/75 p-3.5">
+            <div className="rounded-lg border border-olive/35 bg-olive-soft/75 p-4">
               <p className="mb-2 font-sans font-semibold uppercase tracking-wide text-olive-dark">
                 Explicitly in Recording
               </p>
@@ -445,8 +459,8 @@ export function MemoryDetailPage() {
               )}
             </div>
 
-            <div className="rounded-lg border border-terracotta/35 bg-terracotta-soft/70 p-3.5">
-              <p className="mb-2 font-sans font-semibold uppercase tracking-wide text-terracotta-dark">
+            <div className="rounded-lg border border-burgundy/30 bg-burgundy-soft/70 p-4">
+              <p className="mb-2 font-sans font-semibold uppercase tracking-wide text-burgundy-dark">
                 AI Interpretations
               </p>
               {memory.ai_interpretations.length ? (
@@ -460,7 +474,7 @@ export function MemoryDetailPage() {
               )}
             </div>
 
-            <div className="rounded-lg border border-warmborder bg-paper/90 p-3.5">
+            <div className="rounded-lg border border-warmborder bg-antique/45 p-4">
               <p className="mb-2 font-sans font-semibold uppercase tracking-wide text-sepia">
                 Unknown / Unstated
               </p>
@@ -477,13 +491,13 @@ export function MemoryDetailPage() {
           </div>
 
           {memory.chapters.length > 0 && (
-            <div className="space-y-2 pt-2">
+            <div className="space-y-2.5 pt-2">
               <h4 className="font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
                 Story Chapters
               </h4>
               <div className="grid gap-3 sm:grid-cols-2">
                 {memory.chapters.map((ch, idx) => (
-                  <div key={idx} className="rounded-lg border border-warmborder bg-paper p-3.5">
+                  <div key={idx} className="rounded-lg border border-warmborder bg-parchment/70 p-3.5">
                     <p className="font-serif text-base font-semibold text-ink">{ch.title}</p>
                     <p className="mt-1 text-xs leading-relaxed text-sepia">{ch.summary}</p>
                   </div>
@@ -494,8 +508,7 @@ export function MemoryDetailPage() {
         </div>
       </section>
 
-      {/* Personalized Call Questions Linked to This Memory */}
-      <section className="album-book-cover space-y-4 p-6">
+      <section className="correspondence-paper space-y-4 p-6 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-serif text-2xl font-semibold text-ink">
@@ -518,7 +531,7 @@ export function MemoryDetailPage() {
         ) : (
           <ul className="space-y-2.5">
             {prompts.map((p) => (
-              <li key={p.id} className="rounded-lg border border-warmborder bg-card p-3.5 text-sm">
+              <li key={p.id} className="rounded-lg border border-warmborder bg-antique/35 p-4 text-sm">
                 <p className="font-medium text-ink">{p.question_text}</p>
                 {p.source_context && (
                   <p className="mt-1 font-hand text-base text-sepia">Based on: {p.source_context}</p>

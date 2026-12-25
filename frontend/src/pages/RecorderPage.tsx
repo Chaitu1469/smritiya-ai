@@ -132,7 +132,6 @@ export function RecorderPage() {
           setStageMessage('Structuring memory and call prompts with Sarvam 105B...')
           await analyzeMemory(created.id)
         } catch (aiErr) {
-          // Original audio is safely preserved even if Sarvam API key is missing or fails
           navigate(`/memories/${created.id}`, {
             state: {
               notice: aiErr instanceof Error ? aiErr.message : 'AI processing failed; original audio is saved.',
@@ -156,73 +155,89 @@ export function RecorderPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="space-y-2">
-        <p className="font-hand text-lg text-terracotta-dark">✦ New Memory Entry</p>
-        <h1 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
-          Preserve a Family Memory
-        </h1>
-        <p className="text-sm leading-relaxed text-sepia">
-          Sit down with a loved one or upload a voice note they shared. Original recordings are preserved safely untouched alongside transcriptions.
-        </p>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="exhibition-panel p-6 sm:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-2">
+            <p className="font-sans text-xs font-medium uppercase tracking-[0.2em] text-gold">
+              ✦ Quiet Family Room Studio ✦
+            </p>
+            <h1 className="font-serif text-3xl font-semibold text-paper sm:text-4xl">
+              Preserve a Family Memory
+            </h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-antique/90">
+              Sit together in a quiet room or upload a shared voice clip. Original recordings remain untouched alongside their transcripts.
+            </p>
+          </div>
+
+          <div className="inline-flex rounded-lg border border-gold/40 bg-espresso p-1 shadow-soft">
+            <button
+              type="button"
+              onClick={() => setModeTab('record')}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-md px-4 py-2 font-sans text-sm font-medium transition ${
+                modeTab === 'record'
+                  ? 'bg-paper text-ink shadow-soft'
+                  : 'text-antique/85 hover:text-paper'
+              }`}
+            >
+              <Mic className="h-4 w-4 text-copper" />
+              Microphone Recorder
+            </button>
+            <button
+              type="button"
+              onClick={() => setModeTab('upload')}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-md px-4 py-2 font-sans text-sm font-medium transition ${
+                modeTab === 'upload'
+                  ? 'bg-paper text-ink shadow-soft'
+                  : 'text-antique/85 hover:text-paper'
+              }`}
+            >
+              <Upload className="h-4 w-4 text-olive" />
+              Upload Audio File
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className="inline-flex rounded-xl border border-warmborder bg-aged/80 p-1 shadow-soft">
-        <button
-          type="button"
-          onClick={() => setModeTab('record')}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-sans text-sm font-medium transition ${
-            modeTab === 'record' ? 'bg-paper text-ink shadow-soft' : 'text-sepia hover:text-ink'
-          }`}
-        >
-          <Mic className="h-4 w-4 text-terracotta" />
-          Microphone Recorder
-        </button>
-        <button
-          type="button"
-          onClick={() => setModeTab('upload')}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-sans text-sm font-medium transition ${
-            modeTab === 'upload' ? 'bg-paper text-ink shadow-soft' : 'text-sepia hover:text-ink'
-          }`}
-        >
-          <Upload className="h-4 w-4 text-olive" />
-          Upload Audio File
-        </button>
-      </div>
-
-      <form onSubmit={handleSaveAndProcess} className="album-book-cover space-y-6 p-6 sm:p-8">
+      <form onSubmit={handleSaveAndProcess} className="memoir-sheet space-y-6 p-6 sm:p-8">
         {modeTab === 'record' ? (
-          <div className="rounded-xl border border-warmborder bg-card/85 p-6 text-center shadow-inner">
-            <div className="mb-3 flex items-center justify-center gap-2 font-sans text-[11px] uppercase tracking-widest text-sepia">
-              <span>✦ Keepsake Audio Studio ✦</span>
-            </div>
+          <div className="rounded-xl border border-gold/40 bg-espresso p-6 text-center text-paper shadow-soft sm:p-8">
+            <p className="mb-3 font-sans text-[11px] uppercase tracking-[0.22em] text-gold">
+              {isRecording ? '✦ Recording Live Story ✦' : '✦ Ready in the Family Room ✦'}
+            </p>
 
-            <div className="mx-auto mb-5 flex h-16 max-w-md items-center justify-center gap-1.5 rounded-lg border border-warmborder/80 bg-paper px-4">
+            <div className="mx-auto mb-5 flex h-20 max-w-lg items-center justify-center gap-1.5 rounded-lg border border-gold/30 bg-walnut/85 px-5">
               {liveLevels.map((lv, idx) => (
                 <div
                   key={idx}
                   className={`w-2 rounded-full transition-all duration-100 ${
-                    isRecording ? 'bg-terracotta' : 'bg-gold/55'
+                    isRecording ? 'bg-copper' : 'bg-gold/55'
                   }`}
                   style={{ height: `${Math.round(lv * 100)}%` }}
                 />
               ))}
             </div>
 
-            <div className="mb-4 font-sans text-sm font-medium tabular-nums text-walnut">
-              {isRecording ? `Recording live · ${formatDuration(elapsedSeconds)}` : 'Ready to record family audio (WAV)'}
+            <div className="mb-5 font-sans text-sm font-medium tabular-nums text-antique">
+              {isRecording
+                ? `Capturing 16 kHz WAV · ${formatDuration(elapsedSeconds)}`
+                : 'Press below to begin recording directly in your browser'}
             </div>
 
             {!isRecording ? (
-              <button type="button" onClick={() => void handleStartRecording()} className="btn-primary">
-                <Mic className="h-4 w-4" />
+              <button
+                type="button"
+                onClick={() => void handleStartRecording()}
+                className="btn-primary px-7 py-3 text-base"
+              >
+                <Mic className="h-5 w-5" />
                 {audioFile ? 'Record Again' : 'Start Recording'}
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void handleStopRecording()}
-                className="inline-flex items-center gap-2 rounded-lg border border-walnut bg-walnut px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition hover:bg-ink"
+                className="recording-pulse inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-gold bg-burgundy px-7 py-3 font-sans text-base font-medium text-paper shadow-soft transition hover:bg-burgundy-dark"
               >
                 <Square className="h-4 w-4 fill-current" />
                 Stop Recording
@@ -230,12 +245,12 @@ export function RecorderPage() {
             )}
           </div>
         ) : (
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-warmborder bg-card/75 p-8 text-center transition hover:border-terracotta hover:bg-paper">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-terracotta/25 bg-terracotta-soft text-terracotta-dark">
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-warmborder bg-antique/45 p-9 text-center transition hover:border-copper hover:bg-antique/70">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-copper/35 bg-paper text-copper-dark shadow-soft">
               <FileAudio className="h-6 w-6" />
             </div>
             <div>
-              <p className="font-serif text-lg font-semibold text-ink">
+              <p className="font-serif text-xl font-semibold text-ink">
                 Choose an audio file from your device
               </p>
               <p className="mt-1 font-sans text-xs text-sepia">
@@ -252,13 +267,13 @@ export function RecorderPage() {
         )}
 
         {audioFile && previewUrl && (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 font-sans text-xs text-sepia">
               <span className="inline-flex items-center gap-1.5 font-medium text-olive-dark">
                 <CheckCircle2 className="h-4 w-4" />
                 {audioFile.name}
               </span>
-              <span>
+              <span className="tabular-nums">
                 {formatBytes(audioFile.size)}
                 {measuredDuration ? ` · ${formatDuration(measuredDuration)}` : ''}
               </span>
@@ -325,7 +340,7 @@ export function RecorderPage() {
           </div>
         </div>
 
-        <div className="space-y-3 rounded-xl border border-warmborder bg-card/85 p-4 font-sans text-sm">
+        <div className="antique-folio space-y-3 p-4 font-sans text-sm">
           <label className="flex items-start gap-2.5">
             <input
               type="checkbox"
@@ -343,10 +358,10 @@ export function RecorderPage() {
               type="checkbox"
               checked={runAiAfterSave}
               onChange={(e) => setRunAiAfterSave(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-warmborder text-terracotta focus:ring-terracotta"
+              className="mt-1 h-4 w-4 rounded border-warmborder text-copper focus:ring-copper"
             />
             <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-terracotta" />
+              <Sparkles className="h-4 w-4 text-copper" />
               Immediately transcribe with <strong>Saaras</strong> &amp; organize story with <strong>Sarvam 105B</strong>
             </span>
           </label>
@@ -355,8 +370,8 @@ export function RecorderPage() {
         <ErrorAlert message={error} />
 
         {submitting && stageMessage && (
-          <div className="flex items-center gap-2.5 rounded-xl border border-warmborder bg-paper px-4 py-3 font-sans text-sm font-medium text-ink">
-            <Loader2 className="h-4 w-4 animate-spin text-terracotta" />
+          <div className="flex items-center gap-2.5 rounded-xl border border-gold/45 bg-antique/70 px-4 py-3 font-sans text-sm font-medium text-ink">
+            <Loader2 className="h-4 w-4 animate-spin text-copper" />
             <span>{stageMessage}</span>
           </div>
         )}

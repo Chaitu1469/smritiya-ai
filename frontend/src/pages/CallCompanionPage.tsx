@@ -36,7 +36,6 @@ export function CallCompanionPage() {
   const [selectedMemoryId, setSelectedMemoryId] = useState(initialMemoryId)
   const [generating, setGenerating] = useState(false)
 
-  // Post-call reflection log form
   const [logMemberName, setLogMemberName] = useState('')
   const [logNotes, setLogNotes] = useState('')
   const [logReminder, setLogReminder] = useState('')
@@ -144,28 +143,27 @@ export function CallCompanionPage() {
 
   return (
     <div className="space-y-8">
-      <section className="album-book-cover p-6 sm:p-8">
+      {/* Intimate Muted Burgundy Correspondence Header */}
+      <section className="correspondence-panel p-6 sm:p-8">
         <div className="grid items-center gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-olive/35 bg-olive-soft px-3 py-1 font-sans text-xs font-medium text-olive-dark">
-                <PhoneCall className="h-3.5 w-3.5" />
-                Call Companion
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/45 bg-walnut/75 px-3 py-1 font-sans text-xs font-medium text-gold">
+              <PhoneCall className="h-3.5 w-3.5" />
+              Call Companion
+            </span>
 
             <div className="space-y-2">
-              <h1 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
+              <h1 className="font-serif text-3xl font-semibold text-paper sm:text-4xl">
                 Your Next Family Call
               </h1>
-              <p className="max-w-2xl text-sm leading-relaxed text-sepia">
-                Turn saved memories into warm, thoughtful conversation starters—written like little notes tucked inside an envelope before you dial home.
+              <p className="max-w-2xl text-sm leading-relaxed text-antique/90">
+                Turn saved memories into warm, thoughtful conversation starters—like personal notes tucked inside a letter before you call home.
               </p>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
+                <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-antique/85">
                   Filter by Family Member
                 </label>
                 <select
@@ -183,7 +181,7 @@ export function CallCompanionPage() {
               </div>
 
               <div>
-                <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
+                <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-wide text-antique/85">
                   Focus on Saved Memory
                 </label>
                 <select
@@ -206,7 +204,7 @@ export function CallCompanionPage() {
                 type="button"
                 onClick={() => void handleGenerate()}
                 disabled={generating || memories.length === 0}
-                className="btn-secondary"
+                className="btn-primary"
               >
                 {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                 {generating ? 'Crafting Questions...' : 'Generate Personalized Questions'}
@@ -215,13 +213,13 @@ export function CallCompanionPage() {
           </div>
 
           <div className="hidden lg:col-span-4 lg:block">
-            <div className="vintage-photo-frame rotate-[-1.5deg]">
+            <div className="archival-photo-frame group">
               <img
                 src="/assets/heirloom-grandfather.jpg"
                 alt="Grandfather sharing warm conversation with granddaughter"
-                className="vintage-photo-img aspect-[4/3] rounded-[2px]"
+                className="archival-photo-img aspect-[4/3] rounded-[2px] group-hover:scale-[1.02]"
               />
-              <p className="mt-1.5 text-center font-hand text-base text-walnut">
+              <p className="mt-1.5 text-center font-hand text-base text-espresso">
                 Ask about the moments they treasure most
               </p>
             </div>
@@ -238,9 +236,12 @@ export function CallCompanionPage() {
           </h2>
 
           {loading ? (
-            <div className="smritiya-surface p-6 font-sans text-sm text-sepia">Loading call prompts...</div>
+            <div className="memoir-sheet space-y-3 p-6">
+              <div className="skeleton-warm h-5 w-1/3 rounded" />
+              <div className="skeleton-warm h-12 w-full rounded" />
+            </div>
           ) : memories.length === 0 ? (
-            <div className="letter-paper space-y-3 p-8 text-center">
+            <div className="correspondence-paper space-y-3 p-8 text-center">
               <p className="text-sm text-sepia">
                 Save at least one family story first so Smritiya AI can craft real, personalized questions from your loved one&apos;s memories.
               </p>
@@ -249,7 +250,7 @@ export function CallCompanionPage() {
               </Link>
             </div>
           ) : prompts.length === 0 ? (
-            <div className="letter-paper p-8 text-center text-sm text-sepia">
+            <div className="correspondence-paper p-8 text-center text-sm text-sepia">
               No questions saved for this filter yet. Click <strong>Generate Personalized Questions</strong> above to create prompts grounded in your saved stories.
             </div>
           ) : (
@@ -266,10 +267,10 @@ export function CallCompanionPage() {
           )}
         </div>
 
-        {/* Post-Call Journal & Reminder Panel */}
+        {/* Antique Cream Post-Call Diary Sidebar */}
         <aside className="space-y-5">
-          <form onSubmit={handleCreateCallLog} className="smritiya-card space-y-4 p-5">
-            <h2 className="border-b border-warmborder/70 pb-2 font-serif text-2xl font-semibold text-ink">
+          <form onSubmit={handleCreateCallLog} className="antique-folio space-y-4 p-5 sm:p-6">
+            <h2 className="border-b border-warmborder pb-2 font-serif text-2xl font-semibold text-ink">
               Log a Family Call
             </h2>
             <p className="text-xs leading-relaxed text-sepia">
@@ -304,7 +305,7 @@ export function CallCompanionPage() {
 
             <div>
               <label className="mb-1 flex items-center gap-1.5 font-sans text-xs font-semibold uppercase tracking-wide text-sepia">
-                <Bell className="h-3.5 w-3.5 text-gold-dark" /> Next Call Reminder (Optional)
+                <Bell className="h-3.5 w-3.5 text-copper" /> Next Call Reminder (Optional)
               </label>
               <input
                 type="datetime-local"
@@ -314,13 +315,13 @@ export function CallCompanionPage() {
               />
             </div>
 
-            <button type="submit" disabled={savingLog} className="btn-primary w-full">
+            <button type="submit" disabled={savingLog} className="btn-walnut w-full">
               {savingLog ? 'Saving...' : 'Save Call Reflection'}
             </button>
           </form>
 
-          <div className="letter-paper space-y-3 p-5">
-            <h3 className="font-serif text-xl font-semibold text-ink">
+          <div className="memoir-sheet space-y-3 p-5 sm:p-6">
+            <h3 className="border-b border-warmborder/80 pb-2 font-serif text-xl font-semibold text-ink">
               Recent Call Reflections ({logs.length})
             </h3>
             {logs.length === 0 ? (
@@ -328,11 +329,11 @@ export function CallCompanionPage() {
             ) : (
               <ul className="space-y-3">
                 {logs.map((log) => (
-                  <li key={log.id} className="rounded-lg border border-warmborder bg-paper/90 p-3 text-xs">
+                  <li key={log.id} className="rounded-lg border border-warmborder bg-parchment/55 p-3 text-xs">
                     <div className="flex items-center justify-between gap-2 font-sans font-semibold text-ink">
                       <span>{log.family_member_name}</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-sepia">
+                        <span className="tabular-nums text-sepia">
                           {new Date(log.called_at).toLocaleDateString()}
                         </span>
                         <button
@@ -341,7 +342,7 @@ export function CallCompanionPage() {
                             await deleteCallLog(log.id)
                             setLogs((prev) => prev.filter((item) => item.id !== log.id))
                           }}
-                          className="rounded p-1 text-sepia hover:bg-aged/70 hover:text-terracotta-dark"
+                          className="rounded p-1 text-sepia hover:bg-burgundy-soft hover:text-burgundy-dark"
                           aria-label={`Delete call reflection for ${log.family_member_name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -385,7 +386,7 @@ function PromptCard({
 
   return (
     <article
-      className={`letter-paper space-y-3 p-5 transition ${
+      className={`correspondence-paper space-y-3 p-5 transition duration-200 sm:p-6 ${
         prompt.is_discussed ? 'opacity-80' : ''
       }`}
     >
@@ -393,7 +394,7 @@ function PromptCard({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 font-sans text-xs text-sepia">
             {prompt.family_member_name && (
-              <span className="rounded-full border border-warmborder bg-card px-2.5 py-0.5 font-semibold text-walnut">
+              <span className="rounded-full border border-warmborder bg-antique/70 px-2.5 py-0.5 font-semibold text-espresso">
                 {prompt.family_member_name}
               </span>
             )}
@@ -421,9 +422,9 @@ function PromptCard({
           <button
             type="button"
             onClick={onToggleFavorite}
-            className={`rounded-lg border p-2 transition ${
+            className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               prompt.is_favorite
-                ? 'border-gold/50 bg-gold-soft text-gold-dark'
+                ? 'border-gold/60 bg-gold-soft text-gold-dark'
                 : 'border-warmborder bg-paper text-sepia hover:text-ink'
             }`}
             title={prompt.is_favorite ? 'Remove favorite' : 'Save favorite'}
@@ -435,9 +436,9 @@ function PromptCard({
           <button
             type="button"
             onClick={onToggleDiscussed}
-            className={`rounded-lg border p-2 transition ${
+            className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               prompt.is_discussed
-                ? 'border-olive/45 bg-olive-soft text-olive-dark'
+                ? 'border-olive/50 bg-olive-soft text-olive-dark'
                 : 'border-warmborder bg-paper text-sepia hover:text-olive-dark'
             }`}
             title={prompt.is_discussed ? 'Discussed' : 'Mark as discussed'}
@@ -449,7 +450,7 @@ function PromptCard({
           <button
             type="button"
             onClick={onDelete}
-            className="rounded-lg border border-warmborder bg-paper p-2 text-sepia hover:text-terracotta-dark"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-warmborder bg-paper text-sepia transition hover:border-burgundy hover:bg-burgundy-soft hover:text-burgundy-dark"
             aria-label="Delete prompt"
           >
             <Trash2 className="h-4 w-4" />
@@ -461,13 +462,13 @@ function PromptCard({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="font-sans text-xs font-semibold text-terracotta-dark hover:underline"
+          className="font-sans text-xs font-semibold text-copper-dark hover:text-burgundy hover:underline"
         >
           {expanded ? 'Hide notes & reminder' : 'Add post-call notes or reminder'}
         </button>
 
         {expanded && (
-          <div className="mt-3 space-y-2.5 rounded-lg border border-warmborder bg-card/85 p-3.5">
+          <div className="mt-3 space-y-2.5 rounded-lg border border-warmborder bg-antique/45 p-3.5">
             <textarea
               rows={2}
               value={note}

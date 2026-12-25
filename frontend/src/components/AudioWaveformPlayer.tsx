@@ -100,14 +100,14 @@ export function AudioWaveformPlayer({
     <div
       className={`rounded-xl border p-4 shadow-soft ${
         isAiGenerated
-          ? 'border-terracotta/40 bg-terracotta-soft/65'
-          : 'border-olive/35 bg-olive-soft/75'
+          ? 'border-burgundy/40 bg-burgundy-soft/80'
+          : 'border-olive/40 bg-olive-soft/85'
       }`}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {isAiGenerated ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-terracotta px-2.5 py-0.5 font-sans text-xs font-medium text-paper">
+            <span className="inline-flex items-center gap-1 rounded-full bg-burgundy px-2.5 py-0.5 font-sans text-xs font-medium text-paper">
               <Sparkles className="h-3 w-3" />
               AI-Generated Audio
             </span>
@@ -119,7 +119,7 @@ export function AudioWaveformPlayer({
           )}
           <span className="font-serif text-base font-semibold text-ink">{title}</span>
           {providerLabel && (
-            <span className="rounded border border-warmborder bg-paper/90 px-2 py-0.5 font-sans text-[11px] font-medium text-sepia">
+            <span className="rounded border border-warmborder bg-paper px-2 py-0.5 font-sans text-[11px] font-medium text-sepia">
               {providerLabel}
             </span>
           )}
@@ -129,7 +129,7 @@ export function AudioWaveformPlayer({
           <a
             href={src}
             download={downloadFilename}
-            className="inline-flex items-center gap-1 rounded-lg border border-warmborder bg-paper px-2.5 py-1 font-sans text-xs font-medium text-ink transition hover:bg-aged/70"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-warmborder bg-paper px-3 py-1 font-sans text-xs font-medium text-ink transition hover:border-gold hover:bg-antique/60"
           >
             <Download className="h-3.5 w-3.5" />
             Download
@@ -137,12 +137,12 @@ export function AudioWaveformPlayer({
         )}
       </div>
 
-      <div className="flex items-center gap-3 rounded-lg border border-warmborder/70 bg-paper/80 px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-lg border border-warmborder/80 bg-paper px-3.5 py-2.5">
         <button
           type="button"
           onClick={() => void togglePlay()}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-paper shadow-soft transition ${
-            isAiGenerated ? 'bg-terracotta hover:bg-terracotta-dark' : 'bg-olive hover:bg-olive-dark'
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-paper shadow-soft transition active:scale-95 ${
+            isAiGenerated ? 'bg-burgundy hover:bg-burgundy-dark' : 'bg-olive hover:bg-olive-dark'
           }`}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
         >
@@ -172,7 +172,7 @@ export function AudioWaveformPlayer({
                 className={`flex-1 rounded-full transition-colors ${
                   passed
                     ? isAiGenerated
-                      ? 'bg-terracotta'
+                      ? 'bg-burgundy'
                       : 'bg-olive'
                     : 'bg-warmborder'
                 }`}
@@ -187,7 +187,7 @@ export function AudioWaveformPlayer({
         </span>
       </div>
 
-      {loadError && <p className="mt-2 font-sans text-xs font-medium text-terracotta-dark">{loadError}</p>}
+      {loadError && <p className="mt-2 font-sans text-xs font-medium text-burgundy">{loadError}</p>}
 
       <audio
         ref={audioRef}

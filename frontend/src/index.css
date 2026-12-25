@@ -5,129 +5,221 @@
 @layer base {
   html {
     font-family: 'Lora', Georgia, serif;
-    background-color: #F3E8D5;
-    color: #49372B;
+    background-color: #F2E8D8;
+    color: #29241F;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #F3E8D5;
-    color: #49372B;
+    background-color: #F2E8D8;
+    color: #29241F;
     background-image:
-      radial-gradient(ellipse at 50% 0%, rgba(255, 248, 235, 0.55) 0%, rgba(243, 232, 213, 0.25) 55%, rgba(214, 194, 165, 0.4) 100%),
-      repeating-linear-gradient(
-        0deg,
-        rgba(96, 67, 47, 0.015) 0px,
-        rgba(96, 67, 47, 0.015) 1px,
-        transparent 1px,
-        transparent 34px
-      );
+      radial-gradient(ellipse at 50% 0%, rgba(251, 246, 236, 0.65) 0%, rgba(242, 232, 216, 0.35) 55%, rgba(210, 192, 164, 0.38) 100%),
+      linear-gradient(90deg, rgba(56, 39, 31, 0.025) 0%, transparent 4%, transparent 96%, rgba(56, 39, 31, 0.025) 100%);
     background-attachment: fixed;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-    letter-spacing: -0.01em;
-    color: #49372B;
+    font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+    letter-spacing: -0.012em;
   }
 
   button, input, select, nav, label, .font-ui {
     font-family: 'Inter', system-ui, sans-serif;
   }
 
-  /* Custom vintage scrollbar */
+  /* Accessible keyboard focus treatment across all interactive elements */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [role='slider']:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid #A56B4F;
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #EADCC5;
+    background: #E9D9C1;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #C4AE8E;
-    border-radius: 6px;
-    border: 2px solid #EADCC5;
+    background: #B49A68;
+    border-radius: 5px;
+    border: 2px solid #E9D9C1;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #A68D6A;
+    background: #8E7546;
   }
 }
 
-/* Subtle paper grain overlay using pure inline SVG noise */
-.vintage-grain::before {
+/* Restrained fine archival paper grain overlay (does not obscure body reading prose) */
+.archive-atmosphere::before {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 40;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes gentleEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes copperPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(165, 107, 79, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(165, 107, 79, 0);
+  }
+}
+
+@keyframes warmShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.page-enter {
+  animation: gentleEnter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.recording-pulse {
+  animation: copperPulse 1.8s ease-in-out infinite;
+}
+
+.skeleton-warm {
+  background: linear-gradient(90deg, #E9D9C1 25%, #FBF6EC 50%, #E9D9C1 75%);
+  background-size: 200% 100%;
+  animation: warmShimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer components {
-  .smritiya-card {
-    @apply bg-card border border-warmborder rounded-xl shadow-card;
-    background-image: linear-gradient(180deg, rgba(255, 248, 235, 0.72) 0%, rgba(248, 239, 223, 0.96) 100%);
-  }
-
-  .smritiya-surface {
-    @apply bg-paper/90 border border-warmborder rounded-xl shadow-soft;
-  }
-
-  .album-book-cover {
-    @apply relative rounded-xl border border-warmborder bg-paper shadow-album;
-    box-shadow:
-      0 18px 40px -18px rgba(73, 55, 43, 0.25),
-      inset 0 0 0 6px #F8EFDF,
-      inset 0 0 0 7px rgba(177, 138, 80, 0.35);
-  }
-
-  .letter-paper {
-    @apply rounded-xl border border-warmborder bg-paper shadow-soft;
+  /* Dark Walnut & Espresso architectural anchor panel */
+  .exhibition-panel {
+    @apply relative rounded-xl border border-gold/40 bg-walnut text-paper shadow-exhibition;
     background-image:
-      linear-gradient(180deg, rgba(255, 248, 235, 0.85) 0%, rgba(248, 239, 223, 0.55) 100%),
+      radial-gradient(ellipse at 18% 12%, rgba(165, 107, 79, 0.18) 0%, transparent 55%),
+      linear-gradient(155deg, #38271F 0%, #49352A 65%, #38271F 100%);
+    box-shadow:
+      0 22px 48px -20px rgba(41, 36, 31, 0.48),
+      inset 0 0 0 1px rgba(180, 154, 104, 0.32),
+      inset 0 0 0 9px rgba(56, 39, 31, 0.92),
+      inset 0 0 0 10px rgba(180, 154, 104, 0.18);
+  }
+
+  /* Muted Burgundy intimate correspondence cover */
+  .correspondence-panel {
+    @apply relative rounded-xl border border-gold/40 bg-burgundy text-paper shadow-exhibition;
+    background-image:
+      radial-gradient(ellipse at 85% 15%, rgba(180, 154, 104, 0.16) 0%, transparent 52%),
+      linear-gradient(145deg, #49352A 0%, #754C4A 68%, #49352A 100%);
+    box-shadow:
+      0 20px 44px -20px rgba(41, 36, 31, 0.42),
+      inset 0 0 0 1px rgba(180, 154, 104, 0.3);
+  }
+
+  /* Luminous Ivory Paper editorial reading surface */
+  .memoir-sheet {
+    @apply rounded-xl border border-warmborder bg-paper text-ink shadow-memoir;
+  }
+
+  /* Secondary Antique Cream surface for contrast bands, filters, and sidebars */
+  .antique-folio {
+    @apply rounded-xl border border-warmborder bg-antique/85 text-ink shadow-soft;
+  }
+
+  /* Framed vintage stationery with subtle ruling for transcripts & letters */
+  .correspondence-paper {
+    @apply rounded-xl border border-warmborder bg-paper text-ink shadow-memoir;
+    background-image:
+      linear-gradient(180deg, rgba(251, 246, 236, 0.92) 0%, rgba(251, 246, 236, 0.85) 100%),
       repeating-linear-gradient(
         transparent,
-        transparent 31px,
-        rgba(214, 194, 165, 0.38) 31px,
-        rgba(214, 194, 165, 0.38) 32px
+        transparent 33px,
+        rgba(180, 154, 104, 0.18) 33px,
+        rgba(180, 154, 104, 0.18) 34px
       );
   }
 
-  .vintage-photo-frame {
-    @apply relative rounded-sm border border-warmborder bg-paper p-2.5 shadow-photo;
+  .smritiya-card {
+    @apply rounded-xl border border-warmborder bg-paper text-ink shadow-card;
   }
 
-  .vintage-photo-img {
-    @apply block w-full object-cover sepia-[0.16] contrast-[0.96] brightness-[0.98];
+  .smritiya-surface {
+    @apply rounded-xl border border-warmborder bg-antique/70 text-ink shadow-soft;
   }
 
+  /* Museum photo mat with subtle sepia-amber warmth & lift on hover */
+  .archival-photo-frame {
+    @apply relative overflow-hidden rounded-[4px] border border-warmborder bg-paper p-2.5 shadow-photo transition-transform duration-500 ease-out;
+  }
+
+  .archival-photo-img {
+    @apply block w-full object-cover transition-transform duration-700 ease-out;
+    filter: sepia(0.14) contrast(0.98) saturate(0.94);
+  }
+
+  /* Buttons with tactile feedback and >=44px touch targets */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-terracotta-dark/40 bg-terracotta px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition hover:bg-terracotta-dark focus:outline-none focus:ring-2 focus:ring-terracotta/40 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-copper-dark/40 bg-copper px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition duration-200 hover:bg-burgundy active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-olive-dark/40 bg-olive px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition hover:bg-olive-dark focus:outline-none focus:ring-2 focus:ring-olive/40 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-olive-dark/40 bg-olive px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition duration-200 hover:bg-olive-dark active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-walnut {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-gold/45 bg-walnut px-5 py-2.5 font-sans text-sm font-medium text-paper shadow-soft transition duration-200 hover:bg-espresso active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-outline {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-warmborder bg-paper px-4 py-2.5 font-sans text-sm font-medium text-ink shadow-soft transition hover:bg-aged/70 focus:outline-none focus:ring-2 focus:ring-gold/35 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-warmborder bg-paper px-4 py-2.5 font-sans text-sm font-medium text-ink shadow-soft transition duration-200 hover:border-gold hover:bg-antique/65 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-outline-light {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-gold/55 bg-espresso/60 px-5 py-2.5 font-sans text-sm font-medium text-paper transition duration-200 hover:border-gold hover:bg-espresso active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .input-field {
-    @apply w-full rounded-lg border border-warmborder bg-paper px-3.5 py-2.5 font-sans text-sm text-ink placeholder:text-sepia/65 focus:border-terracotta focus:bg-paper focus:outline-none focus:ring-2 focus:ring-gold/30;
+    @apply w-full min-h-[42px] rounded-lg border border-warmborder bg-paper px-3.5 py-2.5 font-sans text-sm text-ink placeholder:text-sepia/65 transition focus:border-copper focus:bg-paper focus:outline-none;
   }
 }
 
-/* Ornamental horizontal rule with antique gold diamond */
 .heirloom-divider {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  color: #B18A50;
+  gap: 0.85rem;
+  color: #8E7546;
 }
 
 .heirloom-divider::before,
@@ -135,5 +227,5 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #D6C2A5, transparent);
+  background: linear-gradient(90deg, transparent, #B49A68, transparent);
 }

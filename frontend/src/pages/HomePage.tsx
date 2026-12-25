@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BookOpen, Mic, PhoneCall, Upload, Clock } from 'lucide-react'
+import { ArrowRight, BookOpen, Clock, Mic, PhoneCall, Upload } from 'lucide-react'
 import { fetchMemories } from '../lib/api'
 import { formatDuration } from '../lib/audioRecorder'
 import { getLanguageLabel } from '../lib/languages'
@@ -37,80 +37,142 @@ export function HomePage({ capabilities }: HomePageProps) {
     <div className="space-y-12">
       <StatusBanner capabilities={capabilities} />
 
-      <section className="album-book-cover overflow-hidden p-7 sm:p-10 lg:p-12">
+      {/* Editorial Dark Walnut Exhibition Hero */}
+      <section className="exhibition-panel overflow-hidden p-7 sm:p-10 lg:p-12">
         <div className="grid items-center gap-10 lg:grid-cols-12">
-          <div className="space-y-5 lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-card px-3.5 py-1 font-sans text-xs font-medium uppercase tracking-widest text-walnut">
-              ✦ Family Memory Book · Resolution 06
-            </span>
+          <div className="space-y-6 lg:col-span-6">
+            <div className="space-y-2">
+              <p className="font-sans text-xs font-medium uppercase tracking-[0.22em] text-gold">
+                ✦ Some memories deserve to live forever ✦
+              </p>
+              <h1 className="font-serif text-4xl font-semibold leading-[1.06] text-paper sm:text-5xl lg:text-[3.35rem]">
+                Every Voice Holds a Memory.
+              </h1>
+            </div>
 
-            <h1 className="font-serif text-4xl font-semibold leading-[1.1] text-ink sm:text-5xl">
-              Every Voice Holds a Memory.
-            </h1>
-
-            <p className="max-w-xl text-base leading-relaxed text-sepia sm:text-lg">
-              Preserve the stories, voices, and moments that bring your family closer. Record a loved one&apos;s story in their language, keep their words like treasured letters, and step into your next phone call with thoughtful questions.
+            <p className="max-w-xl text-base leading-relaxed text-antique/95 sm:text-lg">
+              Preserve the stories, voices, and moments that bring your family closer—recorded like heirloom letters, understood across generations, and carried into every call home.
             </p>
 
-            <p className="font-serif text-lg italic font-medium text-olive-dark">
+            <p className="border-l-2 border-gold/60 pl-4 font-serif text-lg italic text-gold-soft">
               Preserve their stories. Understand their voices. Stay closer.
             </p>
 
-            <div className="flex flex-wrap gap-3 pt-2">
+            {/* Primary & Secondary Editorial Hierarchy */}
+            <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <Link to="/record" className="btn-primary">
                 <Mic className="h-4 w-4" />
                 Record a Memory
               </Link>
-              <Link to="/record?tab=upload" className="btn-outline">
-                <Upload className="h-4 w-4" />
-                Upload Audio
-              </Link>
-              <Link to="/vault" className="btn-outline">
-                <BookOpen className="h-4 w-4" />
+              <Link to="/vault" className="btn-outline-light">
+                <BookOpen className="h-4 w-4 text-gold" />
                 Explore Family Memories
-              </Link>
-              <Link to="/call-companion" className="btn-secondary">
-                <PhoneCall className="h-4 w-4" />
-                Prepare for a Family Call
               </Link>
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-md lg:col-span-5">
-            <div className="vintage-photo-frame rotate-[-1.25deg] transition hover:rotate-0">
-              <img
-                src="/assets/heirloom-grandfather.jpg"
-                alt="Grandfather sharing stories with his granddaughter on a warm verandah"
-                className="vintage-photo-img aspect-[4/3] rounded-[2px]"
-              />
-              <div className="mt-2.5 flex items-center justify-between px-1">
-                <span className="font-hand text-base text-walnut">
-                  Stories told on the afternoon verandah
-                </span>
-                <span className="font-sans text-[11px] uppercase tracking-wider text-sepia">
-                  Family Archive
-                </span>
+          {/* Layered Archival Exhibition Collage */}
+          <div className="lg:col-span-6">
+            <div className="grid gap-4 sm:grid-cols-12 sm:items-start">
+              <div className="sm:col-span-12">
+                <div className="archival-photo-frame group">
+                  <div className="relative overflow-hidden rounded-[2px]">
+                    <img
+                      src="/assets/heirloom-grandfather.jpg"
+                      alt="Grandfather sharing stories with his granddaughter on a warm verandah"
+                      className="archival-photo-img aspect-[16/10] group-hover:scale-[1.02]"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-walnut/35 via-transparent to-transparent" />
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between px-1">
+                    <span className="font-hand text-base text-espresso">
+                      Stories told on the afternoon verandah
+                    </span>
+                    <span className="font-sans text-[11px] uppercase tracking-widest text-sepia">
+                      Plate I · Archive
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div className="vintage-photo-frame mt-4 ml-auto w-60 rotate-[1.5deg] transition hover:rotate-0 sm:mt-4 sm:mr-1">
-              <img
-                src="/assets/heirloom-album.jpg"
-                alt="Antique family memory book with sepia photographs and fountain pen"
-                className="vintage-photo-img aspect-[16/10] rounded-[2px]"
-              />
-              <p className="mt-1.5 text-center font-hand text-sm text-sepia">
-                Handwritten notes &amp; voices saved for tomorrow
-              </p>
+              <div className="sm:col-span-6">
+                <div className="archival-photo-frame group">
+                  <img
+                    src="/assets/heirloom-gathering.jpg"
+                    alt="Three generations gathered together sharing tea and stories"
+                    className="archival-photo-img aspect-[4/3] rounded-[2px] group-hover:scale-[1.02]"
+                  />
+                  <p className="mt-2 font-hand text-sm text-sepia">
+                    Three generations together
+                  </p>
+                </div>
+              </div>
+
+              <div className="sm:col-span-6">
+                <div className="archival-photo-frame group">
+                  <img
+                    src="/assets/heirloom-album.jpg"
+                    alt="Open linen family memory album with handwritten letters and fountain pen"
+                    className="archival-photo-img aspect-[4/3] rounded-[2px] group-hover:scale-[1.02]"
+                  />
+                  <p className="mt-2 font-hand text-sm text-sepia">
+                    Kept like handwritten letters
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="heirloom-divider font-sans text-xs uppercase tracking-[0.2em]">
-        <span>✦ Family Archive ✦</span>
+      {/* Secondary Archival Doorways — Smooth Visual Transition Band */}
+      <section className="antique-folio grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+        <Link
+          to="/record?tab=upload"
+          className="group flex items-center justify-between gap-4 rounded-xl border border-warmborder bg-paper p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-copper"
+        >
+          <div className="flex items-start gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-copper/30 bg-copper-soft text-copper-dark">
+              <Upload className="h-5 w-5" />
+            </div>
+            <div>
+              <span className="font-serif text-xl font-semibold text-ink group-hover:text-copper-dark">
+                Upload Audio
+              </span>
+              <p className="mt-0.5 font-sans text-xs leading-relaxed text-sepia">
+                Archive existing voice notes or cherished recordings from family members.
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-sepia transition-transform group-hover:translate-x-1 group-hover:text-copper-dark" />
+        </Link>
+
+        <Link
+          to="/call-companion"
+          className="group flex items-center justify-between gap-4 rounded-xl border border-warmborder bg-paper p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-olive"
+        >
+          <div className="flex items-start gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-olive/35 bg-olive-soft text-olive-dark">
+              <PhoneCall className="h-5 w-5" />
+            </div>
+            <div>
+              <span className="font-serif text-xl font-semibold text-ink group-hover:text-olive-dark">
+                Prepare for a Family Call
+              </span>
+              <p className="mt-0.5 font-sans text-xs leading-relaxed text-sepia">
+                Turn saved family stories into warm conversation prompts before you dial.
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-sepia transition-transform group-hover:translate-x-1 group-hover:text-olive-dark" />
+        </Link>
+      </section>
+
+      <div className="heirloom-divider font-sans text-xs uppercase tracking-[0.22em]">
+        <span>✦ Family Memory Archive ✦</span>
       </div>
 
+      {/* Live Preserved Memories Section */}
       <section className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -118,13 +180,13 @@ export function HomePage({ capabilities }: HomePageProps) {
               Recent Family Memories
             </h2>
             <p className="text-sm text-sepia">
-              Live memories stored in your private album and their actual processing state.
+              Live memories stored in your private archive and their actual processing state.
             </p>
           </div>
           {memories.length > 0 && (
             <Link
               to="/vault"
-              className="inline-flex items-center gap-1.5 font-sans text-sm font-medium text-terracotta-dark hover:underline"
+              className="inline-flex items-center gap-1.5 font-sans text-sm font-medium text-burgundy hover:text-copper-dark hover:underline"
             >
               Open full vault ({memories.length})
               <ArrowRight className="h-4 w-4" />
@@ -133,42 +195,48 @@ export function HomePage({ capabilities }: HomePageProps) {
         </div>
 
         {loading && (
-          <div className="smritiya-surface p-8 text-center font-sans text-sm text-sepia">
-            Opening your family memory album...
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3" aria-label="Loading family memories">
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="memoir-sheet space-y-3 p-6">
+                <div className="skeleton-warm h-4 w-24 rounded" />
+                <div className="skeleton-warm h-6 w-3/4 rounded" />
+                <div className="skeleton-warm h-16 w-full rounded" />
+              </div>
+            ))}
           </div>
         )}
 
         {!loading && error && (
-          <div className="rounded-xl border border-terracotta/45 bg-terracotta-soft p-5 font-sans text-sm text-terracotta-dark">
+          <div className="rounded-xl border border-burgundy/40 bg-burgundy-soft p-5 font-sans text-sm text-burgundy-dark">
             {error}
           </div>
         )}
 
         {!loading && !error && memories.length === 0 && (
-          <div className="letter-paper grid items-center gap-8 p-8 sm:p-10 md:grid-cols-12">
+          <div className="correspondence-paper grid items-center gap-8 p-8 sm:p-10 md:grid-cols-12">
             <div className="mx-auto w-full max-w-xs md:col-span-5">
-              <div className="vintage-photo-frame rotate-[-1.5deg]">
+              <div className="archival-photo-frame">
                 <img
                   src="/assets/heirloom-album.jpg"
-                  alt="Open blank heirloom family album awaiting its first memory"
-                  className="vintage-photo-img aspect-[4/3] rounded-[2px]"
+                  alt="Open heirloom album ready for your first family story"
+                  className="archival-photo-img aspect-[4/3] rounded-[2px]"
                 />
                 <p className="mt-2 text-center font-hand text-base text-sepia">
-                  Page one of your family archive
+                  Page one awaits your family&apos;s voice
                 </p>
               </div>
             </div>
 
             <div className="space-y-4 text-center md:col-span-7 md:text-left">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-terracotta/30 bg-terracotta-soft text-terracotta-dark">
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-copper/35 bg-copper-soft text-copper-dark">
                 <Mic className="h-5 w-5" />
               </div>
               <div className="space-y-2">
-                <h3 className="font-serif text-2xl font-semibold text-ink">
+                <h3 className="font-serif text-3xl font-semibold text-ink">
                   Your family vault is ready for its first story
                 </h3>
                 <p className="text-sm leading-relaxed text-sepia">
-                  Record a short story from a parent, grandparent, or friend—or upload an existing permitted audio clip to transcribe and preserve it like a handwritten letter.
+                  Record a short story from a parent, grandparent, or friend—or upload an existing permitted audio clip to transcribe and preserve it like a treasured keepsake.
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-3 md:justify-start">
@@ -186,16 +254,19 @@ export function HomePage({ capabilities }: HomePageProps) {
         )}
 
         {!loading && !error && memories.length > 0 && (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {memories.slice(0, 6).map((m) => (
-              <Link
-                key={m.id}
-                to={`/memories/${m.id}`}
-                className="smritiya-card group flex flex-col justify-between p-5 transition hover:-translate-y-0.5 hover:border-gold"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2 border-b border-warmborder/60 pb-2.5">
-                    <span className="rounded border border-warmborder bg-paper px-2.5 py-0.5 font-sans text-xs font-medium text-sepia">
+          <div className="grid gap-5 md:grid-cols-12">
+            {memories.slice(0, 6).map((m, idx) => {
+              const isLead = idx === 0
+              return (
+                <Link
+                  key={m.id}
+                  to={`/memories/${m.id}`}
+                  className={`memoir-sheet group flex flex-col justify-between overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:border-gold ${
+                    isLead ? 'md:col-span-12 lg:col-span-7' : 'md:col-span-6 lg:col-span-5'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-warmborder/80 bg-antique/55 px-5 py-3">
+                    <span className="font-sans text-xs font-medium text-espresso">
                       {getLanguageLabel(m.detected_language || m.spoken_language)}
                     </span>
                     <span
@@ -203,8 +274,8 @@ export function HomePage({ capabilities }: HomePageProps) {
                         m.intelligence_status === 'completed'
                           ? 'bg-olive-soft text-olive-dark'
                           : m.transcription_status === 'failed' || m.intelligence_status === 'failed'
-                            ? 'bg-terracotta-soft text-terracotta-dark'
-                            : 'bg-aged text-sepia'
+                            ? 'bg-burgundy-soft text-burgundy-dark'
+                            : 'bg-paper text-sepia border border-warmborder'
                       }`}
                     >
                       {m.intelligence_status === 'completed'
@@ -217,34 +288,36 @@ export function HomePage({ capabilities }: HomePageProps) {
                     </span>
                   </div>
 
-                  <div>
-                    <h3 className="font-serif text-xl font-semibold text-ink group-hover:text-terracotta-dark">
-                      {m.title}
-                    </h3>
-                    {(m.family_member_name || m.relationship) && (
-                      <p className="mt-0.5 font-hand text-base text-walnut">
-                        {[m.family_member_name, m.relationship].filter(Boolean).join(' · ')}
-                      </p>
-                    )}
+                  <div className="flex-1 space-y-2.5 p-5">
+                    <div>
+                      <h3 className={`font-serif font-semibold text-ink group-hover:text-copper-dark ${isLead ? 'text-2xl sm:text-3xl' : 'text-xl'}`}>
+                        {m.title}
+                      </h3>
+                      {(m.family_member_name || m.relationship) && (
+                        <p className="mt-0.5 font-hand text-base text-espresso">
+                          {[m.family_member_name, m.relationship].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+
+                    <p className="line-clamp-3 text-sm leading-relaxed text-sepia">
+                      {m.short_summary ||
+                        m.edited_transcript ||
+                        m.transcript ||
+                        'Original recording preserved. Open memory to run Saaras transcription or edit notes.'}
+                    </p>
                   </div>
 
-                  <p className="line-clamp-3 text-sm leading-relaxed text-sepia">
-                    {m.short_summary ||
-                      m.edited_transcript ||
-                      m.transcript ||
-                      'Original recording preserved. Open memory to run Saaras transcription or edit notes.'}
-                  </p>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-warmborder/70 pt-3 font-sans text-xs text-sepia">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5 text-gold-dark" />
-                    {formatDuration(m.duration_seconds)}
-                  </span>
-                  <span className="font-medium text-terracotta-dark">Open memory →</span>
-                </div>
-              </Link>
-            ))}
+                  <div className="flex items-center justify-between border-t border-warmborder/70 px-5 py-3 font-sans text-xs text-sepia">
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Clock className="h-3.5 w-3.5 text-gold-dark" />
+                      {formatDuration(m.duration_seconds)}
+                    </span>
+                    <span className="font-medium text-copper-dark">Read memory →</span>
+                  </div>
+                </Link>
+              )
+            })}
           </div>
         )}
       </section>

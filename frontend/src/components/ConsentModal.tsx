@@ -19,22 +19,22 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="consent-modal-title"
     >
-      <div className="album-book-cover w-full max-w-lg p-6 sm:p-7">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-olive/35 bg-olive-soft text-olive-dark">
+      <div className="memoir-sheet page-enter w-full max-w-lg overflow-hidden">
+        <div className="flex items-start justify-between gap-3 border-b border-gold/35 bg-walnut px-6 py-4 text-paper">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-gold/50 bg-espresso text-gold">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h2 id="consent-modal-title" className="font-serif text-xl font-semibold text-ink">
+              <h2 id="consent-modal-title" className="font-serif text-xl font-semibold text-paper">
                 Voice Cloning Consent &amp; Rights
               </h2>
-              <p className="font-sans text-xs text-sepia">
+              <p className="font-sans text-xs text-antique/85">
                 Required before creating or synthesizing any voice clone.
               </p>
             </div>
@@ -42,14 +42,14 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-sepia hover:bg-aged/60"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-antique hover:bg-espresso hover:text-paper"
             aria-label="Close consent dialog"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-4 font-sans text-sm text-ink">
+        <div className="space-y-4 p-6 font-sans text-sm text-ink">
           <div>
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-sepia">
               Speaker Giving Permission
@@ -63,7 +63,7 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             />
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-card p-3.5">
+          <label className="flex items-start gap-3 rounded-lg border border-warmborder bg-antique/45 p-3.5">
             <input
               type="checkbox"
               checked={hasPermission}
@@ -75,7 +75,7 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             </span>
           </label>
 
-          <label className="flex items-start gap-2.5 rounded-lg border border-warmborder bg-card p-3.5">
+          <label className="flex items-start gap-3 rounded-lg border border-warmborder bg-antique/45 p-3.5">
             <input
               type="checkbox"
               checked={understandsAiLabel}
@@ -86,20 +86,20 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
               I understand generated speech will always be clearly labeled as <strong>AI-Generated Audio</strong>, kept separate from original recordings, and can be revoked anytime.
             </span>
           </label>
-        </div>
 
-        <div className="mt-6 flex flex-wrap justify-end gap-2.5">
-          <button type="button" onClick={onClose} className="btn-outline">
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={!canConfirm}
-            onClick={() => onConfirm({ speakerName: name.trim(), rightsConfirmed: true })}
-            className="btn-secondary"
-          >
-            Confirm Voice Consent
-          </button>
+          <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+            <button type="button" onClick={onClose} className="btn-outline">
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!canConfirm}
+              onClick={() => onConfirm({ speakerName: name.trim(), rightsConfirmed: true })}
+              className="btn-secondary"
+            >
+              Confirm Voice Consent
+            </button>
+          </div>
         </div>
       </div>
     </div>

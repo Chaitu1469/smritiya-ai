@@ -22,17 +22,17 @@ export function Header({ capabilities }: HeaderProps) {
   const apiConfigured = capabilities?.sarvam_api_configured ?? false
 
   return (
-    <header className="sticky top-0 z-30 border-b border-warmborder bg-paper/95 shadow-soft backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-        <Link to="/" className="flex shrink-0 items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-gold/40 bg-walnut text-paper shadow-soft">
-            <HeartHandshake className="h-5 w-5 text-gold-soft" />
+    <header className="sticky top-0 z-30 border-b border-gold/40 bg-walnut text-paper shadow-soft">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+        <Link to="/" className="flex shrink-0 items-center gap-3 rounded-md py-0.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-gold/55 bg-espresso text-gold shadow-soft">
+            <HeartHandshake className="h-5 w-5" />
           </div>
           <div>
-            <span className="font-serif text-xl font-semibold tracking-tight text-ink whitespace-nowrap">
+            <span className="font-serif text-xl font-semibold tracking-wide text-paper whitespace-nowrap">
               Smritiya AI
             </span>
-            <p className="hidden font-hand text-sm leading-none text-sepia lg:block whitespace-nowrap">
+            <p className="hidden font-hand text-sm leading-none text-antique/85 xl:block whitespace-nowrap">
               Every Voice Holds a Memory
             </p>
           </div>
@@ -45,25 +45,26 @@ export function Header({ capabilities }: HeaderProps) {
               <Link
                 key={to}
                 to={to}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 font-sans text-sm font-medium transition ${
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-1.5 font-sans text-sm font-medium transition ${
                   active
-                    ? 'border border-warmborder bg-aged/80 text-terracotta-dark shadow-sm'
-                    : 'border border-transparent text-sepia hover:bg-aged/45 hover:text-ink'
+                    ? 'border-gold text-paper'
+                    : 'border-transparent text-antique/80 hover:border-gold/40 hover:text-paper'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-gold' : 'text-antique/70'}`} />
                 <span>{label}</span>
               </Link>
             )
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2.5">
           <span
             className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 font-sans text-xs font-medium sm:inline-flex ${
               apiConfigured
-                ? 'border-olive/35 bg-olive-soft text-olive-dark'
-                : 'border-warmborder bg-card text-sepia'
+                ? 'border-olive/60 bg-olive/25 text-paper'
+                : 'border-gold/45 bg-espresso text-antique'
             }`}
             title={
               apiConfigured
@@ -72,7 +73,7 @@ export function Header({ capabilities }: HeaderProps) {
             }
           >
             <span
-              className={`h-2 w-2 rounded-full ${apiConfigured ? 'bg-olive' : 'bg-gold'}`}
+              className={`h-2 w-2 rounded-full ${apiConfigured ? 'bg-olive-soft' : 'bg-gold'}`}
             />
             {apiConfigured ? 'Sarvam Connected' : 'Key Pending'}
           </span>
@@ -80,8 +81,9 @@ export function Header({ capabilities }: HeaderProps) {
           <button
             type="button"
             onClick={() => setOpen((prev) => !prev)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-warmborder bg-paper text-ink lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-gold/45 bg-espresso text-paper lg:hidden"
             aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -89,7 +91,7 @@ export function Header({ capabilities }: HeaderProps) {
       </div>
 
       {open && (
-        <nav className="border-t border-warmborder bg-paper px-4 py-3 lg:hidden" aria-label="Mobile navigation">
+        <nav className="border-t border-gold/30 bg-espresso px-4 py-3 lg:hidden" aria-label="Mobile navigation">
           <div className="flex flex-col gap-1">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
               const active = pathname === to || (to !== '/' && pathname.startsWith(to))
@@ -98,11 +100,14 @@ export function Header({ capabilities }: HeaderProps) {
                   key={to}
                   to={to}
                   onClick={() => setOpen(false)}
-                  className={`flex items-center gap-2.5 rounded-lg px-3.5 py-2.5 font-sans text-sm font-medium ${
-                    active ? 'border border-warmborder bg-aged/80 text-terracotta-dark' : 'text-ink hover:bg-aged/45'
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[44px] items-center gap-2.5 rounded-lg px-3.5 py-2.5 font-sans text-sm font-medium transition ${
+                    active
+                      ? 'border border-gold/45 bg-walnut text-paper'
+                      : 'text-antique/90 hover:bg-walnut/60 hover:text-paper'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className={`h-4 w-4 ${active ? 'text-gold' : 'text-antique/75'}`} />
                   <span>{label}</span>
                 </Link>
               )
