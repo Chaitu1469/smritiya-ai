@@ -4,6 +4,11 @@ import { fetchCapabilities } from './lib/api'
 import type { CapabilitiesStatus } from './types'
 import { Header } from './components/Header'
 import { HomePage } from './pages/HomePage'
+import { CreateCompanionPage } from './pages/CreateCompanionPage'
+import { CompanionDetailPage } from './pages/CompanionDetailPage'
+import { LiveCallPage } from './pages/LiveCallPage'
+import { ConversationsPage } from './pages/ConversationsPage'
+import { LegacyPage } from './pages/LegacyPage'
 import { RecorderPage } from './pages/RecorderPage'
 import { MemoryDetailPage } from './pages/MemoryDetailPage'
 import { VoiceBridgePage } from './pages/VoiceBridgePage'
@@ -33,6 +38,11 @@ export function App() {
         <main id="main-content" className="page-enter w-full flex-1" tabIndex={-1}>
           <Routes>
             <Route path="/" element={<HomePage capabilities={capabilities} />} />
+            <Route path="/companions/new" element={<CreateCompanionPage />} />
+            <Route path="/companions/:id" element={<CompanionDetailPage />} />
+            <Route path="/call/:companionId" element={<LiveCallPage />} />
+            <Route path="/conversations" element={<ConversationsPage />} />
+            <Route path="/legacy" element={<LegacyPage />} />
             <Route path="/record" element={<RecorderPage capabilities={capabilities} />} />
             <Route path="/memories/:id" element={<MemoryDetailPage />} />
             <Route path="/voice-bridge/:id" element={<VoiceBridgePage />} />
@@ -48,11 +58,11 @@ export function App() {
                 Preserve their stories. Understand their voices. Stay closer.
               </p>
               <p className="font-sans text-xs tracking-wide text-ivory/80">
-                Smritiya AI · The Living Family Archive · Resolution 06: Call Family More
+                Smritiya AI · Multi-Person Family Memory &amp; Real-Time Voice Companion Platform
               </p>
             </div>
             <p className="font-sans text-[11px] uppercase tracking-[0.18em] text-brass-soft">
-              Private-first · Built for Sarvam AI Hackathon
+              Private-first · Responsible AI Keepsake · Powered by Sarvam AI
             </p>
           </div>
         </footer>

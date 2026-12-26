@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, FileAudio, Loader2, Mic, Sparkles, Square, Upload } from 'lucide-react'
-import { analyzeMemory, createMemory, transcribeMemory } from '../lib/api'
+import { analyzeMemory, createMemory, fetchCompanions, transcribeMemory } from '../lib/api'
 import {
   formatBytes,
   formatDuration,
@@ -9,7 +9,7 @@ import {
   type ActiveRecorder,
 } from '../lib/audioRecorder'
 import { STT_LANGUAGE_OPTIONS } from '../lib/languages'
-import type { CapabilitiesStatus } from '../types'
+import type { CapabilitiesStatus, Companion } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ErrorAlert, StatusBanner } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
@@ -36,6 +36,8 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
   const [familyMemberName, setFamilyMemberName] = useState('')
   const [relationship, setRelationship] = useState('')
   const [spokenLanguage, setSpokenLanguage] = useState('te-IN')
+  const [companionId, setCompanionId] = useState(searchParams.get('companion') || '')
+  const [companions, setCompanions] = useState<Companion[]>([])
   const [recordingConsent, setRecordingConsent] = useState(false)
   const [runAiAfterSave, setRunAiAfterSave] = useState(true)
 
@@ -48,7 +50,13 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
 
   useEffect(() => {
     setModeTab(searchParams.get('tab') === 'upload' ? 'upload' : 'record')
+    const cid = searchParams.get('companion')
+    if (cid) setCompanionId(cid)
   }, [searchParams])
+
+  useEffect(() => {
+    fetchCompanions().then(setCompanions).catch(() => setCompanions([]))
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -127,6 +135,7 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
       fd.append('family_member_name', familyMemberName.trim())
       fd.append('relationship', relationship.trim())
       fd.append('spoken_language', spokenLanguage)
+      if (companionId) fd.append('companion_id', companionId)
       fd.append('recording_consent_confirmed', 'true')
 
       const created = await createMemory(fd)
@@ -386,7 +395,7 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div>
                   <label
                     htmlFor="rec-language"
                     className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
@@ -402,6 +411,36 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
                     {STT_LANGUAGE_OPTIONS.map((lang) => (
                       <option key={lang.code} value={lang.code}>
                         {lang.label} ({lang.nativeName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rec-companion"
+                    className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
+                  >
+                    Assign to Companion Archive (Optional)
+                  </label>
+                  <select
+                    id="rec-companion"
+                    value={companionId}
+                    onChange={(e) => {
+                      const id = e.target.value
+                      setCompanionId(id)
+                      const match = companions.find((c) => c.id === id)
+                      if (match) {
+                        if (!familyMemberName) setFamilyMemberName(match.name)
+                        if (!relationship) setRelationship(match.relationship)
+                      }
+                    }}
+                    className="input-field"
+                  >
+                    <option value="">Standalone Memory Vault Entry</option>
+                    {companions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.relationship || 'Family'})
                       </option>
                     ))}
                   </select>

@@ -14,8 +14,13 @@ class Settings:
         self.project_root: Path = PROJECT_ROOT
         self.sarvam_api_key: str = os.getenv("SARVAM_API_KEY", "").strip()
         self.sarvam_base_url: str = os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").strip().rstrip("/")
+        self.stt_model: str = os.getenv("STT_MODEL", "saaras:v4").strip()
+        self.conversation_model: str = os.getenv("CONVERSATION_MODEL", "sarvam-105b-conversations").strip()
+        self.story_model: str = os.getenv("STORY_MODEL", "sarvam-105b").strip()
+
         self.content_studio_enabled: bool = os.getenv("CONTENT_STUDIO_ENABLED", "true").lower() in ("1", "true", "yes")
         self.voice_cloning_enabled: bool = os.getenv("VOICE_CLONING_ENABLED", "true").lower() in ("1", "true", "yes")
+        self.realtime_voice_enabled: bool = os.getenv("REALTIME_VOICE_ENABLED", "true").lower() in ("1", "true", "yes")
         self.dubbing_enabled: bool = os.getenv("DUBBING_ENABLED", "false").lower() in ("1", "true", "yes")
 
         raw_db = os.getenv("DATABASE_URL", "sqlite:///./data/smritiya.db").strip()
@@ -36,6 +41,9 @@ class Settings:
         self.originals_dir: Path = storage_path / "originals"
         self.generated_dir: Path = storage_path / "generated"
         self.voice_samples_dir: Path = storage_path / "voice_samples"
+        self.photos_dir: Path = storage_path / "photos"
+        self.conversation_audio_dir: Path = storage_path / "conversations"
+        self.legacy_dir: Path = storage_path / "legacy"
 
         self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "25"))
         self.max_upload_bytes: int = self.max_upload_mb * 1024 * 1024
@@ -54,6 +62,9 @@ class Settings:
         self.originals_dir.mkdir(parents=True, exist_ok=True)
         self.generated_dir.mkdir(parents=True, exist_ok=True)
         self.voice_samples_dir.mkdir(parents=True, exist_ok=True)
+        self.photos_dir.mkdir(parents=True, exist_ok=True)
+        self.conversation_audio_dir.mkdir(parents=True, exist_ok=True)
+        self.legacy_dir.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache(maxsize=1)

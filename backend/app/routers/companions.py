@@ -1,0 +1,488 @@
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+
+from ..config import get_settings
+from ..database import get_db
+from ..models import (
+    CompanionFactCreateIn,
+    CompanionFactOut,
+    CompanionFactUpdateIn,
+    CompanionOut,
+    CompanionUpdateIn,
+)
+from ..services.storage_service import safe_unlink, save_validated_image_upload
+
+router = APIRouter(prefix="/api/companions", tags=["companions"])
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _row_to_companion(conn, row) -> CompanionOut:
+    cid = row["id"]
+    vp_id = row["voice_profile_id"]
+    voice_status = "none"
+    sarvam_voice_id = ""
+    if vp_id:
+        vp = conn.execute(
+            "SELECT status, sarvam_voice_id FROM voice_profiles WHERE id = ?", (vp_id,)
+        ).fetchone()
+        if vp:
+            voice_status = vp["status"]
+            sarvam_voice_id = vp["sarvam_voice_id"]
+
+    fact_count = conn.execute(
+        "SELECT COUNT(*) FROM companion_facts WHERE companion_id = ?", (cid,)
+    ).fetchone()[0]
+    audio_count = conn.execute(
+        "SELECT COUNT(*) FROM memories WHERE companion_id = ?", (cid,)
+    ).fetchone()[0]
+    conv_count = conn.execute(
+        "SELECT COUNT(*) FROM conversations WHERE companion_id = ?", (cid,)
+    ).fetchone()[0]
+
+    return CompanionOut(
+        id=cid,
+        name=row["name"],
+        relationship=row["relationship"],
+        photo_url=f"/api/companions/{cid}/photo" if row["photo_path"] else None,
+        photo_filename=row["photo_filename"],
+        preferred_language=row["preferred_language"],
+        biography=row["biography"],
+        birth_year=row["birth_year"],
+        life_notes=row["life_notes"],
+        is_deceased=bool(row["is_deceased"]),
+        is_legacy_self=bool(row["is_legacy_self"]),
+        voice_profile_id=vp_id,
+        voice_mode=row["voice_mode"],
+        bulbul_speaker=row["bulbul_speaker"],
+        voice_status=voice_status,
+        sarvam_voice_id=sarvam_voice_id,
+        consent_authorizer_name=row["consent_authorizer_name"],
+        consent_authorizer_relation=row["consent_authorizer_relation"],
+        consent_scope=row["consent_scope"],
+        consent_authorized_at=row["consent_authorized_at"],
+        consent_evidence_note=row["consent_evidence_note"],
+        access_rule=row["access_rule"],
+        memory_count=int(fact_count) + int(audio_count),
+        conversation_count=int(conv_count),
+        last_conversation_at=row["last_conversation_at"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _row_to_fact(row) -> CompanionFactOut:
+    return CompanionFactOut(
+        id=row["id"],
+        companion_id=row["companion_id"],
+        category=row["category"],
+        provenance=row["provenance"],
+        source_type=row["source_type"],
+        memory_id=row["memory_id"],
+        title=row["title"],
+        content=row["content"],
+        language_code=row["language_code"],
+        media_url=(
+            f"/api/companions/{row['companion_id']}/facts/{row['id']}/media"
+            if row["media_path"]
+            else None
+        ),
+        media_filename=row["media_filename"],
+        important_date=row["important_date"],
+        is_favorite=bool(row["is_favorite"]),
+        is_verified_approved=bool(row["is_verified_approved"]),
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+@router.get("", response_model=list[CompanionOut])
+def list_companions() -> list[CompanionOut]:
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM companions ORDER BY COALESCE(NULLIF(last_conversation_at, ''), updated_at) DESC"
+        ).fetchall()
+        return [_row_to_companion(conn, r) for r in rows]
+
+
+@router.post("", response_model=CompanionOut, status_code=201)
+async def create_companion(
+    name: str = Form(...),
+    relationship: str = Form(default=""),
+    preferred_language: str = Form(default="te-IN"),
+    biography: str = Form(default=""),
+    birth_year: str = Form(default=""),
+    life_notes: str = Form(default=""),
+    is_deceased: bool = Form(default=False),
+    is_legacy_self: bool = Form(default=False),
+    voice_profile_id: str = Form(default=""),
+    voice_mode: str = Form(default="cloned_voice"),
+    bulbul_speaker: str = Form(default=""),
+    consent_authorizer_name: str = Form(default=""),
+    consent_authorizer_relation: str = Form(default=""),
+    consent_scope: str = Form(default="private_family_companion"),
+    consent_evidence_note: str = Form(default=""),
+    access_rule: str = Form(default="private_owner"),
+    consent_confirmed: bool = Form(default=False),
+    photo: Optional[UploadFile] = File(default=None),
+) -> CompanionOut:
+    clean_name = name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Companion name is required.")
+    if voice_mode == "cloned_voice" and voice_profile_id.strip() and not consent_confirmed:
+        raise HTTPException(
+            status_code=400,
+            detail="Documented authorization and consent confirmation are required before linking a cloned voice profile.",
+        )
+    if is_deceased and voice_profile_id.strip() and not consent_evidence_note.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="For a deceased loved one with voice cloning, document lawful family authorization or prior consent details.",
+        )
+
+    settings = get_settings()
+    cid = str(uuid.uuid4())
+    photo_path = ""
+    photo_filename = ""
+    if photo is not None and photo.filename:
+        saved, safe_name, _mime, _size = await save_validated_image_upload(
+            photo, settings.photos_dir, cid
+        )
+        photo_path = str(saved)
+        photo_filename = safe_name
+
+    now = _now_iso()
+    vp_id = voice_profile_id.strip() or None
+    authorizer = consent_authorizer_name.strip() or clean_name
+
+    with get_db() as conn:
+        if vp_id:
+            vp = conn.execute("SELECT id FROM voice_profiles WHERE id = ?", (vp_id,)).fetchone()
+            if not vp:
+                safe_unlink(photo_path)
+                raise HTTPException(status_code=404, detail="Linked voice profile not found.")
+        conn.execute(
+            """
+            INSERT INTO companions (
+                id, name, relationship, photo_path, photo_filename, preferred_language,
+                biography, birth_year, life_notes, is_deceased, is_legacy_self,
+                voice_profile_id, voice_mode, bulbul_speaker,
+                consent_authorizer_name, consent_authorizer_relation, consent_scope,
+                consent_authorized_at, consent_evidence_note, access_rule,
+                last_conversation_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+            """,
+            (
+                cid,
+                clean_name,
+                relationship.strip(),
+                photo_path,
+                photo_filename,
+                preferred_language.strip() or "te-IN",
+                biography.strip(),
+                birth_year.strip(),
+                life_notes.strip(),
+                1 if is_deceased else 0,
+                1 if is_legacy_self else 0,
+                vp_id,
+                voice_mode if voice_mode in ("cloned_voice", "bulbul_preset") else "cloned_voice",
+                bulbul_speaker.strip(),
+                authorizer,
+                consent_authorizer_relation.strip(),
+                consent_scope.strip() or "private_family_companion",
+                now if consent_confirmed else "",
+                consent_evidence_note.strip(),
+                access_rule.strip() or "private_owner",
+                now,
+                now,
+            ),
+        )
+        if vp_id:
+            conn.execute("UPDATE voice_profiles SET companion_id = ? WHERE id = ?", (cid, vp_id))
+        row = conn.execute("SELECT * FROM companions WHERE id = ?", (cid,)).fetchone()
+        return _row_to_companion(conn, row)
+
+
+@router.get("/{companion_id}", response_model=CompanionOut)
+def get_companion(companion_id: str) -> CompanionOut:
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Companion not found.")
+        return _row_to_companion(conn, row)
+
+
+@router.patch("/{companion_id}", response_model=CompanionOut)
+def update_companion(companion_id: str, payload: CompanionUpdateIn) -> CompanionOut:
+    updates = payload.model_dump(exclude_unset=True)
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Companion not found.")
+        if not updates:
+            return _row_to_companion(conn, row)
+
+        sets = []
+        params = []
+        for k, v in updates.items():
+            if k in ("is_deceased", "is_legacy_self"):
+                sets.append(f"{k} = ?")
+                params.append(1 if v else 0)
+            else:
+                sets.append(f"{k} = ?")
+                params.append(v)
+        sets.append("updated_at = ?")
+        params.append(_now_iso())
+        params.append(companion_id)
+        conn.execute(f"UPDATE companions SET {', '.join(sets)} WHERE id = ?", params)
+        if updates.get("voice_profile_id"):
+            conn.execute(
+                "UPDATE voice_profiles SET companion_id = ? WHERE id = ?",
+                (companion_id, updates["voice_profile_id"]),
+            )
+        updated = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        return _row_to_companion(conn, updated)
+
+
+@router.put("/{companion_id}/photo", response_model=CompanionOut)
+async def upload_companion_photo(
+    companion_id: str, photo: UploadFile = File(...)
+) -> CompanionOut:
+    settings = get_settings()
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Companion not found.")
+        old_path = row["photo_path"]
+
+    saved, safe_name, _mime, _size = await save_validated_image_upload(
+        photo, settings.photos_dir, companion_id
+    )
+    if old_path and old_path != str(saved):
+        safe_unlink(old_path)
+
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE companions SET photo_path = ?, photo_filename = ?, updated_at = ? WHERE id = ?",
+            (str(saved), safe_name, _now_iso(), companion_id),
+        )
+        updated = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        return _row_to_companion(conn, updated)
+
+
+@router.get("/{companion_id}/photo")
+def get_companion_photo(companion_id: str) -> FileResponse:
+    with get_db() as conn:
+        row = conn.execute("SELECT photo_path, photo_filename FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not row or not row["photo_path"]:
+            raise HTTPException(status_code=404, detail="Companion photograph not found.")
+    path = Path(row["photo_path"])
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Companion photograph missing on disk.")
+    return FileResponse(path=str(path), filename=row["photo_filename"] or "photo.jpg")
+
+
+@router.delete("/{companion_id}")
+def delete_companion(companion_id: str) -> dict[str, object]:
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Companion not found.")
+        photo_path = row["photo_path"]
+        fact_media = conn.execute(
+            "SELECT media_path FROM companion_facts WHERE companion_id = ? AND media_path != ''",
+            (companion_id,),
+        ).fetchall()
+        turn_audio = conn.execute(
+            "SELECT audio_path FROM conversation_turns WHERE companion_id = ? AND audio_path != ''",
+            (companion_id,),
+        ).fetchall()
+        legacy_audio = conn.execute(
+            "SELECT audio_path FROM legacy_messages WHERE companion_id = ? AND audio_path != ''",
+            (companion_id,),
+        ).fetchall()
+        conn.execute("DELETE FROM companions WHERE id = ?", (companion_id,))
+
+    safe_unlink(photo_path)
+    for r in fact_media:
+        safe_unlink(r["media_path"])
+    for r in turn_audio:
+        safe_unlink(r["audio_path"])
+    for r in legacy_audio:
+        safe_unlink(r["audio_path"])
+    return {"deleted": True, "companion_id": companion_id}
+
+
+# ---------- Individual Isolated Memory Facts / Stories ----------
+
+@router.get("/{companion_id}/facts", response_model=list[CompanionFactOut])
+def list_companion_facts(companion_id: str, category: Optional[str] = None) -> list[CompanionFactOut]:
+    with get_db() as conn:
+        if category and category != "all":
+            rows = conn.execute(
+                "SELECT * FROM companion_facts WHERE companion_id = ? AND category = ? ORDER BY is_favorite DESC, created_at DESC",
+                (companion_id, category),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM companion_facts WHERE companion_id = ? ORDER BY is_favorite DESC, created_at DESC",
+                (companion_id,),
+            ).fetchall()
+    return [_row_to_fact(r) for r in rows]
+
+
+@router.post("/{companion_id}/facts", response_model=CompanionFactOut, status_code=201)
+def create_companion_fact(companion_id: str, payload: CompanionFactCreateIn) -> CompanionFactOut:
+    if not payload.title.strip() or not payload.content.strip():
+        raise HTTPException(status_code=400, detail="Both memory title and story content are required.")
+    fact_id = str(uuid.uuid4())
+    now = _now_iso()
+    with get_db() as conn:
+        comp = conn.execute("SELECT id FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Companion not found.")
+        conn.execute(
+            """
+            INSERT INTO companion_facts (
+                id, companion_id, category, provenance, source_type, title, content,
+                language_code, important_date, is_favorite, is_verified_approved, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'written', ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (
+                fact_id,
+                companion_id,
+                payload.category.strip() or "story",
+                payload.provenance.strip() or "family_provided",
+                payload.title.strip(),
+                payload.content.strip(),
+                payload.language_code.strip() or "en-IN",
+                payload.important_date.strip(),
+                1 if payload.is_favorite else 0,
+                now,
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
+    return _row_to_fact(row)
+
+
+@router.post("/{companion_id}/facts/with-photo", response_model=CompanionFactOut, status_code=201)
+async def create_companion_fact_with_photo(
+    companion_id: str,
+    title: str = Form(...),
+    content: str = Form(...),
+    category: str = Form(default="photograph"),
+    provenance: str = Form(default="family_provided"),
+    language_code: str = Form(default="en-IN"),
+    important_date: str = Form(default=""),
+    photo: UploadFile = File(...),
+) -> CompanionFactOut:
+    if not title.strip() or not content.strip():
+        raise HTTPException(status_code=400, detail="Memory title and caption/story are required.")
+    settings = get_settings()
+    fact_id = str(uuid.uuid4())
+    saved, safe_name, _mime, _size = await save_validated_image_upload(
+        photo, settings.photos_dir, f"fact-{fact_id}"
+    )
+    now = _now_iso()
+    with get_db() as conn:
+        comp = conn.execute("SELECT id FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not comp:
+            safe_unlink(str(saved))
+            raise HTTPException(status_code=404, detail="Companion not found.")
+        conn.execute(
+            """
+            INSERT INTO companion_facts (
+                id, companion_id, category, provenance, source_type, title, content,
+                language_code, media_path, media_filename, important_date, is_favorite, is_verified_approved, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'written', ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)
+            """,
+            (
+                fact_id,
+                companion_id,
+                category.strip() or "photograph",
+                provenance.strip() or "family_provided",
+                title.strip(),
+                content.strip(),
+                language_code.strip() or "en-IN",
+                str(saved),
+                safe_name,
+                important_date.strip(),
+                now,
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
+    return _row_to_fact(row)
+
+
+@router.get("/{companion_id}/facts/{fact_id}/media")
+def get_fact_media(companion_id: str, fact_id: str) -> FileResponse:
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT media_path, media_filename FROM companion_facts WHERE id = ? AND companion_id = ?",
+            (fact_id, companion_id),
+        ).fetchone()
+        if not row or not row["media_path"]:
+            raise HTTPException(status_code=404, detail="Memory photo not found.")
+    path = Path(row["media_path"])
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Memory photo missing on disk.")
+    return FileResponse(path=str(path), filename=row["media_filename"] or "memory.jpg")
+
+
+@router.patch("/{companion_id}/facts/{fact_id}", response_model=CompanionFactOut)
+def update_companion_fact(
+    companion_id: str, fact_id: str, payload: CompanionFactUpdateIn
+) -> CompanionFactOut:
+    updates = payload.model_dump(exclude_unset=True)
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM companion_facts WHERE id = ? AND companion_id = ?",
+            (fact_id, companion_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Memory fact not found.")
+        if not updates:
+            return _row_to_fact(row)
+        sets = []
+        params = []
+        for k, v in updates.items():
+            if k == "is_favorite":
+                sets.append("is_favorite = ?")
+                params.append(1 if v else 0)
+            else:
+                sets.append(f"{k} = ?")
+                params.append(v)
+        sets.append("updated_at = ?")
+        params.append(_now_iso())
+        params.extend([fact_id, companion_id])
+        conn.execute(
+            f"UPDATE companion_facts SET {', '.join(sets)} WHERE id = ? AND companion_id = ?",
+            params,
+        )
+        updated = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
+    return _row_to_fact(updated)
+
+
+@router.delete("/{companion_id}/facts/{fact_id}")
+def delete_companion_fact(companion_id: str, fact_id: str) -> dict[str, object]:
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT media_path FROM companion_facts WHERE id = ? AND companion_id = ?",
+            (fact_id, companion_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Memory fact not found.")
+        safe_unlink(row["media_path"])
+        conn.execute(
+            "DELETE FROM companion_facts WHERE id = ? AND companion_id = ?",
+            (fact_id, companion_id),
+        )
+    return {"deleted": True, "fact_id": fact_id}

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 
@@ -7,8 +7,93 @@ class StoryChapter(BaseModel):
     summary: str
 
 
+class CompanionOut(BaseModel):
+    id: str
+    name: str
+    relationship: str
+    photo_url: Optional[str] = None
+    photo_filename: str = ""
+    preferred_language: str
+    biography: str
+    birth_year: str
+    life_notes: str
+    is_deceased: bool
+    is_legacy_self: bool
+    voice_profile_id: Optional[str] = None
+    voice_mode: str = "cloned_voice"
+    bulbul_speaker: str = ""
+    voice_status: str = "none"
+    sarvam_voice_id: str = ""
+    consent_authorizer_name: str
+    consent_authorizer_relation: str
+    consent_scope: str
+    consent_authorized_at: str
+    consent_evidence_note: str
+    access_rule: str
+    memory_count: int = 0
+    conversation_count: int = 0
+    last_conversation_at: str
+    created_at: str
+    updated_at: str
+
+
+class CompanionUpdateIn(BaseModel):
+    name: Optional[str] = None
+    relationship: Optional[str] = None
+    preferred_language: Optional[str] = None
+    biography: Optional[str] = None
+    birth_year: Optional[str] = None
+    life_notes: Optional[str] = None
+    is_deceased: Optional[bool] = None
+    is_legacy_self: Optional[bool] = None
+    voice_profile_id: Optional[str] = None
+    voice_mode: Optional[str] = None
+    bulbul_speaker: Optional[str] = None
+    access_rule: Optional[str] = None
+
+
+class CompanionFactCreateIn(BaseModel):
+    category: str = "story"
+    provenance: str = "family_provided"
+    title: str
+    content: str
+    language_code: str = "en-IN"
+    important_date: str = ""
+    is_favorite: bool = False
+
+
+class CompanionFactUpdateIn(BaseModel):
+    category: Optional[str] = None
+    provenance: Optional[str] = None
+    title: Optional[str] = None
+    content: Optional[str] = None
+    language_code: Optional[str] = None
+    important_date: Optional[str] = None
+    is_favorite: Optional[bool] = None
+
+
+class CompanionFactOut(BaseModel):
+    id: str
+    companion_id: str
+    category: str
+    provenance: str
+    source_type: str
+    memory_id: Optional[str] = None
+    title: str
+    content: str
+    language_code: str
+    media_url: Optional[str] = None
+    media_filename: str = ""
+    important_date: str = ""
+    is_favorite: bool = False
+    is_verified_approved: bool = True
+    created_at: str
+    updated_at: str
+
+
 class MemoryOut(BaseModel):
     id: str
+    companion_id: Optional[str] = None
     title: str
     family_member_name: str
     relationship: str
@@ -36,11 +121,13 @@ class MemoryOut(BaseModel):
     intelligence_status: str
     intelligence_error: str
     recording_consent_confirmed: bool
+    is_favorite: bool = False
     created_at: str
     updated_at: str
 
 
 class MemoryUpdateIn(BaseModel):
+    companion_id: Optional[str] = None
     title: Optional[str] = None
     family_member_name: Optional[str] = None
     relationship: Optional[str] = None
@@ -48,6 +135,7 @@ class MemoryUpdateIn(BaseModel):
     edited_transcript: Optional[str] = None
     short_summary: Optional[str] = None
     detailed_story: Optional[str] = None
+    is_favorite: Optional[bool] = None
 
 
 class TranscribeRequest(BaseModel):
@@ -57,6 +145,7 @@ class TranscribeRequest(BaseModel):
 
 class VoiceProfileOut(BaseModel):
     id: str
+    companion_id: Optional[str] = None
     family_member_name: str
     relationship: str
     language_code: str
@@ -64,6 +153,10 @@ class VoiceProfileOut(BaseModel):
     reference_filename: str
     reference_audio_url: str
     reference_text: str
+    provider_metadata: dict[str, Any] = Field(default_factory=dict)
+    sample_duration_seconds: Optional[float] = None
+    sample_quality_note: str = ""
+    test_phrase_audio_url: Optional[str] = None
     consent_granted: bool
     consent_speaker_name: str
     consent_rights_confirmed: bool
@@ -75,9 +168,14 @@ class VoiceProfileOut(BaseModel):
     created_at: str
 
 
+class VoiceTestPhraseIn(BaseModel):
+    text: Optional[str] = None
+    language_code: Optional[str] = None
+
+
 class VoiceBridgeRequest(BaseModel):
     target_language: str
-    mode: str = "cloned_voice"  # "cloned_voice" | "bulbul_tts" | "text_only"
+    mode: str = "cloned_voice"
     voice_profile_id: Optional[str] = None
     bulbul_speaker: Optional[str] = None
     consent_confirmed: bool = False
@@ -98,6 +196,97 @@ class VoiceBridgeOutputOut(BaseModel):
     status: str
     error_message: str
     created_at: str
+
+
+class ConversationCreateIn(BaseModel):
+    companion_id: str
+    language_code: Optional[str] = None
+    retain_audio: bool = True
+    retain_transcript: bool = True
+
+
+class ConversationTurnIn(BaseModel):
+    text: str
+    language_code: Optional[str] = None
+
+
+class PromoteTurnIn(BaseModel):
+    category: str = "story"
+    title: Optional[str] = None
+
+
+class ConversationTurnOut(BaseModel):
+    id: str
+    conversation_id: str
+    companion_id: str
+    turn_index: int
+    speaker_role: str
+    text: str
+    detected_language: str
+    audio_url: Optional[str] = None
+    audio_provider: str
+    is_ai_generated: bool
+    retrieved_memory_ids: list[str] = Field(default_factory=list)
+    unknown_acknowledged: bool = False
+    promoted_fact_id: str = ""
+    created_at: str
+
+
+class ConversationOut(BaseModel):
+    id: str
+    companion_id: str
+    companion_name: str = ""
+    companion_relationship: str = ""
+    language_code: str
+    turn_mode: str
+    started_at: str
+    ended_at: str
+    duration_seconds: float
+    status: str
+    retain_audio: bool
+    retain_transcript: bool
+    usage_chars_tts: int
+    usage_tokens_llm: int
+    turn_count: int = 0
+    error_message: str = ""
+
+
+class ConversationDetailOut(BaseModel):
+    conversation: ConversationOut
+    turns: list[ConversationTurnOut] = Field(default_factory=list)
+
+
+class LegacyMessageUpdateIn(BaseModel):
+    title: Optional[str] = None
+    milestone_type: Optional[str] = None
+    recipient_name: Optional[str] = None
+    recipient_relationship: Optional[str] = None
+    message_text: Optional[str] = None
+    delivery_condition: Optional[str] = None
+    scheduled_unlock_at: Optional[str] = None
+    access_rule: Optional[str] = None
+    is_delivered: Optional[bool] = None
+
+
+class LegacyMessageOut(BaseModel):
+    id: str
+    companion_id: str
+    creator_name: str
+    title: str
+    milestone_type: str
+    recipient_name: str
+    recipient_relationship: str
+    message_text: str
+    audio_url: Optional[str] = None
+    audio_filename: str = ""
+    delivery_condition: str
+    scheduled_unlock_at: str
+    access_rule: str
+    is_delivered: bool
+    consent_confirmed: bool
+    revoked_at: str
+    created_at: str
+    updated_at: str
 
 
 class CallPromptOut(BaseModel):

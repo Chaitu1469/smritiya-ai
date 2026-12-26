@@ -10,6 +10,8 @@ ALLOWED_AUDIO_EXTENSIONS = {
     ".wav", ".mp3", ".webm", ".ogg", ".opus", ".m4a", ".mp4", ".aac", ".flac", ".amr", ".wma"
 }
 
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
 EXTENSION_MIME_FALLBACK = {
     ".wav": "audio/wav",
     ".mp3": "audio/mpeg",
@@ -20,6 +22,10 @@ EXTENSION_MIME_FALLBACK = {
     ".mp4": "audio/mp4",
     ".aac": "audio/aac",
     ".flac": "audio/flac",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
 }
 
 
@@ -29,18 +35,26 @@ def sanitize_filename(name: str) -> str:
     return cleaned or "recording.wav"
 
 
-def infer_wav_duration_seconds(path: Path) -> Optional[float]:
+def inspect_wav_metadata(path: Path) -> dict[str, Optional[float]]:
     if path.suffix.lower() != ".wav":
-        return None
+        return {"duration_seconds": None, "sample_rate": None, "channels": None}
     try:
         with wave.open(str(path), "rb") as wf:
             frames = wf.getnframes()
             rate = wf.getframerate()
-            if rate > 0:
-                return round(frames / float(rate), 2)
+            channels = wf.getnchannels()
+            duration = round(frames / float(rate), 2) if rate > 0 else None
+            return {
+                "duration_seconds": duration,
+                "sample_rate": float(rate) if rate else None,
+                "channels": float(channels) if channels else None,
+            }
     except Exception:
-        return None
-    return None
+        return {"duration_seconds": None, "sample_rate": None, "channels": None}
+
+
+def infer_wav_duration_seconds(path: Path) -> Optional[float]:
+    return inspect_wav_metadata(path)["duration_seconds"]
 
 
 async def save_validated_audio_upload(
@@ -77,6 +91,37 @@ async def save_validated_audio_upload(
 
     duration_seconds = infer_wav_duration_seconds(target_path)
     return target_path, safe_name, mime_type, size_bytes, duration_seconds
+
+
+async def save_validated_image_upload(
+    upload: UploadFile,
+    target_dir: Path,
+    item_id: str,
+    max_mb: int = 10,
+) -> tuple[Path, str, str, int]:
+    safe_name = sanitize_filename(upload.filename or "photo.jpg")
+    ext = Path(safe_name).suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported image format '{ext or 'unknown'}'. Allowed: JPG, JPEG, PNG, WEBP.",
+        )
+
+    raw_bytes = await upload.read()
+    size_bytes = len(raw_bytes)
+    if size_bytes == 0:
+        raise HTTPException(status_code=400, detail="Uploaded photograph is empty.")
+    if size_bytes > max_mb * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Photograph exceeds maximum size of {max_mb} MB.",
+        )
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_path = target_dir / f"{item_id}{ext}"
+    target_path.write_bytes(raw_bytes)
+    mime_type = (upload.content_type or "").split(";")[0].strip() or EXTENSION_MIME_FALLBACK.get(ext, "image/jpeg")
+    return target_path, safe_name, mime_type, size_bytes
 
 
 def safe_unlink(path_str: str) -> None:

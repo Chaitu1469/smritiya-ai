@@ -1,5 +1,5 @@
 from typing import Any
-from sarvamai import SarvamAI
+from sarvamai import AsyncSarvamAI, SarvamAI
 from sarvamai.core.api_error import ApiError
 
 from ..config import get_settings
@@ -23,9 +23,21 @@ def get_sarvam_client() -> SarvamAI:
     return SarvamAI(api_subscription_key=settings.sarvam_api_key)
 
 
+def get_async_sarvam_client() -> AsyncSarvamAI:
+    settings = get_settings()
+    if not settings.has_api_key:
+        raise SarvamConfigurationError(
+            "SARVAM_API_KEY is not configured in .env on the backend server. "
+            "Add your Indus API key to .env and restart or reload the server to call live voice APIs."
+        )
+    return AsyncSarvamAI(api_subscription_key=settings.sarvam_api_key)
+
+
 def format_sarvam_api_error(exc: Exception, service_name: str) -> SarvamServiceError:
     if isinstance(exc, SarvamConfigurationError):
         return SarvamServiceError(str(exc))
+    if isinstance(exc, SarvamServiceError):
+        return exc
     if isinstance(exc, ApiError):
         status = getattr(exc, "status_code", None)
         body: Any = getattr(exc, "body", None)

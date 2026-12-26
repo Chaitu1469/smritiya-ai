@@ -1,6 +1,5 @@
 import base64
 import io
-import json
 import re
 import wave
 from pathlib import Path
@@ -8,6 +7,10 @@ from typing import Optional
 
 from ..config import get_settings
 from .sarvam_client import format_sarvam_api_error, get_sarvam_client
+from .voice_cloning_service import (
+    create_sarvam_voice_profile,
+    delete_sarvam_voice_profile,
+)
 
 DEFAULT_BULBUL_SPEAKER_BY_LANG = {
     "en-IN": "shubh_en_narration_gentle",
@@ -94,40 +97,16 @@ def create_cloned_voice_in_sarvam(
     profile_name: str,
     language_code: str,
 ) -> dict[str, str]:
-    settings = get_settings()
-    if not settings.content_studio_enabled or not settings.voice_cloning_enabled:
-        raise RuntimeError("Content Studio voice cloning is disabled in server configuration.")
-
-    try:
-        client = get_sarvam_client()
-        with open(audio_path, "rb") as fh:
-            resp = client.voice_cloning.create_voice(
-                file=fh,
-                name=profile_name[:64],
-                language=language_code or "en-IN",
-                style="conversational",
-                remove_background_noise=True,
-            )
-        return {
-            "sarvam_voice_id": resp.data.voice_id,
-            "status": resp.data.status,
-            "reference_text": resp.data.reference_text or "",
-        }
-    except Exception as exc:
-        raise format_sarvam_api_error(exc, "Content Studio Instant Voice Cloning") from exc
+    res = create_sarvam_voice_profile(audio_path, profile_name, language_code)
+    return {
+        "sarvam_voice_id": res["sarvam_voice_id"],
+        "status": res["status"],
+        "reference_text": res["reference_text"],
+    }
 
 
 def delete_cloned_voice_in_sarvam(sarvam_voice_id: str) -> None:
-    if not sarvam_voice_id:
-        return
-    settings = get_settings()
-    if not settings.has_api_key:
-        return
-    client = get_sarvam_client()
-    try:
-        client.voice_cloning.delete_voice(sarvam_voice_id)
-    except Exception as exc:
-        raise format_sarvam_api_error(exc, "Content Studio Voice Deletion") from exc
+    delete_sarvam_voice_profile(sarvam_voice_id)
 
 
 def translate_story_for_family(
@@ -212,7 +191,7 @@ def synthesize_bulbul_fallback_audio(
     if not chunks:
         raise ValueError("No text available to synthesize.")
 
-    chosen_speaker = speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(target_language, "shubh")
+    chosen_speaker = (speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(target_language, "shubh")).lower()
     model = "bulbul:v4-flash" if "_" in chosen_speaker else "bulbul:v3"
 
     wav_parts: list[bytes] = []

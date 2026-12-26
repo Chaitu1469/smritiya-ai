@@ -1,0 +1,642 @@
+import asyncio
+import contextlib
+import json
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+from fastapi import (
+    APIRouter,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.responses import FileResponse, PlainTextResponse
+from sarvamai.types import RealtimeAudioInput, RealtimeEnd, RealtimeFlush, RealtimeSpeechEnd
+
+from ..config import get_settings
+from ..database import get_db
+from ..models import (
+    CompanionFactOut,
+    ConversationCreateIn,
+    ConversationDetailOut,
+    ConversationOut,
+    ConversationTurnIn,
+    ConversationTurnOut,
+    PromoteTurnIn,
+)
+from ..services.saaras_service import transcribe_audio_with_saaras
+from ..services.realtime_conversation_service import (
+    generate_companion_turn,
+    now_iso,
+)
+from ..services.sarvam_client import (
+    SarvamConfigurationError,
+    SarvamServiceError,
+    get_async_sarvam_client,
+)
+from ..services.storage_service import safe_unlink, save_validated_audio_upload
+
+router = APIRouter(tags=["conversations"])
+
+
+def _parse_ids(raw: str) -> list[str]:
+    try:
+        v = json.loads(raw or "[]")
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def _row_to_turn(row) -> ConversationTurnOut:
+    return ConversationTurnOut(
+        id=row["id"],
+        conversation_id=row["conversation_id"],
+        companion_id=row["companion_id"],
+        turn_index=row["turn_index"],
+        speaker_role=row["speaker_role"],
+        text=row["text"],
+        detected_language=row["detected_language"],
+        audio_url=(
+            f"/api/conversations/{row['conversation_id']}/turns/{row['id']}/audio"
+            if row["audio_path"]
+            else None
+        ),
+        audio_provider=row["audio_provider"],
+        is_ai_generated=bool(row["is_ai_generated"]),
+        retrieved_memory_ids=_parse_ids(row["retrieved_memory_ids_json"]),
+        unknown_acknowledged=bool(row["unknown_acknowledged"]),
+        promoted_fact_id=row["promoted_fact_id"],
+        created_at=row["created_at"],
+    )
+
+
+def _row_to_conversation(conn, row) -> ConversationOut:
+    comp = conn.execute(
+        "SELECT name, relationship FROM companions WHERE id = ?", (row["companion_id"],)
+    ).fetchone()
+    turn_cnt = conn.execute(
+        "SELECT COUNT(*) FROM conversation_turns WHERE conversation_id = ?", (row["id"],)
+    ).fetchone()[0]
+    return ConversationOut(
+        id=row["id"],
+        companion_id=row["companion_id"],
+        companion_name=comp["name"] if comp else "Unknown Companion",
+        companion_relationship=comp["relationship"] if comp else "",
+        language_code=row["language_code"],
+        turn_mode=row["turn_mode"],
+        started_at=row["started_at"],
+        ended_at=row["ended_at"],
+        duration_seconds=float(row["duration_seconds"] or 0),
+        status=row["status"],
+        retain_audio=bool(row["retain_audio"]),
+        retain_transcript=bool(row["retain_transcript"]),
+        usage_chars_tts=int(row["usage_chars_tts"] or 0),
+        usage_tokens_llm=int(row["usage_tokens_llm"] or 0),
+        turn_count=int(turn_cnt),
+        error_message=row["error_message"],
+    )
+
+
+@router.get("/api/conversations", response_model=list[ConversationOut])
+def list_conversations(
+    companion_id: Optional[str] = None,
+    q: Optional[str] = None,
+) -> list[ConversationOut]:
+    with get_db() as conn:
+        if companion_id and companion_id != "all":
+            rows = conn.execute(
+                "SELECT * FROM conversations WHERE companion_id = ? ORDER BY started_at DESC",
+                (companion_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM conversations ORDER BY started_at DESC"
+            ).fetchall()
+        items = [_row_to_conversation(conn, r) for r in rows]
+
+        if q and q.strip():
+            needle = q.strip().lower()
+            filtered = []
+            for conv in items:
+                if needle in conv.companion_name.lower():
+                    filtered.append(conv)
+                    continue
+                turn_match = conn.execute(
+                    "SELECT 1 FROM conversation_turns WHERE conversation_id = ? AND lower(text) LIKE ? LIMIT 1",
+                    (conv.id, f"%{needle}%"),
+                ).fetchone()
+                if turn_match:
+                    filtered.append(conv)
+            return filtered
+        return items
+
+
+@router.post("/api/conversations", response_model=ConversationOut, status_code=201)
+def create_conversation(payload: ConversationCreateIn) -> ConversationOut:
+    conv_id = str(uuid.uuid4())
+    now = now_iso()
+    with get_db() as conn:
+        comp = conn.execute(
+            "SELECT * FROM companions WHERE id = ?", (payload.companion_id,)
+        ).fetchone()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Companion profile not found.")
+        lang = payload.language_code or comp["preferred_language"] or "en-IN"
+        conn.execute(
+            """
+            INSERT INTO conversations (
+                id, companion_id, language_code, turn_mode, started_at, ended_at,
+                duration_seconds, status, retain_audio, retain_transcript
+            ) VALUES (?, ?, ?, 'turn_based_streaming', ?, '', 0, 'active', ?, ?)
+            """,
+            (
+                conv_id,
+                payload.companion_id,
+                lang,
+                now,
+                1 if payload.retain_audio else 0,
+                1 if payload.retain_transcript else 0,
+            ),
+        )
+        row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
+        return _row_to_conversation(conn, row)
+
+
+@router.get("/api/conversations/{conversation_id}", response_model=ConversationDetailOut)
+def get_conversation(conversation_id: str) -> ConversationDetailOut:
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        turns = conn.execute(
+            "SELECT * FROM conversation_turns WHERE conversation_id = ? ORDER BY turn_index ASC",
+            (conversation_id,),
+        ).fetchall()
+        return ConversationDetailOut(
+            conversation=_row_to_conversation(conn, row),
+            turns=[_row_to_turn(t) for t in turns],
+        )
+
+
+@router.post("/api/conversations/{conversation_id}/end", response_model=ConversationOut)
+def end_conversation(conversation_id: str) -> ConversationOut:
+    now = now_iso()
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        try:
+            started_dt = datetime.fromisoformat(row["started_at"])
+            ended_dt = datetime.fromisoformat(now)
+            elapsed = max(0.0, round((ended_dt - started_dt).total_seconds(), 1))
+        except Exception:
+            elapsed = float(row["duration_seconds"] or 0)
+        conn.execute(
+            "UPDATE conversations SET status = 'ended', ended_at = ?, duration_seconds = ? WHERE id = ?",
+            (now, elapsed, conversation_id),
+        )
+        updated = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        return _row_to_conversation(conn, updated)
+
+
+@router.get("/api/conversations/{conversation_id}/turns/{turn_id}/audio")
+def get_turn_audio(conversation_id: str, turn_id: str) -> FileResponse:
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT audio_path FROM conversation_turns WHERE id = ? AND conversation_id = ?",
+            (turn_id, conversation_id),
+        ).fetchone()
+        if not row or not row["audio_path"]:
+            raise HTTPException(status_code=404, detail="Turn audio is unavailable.")
+    path = Path(row["audio_path"])
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Turn audio file is missing.")
+    return FileResponse(path=str(path), media_type="audio/wav", filename=f"turn-{turn_id[:8]}.wav")
+
+
+@router.post("/api/conversations/{conversation_id}/turns/text")
+async def send_text_turn(conversation_id: str, payload: ConversationTurnIn) -> dict[str, object]:
+    with get_db() as conn:
+        conv = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if not conv:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        companion_id = conv["companion_id"]
+        lang = payload.language_code or conv["language_code"]
+        retain_audio = bool(conv["retain_audio"])
+        retain_transcript = bool(conv["retain_transcript"])
+
+    try:
+        return await generate_companion_turn(
+            conversation_id=conversation_id,
+            companion_id=companion_id,
+            user_text=payload.text,
+            detected_language=lang,
+            retain_audio=retain_audio,
+            retain_transcript=retain_transcript,
+        )
+    except (SarvamConfigurationError, SarvamServiceError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@router.post("/api/conversations/{conversation_id}/turns/audio")
+async def send_audio_turn(
+    conversation_id: str,
+    file: UploadFile = File(...),
+    language_code: str = Form(default="unknown"),
+) -> dict[str, object]:
+    settings = get_settings()
+    with get_db() as conn:
+        conv = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if not conv:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        companion_id = conv["companion_id"]
+        conv_lang = conv["language_code"]
+        retain_audio = bool(conv["retain_audio"])
+        retain_transcript = bool(conv["retain_transcript"])
+
+    temp_id = str(uuid.uuid4())
+    temp_path, _safe, _mime, _size, dur = await save_validated_audio_upload(
+        file, settings.conversation_audio_dir, f"turn-in-{temp_id}"
+    )
+    try:
+        stt = transcribe_audio_with_saaras(
+            audio_path=temp_path,
+            language_code=language_code or conv_lang or "unknown",
+            mode="transcribe",
+            duration_seconds=dur,
+        )
+        transcript_text = stt["transcript"]
+        detected_lang = stt["language_code"] or conv_lang
+        if not transcript_text:
+            raise HTTPException(status_code=400, detail="Saaras could not detect spoken words in the clip.")
+        result = await generate_companion_turn(
+            conversation_id=conversation_id,
+            companion_id=companion_id,
+            user_text=transcript_text,
+            detected_language=detected_lang,
+            retain_audio=retain_audio,
+            retain_transcript=retain_transcript,
+        )
+        result["user_transcript"] = transcript_text
+        result["detected_language"] = detected_lang
+        return result
+    except (SarvamConfigurationError, SarvamServiceError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    finally:
+        safe_unlink(str(temp_path))
+
+
+@router.post("/api/conversations/{conversation_id}/turns/{turn_id}/promote", response_model=CompanionFactOut)
+def promote_turn_to_memory(
+    conversation_id: str, turn_id: str, payload: PromoteTurnIn
+) -> CompanionFactOut:
+    """
+    Requires explicit user approval before converting generated conversation content
+    into the family companion's permanent memory archive (Module 7 requirement).
+    """
+    with get_db() as conn:
+        turn = conn.execute(
+            "SELECT * FROM conversation_turns WHERE id = ? AND conversation_id = ?",
+            (turn_id, conversation_id),
+        ).fetchone()
+        if not turn:
+            raise HTTPException(status_code=404, detail="Conversation turn not found.")
+
+        fact_id = str(uuid.uuid4())
+        now = now_iso()
+        fact_title = (payload.title or "").strip() or f"Memory note from {now[:10]}"
+        provenance = "conversation_note"
+        conn.execute(
+            """
+            INSERT INTO companion_facts (
+                id, companion_id, category, provenance, source_type, title, content,
+                language_code, is_favorite, is_verified_approved, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'conversation_approved', ?, ?, ?, 0, 1, ?, ?)
+            """,
+            (
+                fact_id,
+                turn["companion_id"],
+                payload.category.strip() or "story",
+                provenance,
+                fact_title,
+                turn["text"],
+                turn["detected_language"] or "en-IN",
+                now,
+                now,
+            ),
+        )
+        conn.execute(
+            "UPDATE conversation_turns SET promoted_fact_id = ? WHERE id = ?",
+            (fact_id, turn_id),
+        )
+        row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
+        return CompanionFactOut(
+            id=row["id"],
+            companion_id=row["companion_id"],
+            category=row["category"],
+            provenance=row["provenance"],
+            source_type=row["source_type"],
+            memory_id=row["memory_id"],
+            title=row["title"],
+            content=row["content"],
+            language_code=row["language_code"],
+            media_url=None,
+            media_filename="",
+            important_date=row["important_date"],
+            is_favorite=bool(row["is_favorite"]),
+            is_verified_approved=bool(row["is_verified_approved"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+
+@router.get("/api/conversations/{conversation_id}/export")
+def export_conversation_markdown(conversation_id: str) -> PlainTextResponse:
+    detail = get_conversation(conversation_id)
+    conv = detail.conversation
+    lines = [
+        f"# Smritiya AI Conversation Transcript — {conv.companion_name}",
+        f"- **Relationship:** {conv.companion_relationship or 'Family'}",
+        f"- **Started:** {conv.started_at}",
+        f"- **Duration:** {conv.duration_seconds}s",
+        f"- **Disclosure:** AI-generated memory companion grounded in preserved family records",
+        "",
+    ]
+    for t in detail.turns:
+        speaker = "You" if t.speaker_role == "user" else f"{conv.companion_name} (AI Companion)"
+        lines.append(f"**{speaker}** [{t.detected_language}]:")
+        lines.append(t.text)
+        if t.retrieved_memory_ids:
+            lines.append(f"_Grounded memory IDs: {', '.join(t.retrieved_memory_ids)}_")
+        lines.append("")
+    return PlainTextResponse(
+        content="\n".join(lines),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="smritiya-conversation-{conv.id[:8]}.md"'
+        },
+    )
+
+
+@router.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: str) -> dict[str, object]:
+    with get_db() as conn:
+        row = conn.execute("SELECT id FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Conversation not found.")
+        turns = conn.execute(
+            "SELECT audio_path FROM conversation_turns WHERE conversation_id = ? AND audio_path != ''",
+            (conversation_id,),
+        ).fetchall()
+        conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+    for t in turns:
+        safe_unlink(t["audio_path"])
+    return {"deleted": True, "conversation_id": conversation_id}
+
+
+# ---------- Real-Time Bidirectional Conversation WebSocket ----------
+
+@router.websocket("/api/ws/conversations/{companion_id}")
+async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> None:
+    await websocket.accept()
+    settings = get_settings()
+
+    with get_db() as conn:
+        comp = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+    if not comp:
+        await websocket.send_json({"type": "error", "message": "Companion profile not found.", "recoverable": False})
+        await websocket.close(code=1008)
+        return
+
+    conv_id = str(uuid.uuid4())
+    started_at = now_iso()
+    language_code = comp["preferred_language"] or "te-IN"
+    retain_audio = True
+    retain_transcript = True
+    endpointing_mode = "vad"
+
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO conversations (
+                id, companion_id, language_code, turn_mode, started_at, ended_at,
+                duration_seconds, status, retain_audio, retain_transcript
+            ) VALUES (?, ?, ?, 'turn_based_streaming', ?, '', 0, 'active', 1, 1)
+            """,
+            (conv_id, companion_id, language_code, started_at),
+        )
+
+    active_turn_task: Optional[asyncio.Task] = None
+    stt_ws = None
+    stt_ctx = None
+    stt_reader_task: Optional[asyncio.Task] = None
+
+    async def safe_send(payload: dict) -> None:
+        with contextlib.suppress(Exception):
+            await websocket.send_json(payload)
+
+    async def cancel_active_turn() -> None:
+        nonlocal active_turn_task
+        if active_turn_task and not active_turn_task.done():
+            active_turn_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await active_turn_task
+        active_turn_task = None
+
+    async def handle_final_utterance(text: str, lang: str) -> None:
+        nonlocal active_turn_task
+        await cancel_active_turn()
+
+        async def _run() -> None:
+            try:
+                res = await generate_companion_turn(
+                    conversation_id=conv_id,
+                    companion_id=companion_id,
+                    user_text=text,
+                    detected_language=lang or language_code,
+                    retain_audio=retain_audio,
+                    retain_transcript=retain_transcript,
+                    on_state=lambda st: safe_send({"type": "state", "state": st}),
+                    on_memories=lambda mems: safe_send({"type": "memories.retrieved", "items": mems}),
+                    on_text_delta=lambda d: safe_send({"type": "assistant.delta", "text": d}),
+                    on_audio_chunk=lambda b64, sr, prov: safe_send(
+                        {
+                            "type": "audio.chunk",
+                            "pcm_b64": b64,
+                            "sample_rate": sr,
+                            "provider": prov,
+                            "is_ai_generated": True,
+                        }
+                    ),
+                )
+                await safe_send({"type": "turn.complete", **res})
+                await safe_send({"type": "state", "state": "listening"})
+            except asyncio.CancelledError:
+                await safe_send({"type": "state", "state": "interrupted"})
+                await safe_send({"type": "state", "state": "listening"})
+                raise
+            except Exception as exc:
+                await safe_send({"type": "error", "message": str(exc), "recoverable": True})
+                await safe_send({"type": "state", "state": "listening"})
+
+        active_turn_task = asyncio.create_task(_run())
+
+    async def read_saaras_loop(ws_client) -> None:
+        try:
+            while True:
+                msg = await ws_client.recv()
+                ev = getattr(msg, "event", None) or (msg.get("event") if isinstance(msg, dict) else None)
+                if ev == "transcript.partial":
+                    text = getattr(msg, "text", "") or ""
+                    lang = getattr(msg, "language", None) or language_code
+                    await safe_send({"type": "transcript.partial", "text": text, "language": lang})
+                elif ev == "vad.speech_start":
+                    if active_turn_task and not active_turn_task.done():
+                        await cancel_active_turn()
+                        await safe_send({"type": "interrupted"})
+                elif ev == "transcript.final":
+                    text = (getattr(msg, "text", "") or "").strip()
+                    lang = getattr(msg, "language", None) or language_code
+                    if text:
+                        await safe_send({"type": "transcript.final", "text": text, "language": lang})
+                        await safe_send({"type": "state", "state": "understanding"})
+                        await handle_final_utterance(text, lang)
+                elif ev == "error":
+                    err_msg = getattr(msg, "message", "Realtime STT error")
+                    is_fatal = bool(getattr(msg, "is_fatal", False))
+                    await safe_send({"type": "error", "message": err_msg, "recoverable": not is_fatal})
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            await safe_send({"type": "error", "message": f"Saaras Realtime disconnected: {exc}", "recoverable": True})
+
+    try:
+        # Wait briefly for optional initial config frame or start right away
+        if not settings.has_api_key:
+            await safe_send(
+                {
+                    "type": "session.ready",
+                    "conversation_id": conv_id,
+                    "state": "error",
+                    "stt_connected": False,
+                }
+            )
+            await safe_send(
+                {
+                    "type": "error",
+                    "message": "SARVAM_API_KEY is missing in .env on the server. Add your API key to enable live Saaras streaming, Sarvam 105B Conversations, and Cloned Voice streaming.",
+                    "recoverable": False,
+                }
+            )
+        else:
+            await safe_send({"type": "state", "state": "connecting"})
+            try:
+                async_client = get_async_sarvam_client()
+                stt_ctx = async_client.speech_to_text_realtime_streaming.connect(
+                    model=settings.stt_model or "saaras:v4",
+                    language_code=language_code if language_code != "unknown" else "auto",
+                    mode="transcribe",
+                    endpointing=endpointing_mode,
+                    encoding="linear16",
+                    sample_rate="16000",
+                    silence_duration_ms="750",
+                )
+                stt_ws = await stt_ctx.__aenter__()
+                stt_reader_task = asyncio.create_task(read_saaras_loop(stt_ws))
+                await safe_send(
+                    {
+                        "type": "session.ready",
+                        "conversation_id": conv_id,
+                        "state": "listening",
+                        "stt_connected": True,
+                    }
+                )
+            except Exception as exc:
+                await safe_send(
+                    {
+                        "type": "session.ready",
+                        "conversation_id": conv_id,
+                        "state": "error",
+                        "stt_connected": False,
+                    }
+                )
+                await safe_send(
+                    {
+                        "type": "error",
+                        "message": f"Could not connect to Saaras Realtime streaming: {exc}",
+                        "recoverable": True,
+                    }
+                )
+
+        while True:
+            raw = await websocket.receive_json()
+            msg_type = raw.get("type")
+
+            if msg_type == "start":
+                language_code = raw.get("language_code") or language_code
+                retain_audio = bool(raw.get("retain_audio", True))
+                retain_transcript = bool(raw.get("retain_transcript", True))
+                with get_db() as conn:
+                    conn.execute(
+                        "UPDATE conversations SET language_code = ?, retain_audio = ?, retain_transcript = ? WHERE id = ?",
+                        (language_code, 1 if retain_audio else 0, 1 if retain_transcript else 0, conv_id),
+                    )
+            elif msg_type == "audio_input" and stt_ws is not None:
+                audio_b64 = raw.get("audio") or ""
+                if audio_b64:
+                    await stt_ws.send_realtime_audio_input(RealtimeAudioInput(audio=audio_b64))
+            elif msg_type == "speech_end" and stt_ws is not None:
+                await safe_send({"type": "state", "state": "transcribing"})
+                with contextlib.suppress(Exception):
+                    await stt_ws.send_realtime_speech_end(RealtimeSpeechEnd())
+                    await stt_ws.send_realtime_flush(RealtimeFlush())
+            elif msg_type == "text_turn":
+                text = (raw.get("text") or "").strip()
+                lang = raw.get("language_code") or language_code
+                if not settings.has_api_key:
+                    await safe_send(
+                        {
+                            "type": "error",
+                            "message": "SARVAM_API_KEY is not configured in .env on backend.",
+                            "recoverable": False,
+                        }
+                    )
+                elif text:
+                    await safe_send({"type": "state", "state": "understanding"})
+                    await handle_final_utterance(text, lang)
+            elif msg_type == "interrupt":
+                await cancel_active_turn()
+                await safe_send({"type": "interrupted"})
+                await safe_send({"type": "state", "state": "listening"})
+            elif msg_type == "end":
+                await safe_send({"type": "state", "state": "ended"})
+                break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await cancel_active_turn()
+        if stt_reader_task and not stt_reader_task.done():
+            stt_reader_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await stt_reader_task
+        if stt_ws is not None:
+            with contextlib.suppress(Exception):
+                await stt_ws.send_realtime_end(RealtimeEnd())
+        if stt_ctx is not None:
+            with contextlib.suppress(Exception):
+                await stt_ctx.__aexit__(None, None, None)
+
+        ended = now_iso()
+        try:
+            elapsed = max(0.0, round((datetime.fromisoformat(ended) - datetime.fromisoformat(started_at)).total_seconds(), 1))
+        except Exception:
+            elapsed = 0.0
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE conversations SET status = 'ended', ended_at = ?, duration_seconds = ? WHERE id = ?",
+                (ended, elapsed, conv_id),
+            )

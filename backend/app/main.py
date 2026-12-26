@@ -4,7 +4,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import init_db
-from .routers import call_companion, memories, system, voice_bridge, voice_profiles
+from .routers import (
+    call_companion,
+    companions,
+    conversations,
+    legacy,
+    memories,
+    system,
+    voice_bridge,
+    voice_profiles,
+)
 
 
 @asynccontextmanager
@@ -18,9 +27,9 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="Smritiya AI Backend",
-        description="Family memory vault, multilingual voice bridge, and call companion powered by Sarvam AI.",
-        version="0.1.0",
+        title="Smritiya AI Platform",
+        description="Multi-person AI family memory archive and real-time voice companion platform powered by Sarvam AI.",
+        version="0.2.0",
         lifespan=lifespan,
     )
 
@@ -33,10 +42,13 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(system.router)
+    app.include_router(companions.router)
     app.include_router(memories.router)
     app.include_router(voice_profiles.router)
     app.include_router(voice_bridge.router)
     app.include_router(call_companion.router)
+    app.include_router(conversations.router)
+    app.include_router(legacy.router)
     return app
 
 

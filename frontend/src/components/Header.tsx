@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, Home, Menu, Mic, PhoneCall, ShieldCheck, X } from 'lucide-react'
+import {
+  BookOpen,
+  History,
+  Home,
+  Menu,
+  PlusCircle,
+  ScrollText,
+  ShieldCheck,
+  X,
+} from 'lucide-react'
 import type { CapabilitiesStatus } from '../types'
 import { BrandMark } from './archive/BrandMark'
 
@@ -9,11 +18,12 @@ interface HeaderProps {
 }
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Archive', icon: Home },
-  { to: '/record', label: 'Record & Upload', icon: Mic },
+  { to: '/', label: 'Family Library', icon: Home },
+  { to: '/companions/new', label: 'Create Voice', icon: PlusCircle },
   { to: '/vault', label: 'Memory Vault', icon: BookOpen },
-  { to: '/call-companion', label: 'Next Family Call', icon: PhoneCall },
-  { to: '/privacy', label: 'Privacy & Consent', icon: ShieldCheck },
+  { to: '/conversations', label: 'Conversations', icon: History },
+  { to: '/legacy', label: 'Digital Legacy', icon: ScrollText },
+  { to: '/privacy', label: 'Privacy', icon: ShieldCheck },
 ]
 
 export function Header({ capabilities }: HeaderProps) {
@@ -35,6 +45,23 @@ export function Header({ capabilities }: HeaderProps) {
     return () => window.removeEventListener('keydown', handleKey)
   }, [open])
 
+  const isNavActive = (to: string) => {
+    if (to === '/') return pathname === '/'
+    if (to === '/vault') {
+      return (
+        pathname.startsWith('/vault') ||
+        pathname.startsWith('/record') ||
+        pathname.startsWith('/memories') ||
+        pathname.startsWith('/voice-bridge') ||
+        pathname.startsWith('/call-companion')
+      )
+    }
+    if (to === '/companions/new') {
+      return pathname.startsWith('/companions')
+    }
+    return pathname.startsWith(to)
+  }
+
   return (
     <header className="sticky top-0 z-40 border-b border-brass/30 bg-midnight/95 text-warmwhite backdrop-blur-sm">
       <div className="archive-container flex items-center justify-between gap-2 py-2.5 lg:gap-4">
@@ -47,21 +74,15 @@ export function Header({ capabilities }: HeaderProps) {
             <span className="font-serif text-xl font-semibold tracking-wide text-warmwhite whitespace-nowrap">
               Smritiya AI
             </span>
-            <p className="hidden font-sans text-[10px] uppercase tracking-[0.2em] text-brass-soft/90 xl:block whitespace-nowrap">
+            <p className="hidden font-sans text-[10px] uppercase tracking-[0.2em] text-brass-soft/90 2xl:block whitespace-nowrap">
               The Living Family Archive
             </p>
           </div>
         </Link>
 
-        <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1" aria-label="Main navigation">
+        <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main navigation">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-            const active =
-              pathname === to ||
-              (to === '/vault' &&
-                (pathname.startsWith('/vault') ||
-                  pathname.startsWith('/memories') ||
-                  pathname.startsWith('/voice-bridge'))) ||
-              (to !== '/' && to !== '/vault' && pathname.startsWith(to))
+            const active = isNavActive(to)
             return (
               <Link
                 key={to}
@@ -135,13 +156,7 @@ export function Header({ capabilities }: HeaderProps) {
               </span>
             </div>
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-              const active =
-                pathname === to ||
-                (to === '/vault' &&
-                  (pathname.startsWith('/vault') ||
-                    pathname.startsWith('/memories') ||
-                    pathname.startsWith('/voice-bridge'))) ||
-                (to !== '/' && to !== '/vault' && pathname.startsWith(to))
+              const active = isNavActive(to)
               return (
                 <Link
                   key={to}

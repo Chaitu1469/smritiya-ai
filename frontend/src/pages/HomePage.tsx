@@ -1,10 +1,25 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BookOpen, Languages, Mic, PhoneCall, Upload } from 'lucide-react'
-import { fetchMemories } from '../lib/api'
-import { formatDuration } from '../lib/audioRecorder'
+import {
+  ArrowRight,
+  BookOpen,
+  History,
+  MessageSquare,
+  Mic,
+  PhoneCall,
+  PlusCircle,
+  ScrollText,
+  Trash2,
+  UserCheck,
+} from 'lucide-react'
+import {
+  deleteCompanion,
+  fetchCompanions,
+  fetchConversations,
+  fetchMemories,
+} from '../lib/api'
 import { getLanguageLabel } from '../lib/languages'
-import type { CapabilitiesStatus, Memory } from '../types'
+import type { CapabilitiesStatus, Companion, Conversation, Memory } from '../types'
 import { ErrorAlert, StatusBanner } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 import { EditorialDivider } from '../components/archive/EditorialDivider'
@@ -16,72 +31,77 @@ interface HomePageProps {
   capabilities: CapabilitiesStatus | null
 }
 
-const ARCHIVE_JOURNEY = [
-  {
-    step: '01',
-    product: 'Saaras Speech-to-Text',
-    title: 'Capture & Transcribe',
-    detail: 'Record or upload audio in Indian languages and preserve every spoken nuance alongside editable text.',
-  },
-  {
-    step: '02',
-    product: 'Sarvam 105B',
-    title: 'Shape the Memoir',
-    detail: 'Distill chapters, places, people explicitly mentioned, and grounded details without inventing history.',
-  },
-  {
-    step: '03',
-    product: 'Content Studio / Bulbul',
-    title: 'Bridge Across Languages',
-    detail: 'Listen in another supported Indian language with explicit consent checks and AI-generated audio provenance.',
-  },
-  {
-    step: '04',
-    product: 'Call Companion',
-    title: 'Make the Next Call Matter',
-    detail: 'Walk into Sunday calls with thoughtful conversation questions grounded directly in real saved memories.',
-  },
-]
+function getVoiceBadge(companion: Companion): { label: string; tone: 'olive' | 'brass' | 'burgundy' | 'paper' } {
+  if (companion.voice_mode === 'bulbul_preset') {
+    return { label: 'Bulbul Preset Narrator (Non-Cloned)', tone: 'paper' }
+  }
+  if (companion.voice_status === 'active') {
+    return { label: 'Cloned Voice Active (Sarvam)', tone: 'olive' }
+  }
+  if (companion.voice_status === 'failed') {
+    return { label: 'Voice Clone Failed · Retry', tone: 'burgundy' }
+  }
+  if (companion.voice_profile_id) {
+    return { label: 'Consent Saved · Key Pending', tone: 'brass' }
+  }
+  return { label: 'No Voice Sample Yet', tone: 'paper' }
+}
 
 export function HomePage({ capabilities }: HomePageProps) {
+  const [companions, setCompanions] = useState<Companion[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
+  const [conversations, setConversations] = useState<Conversation[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    let active = true
-    fetchMemories()
-      .then((data) => {
-        if (active) setMemories(data)
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to load saved memories.')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
+  const loadLibrary = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [comps, mems, convs] = await Promise.all([
+        fetchCompanions(),
+        fetchMemories(),
+        fetchConversations(),
+      ])
+      setCompanions(comps)
+      setMemories(mems)
+      setConversations(convs)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load family library.')
+    } finally {
+      setLoading(false)
     }
+  }
+
+  useEffect(() => {
+    void loadLibrary()
   }, [])
 
-  const leadMemory = memories[0] ?? null
-  const leadExcerpt =
-    leadMemory?.short_summary || leadMemory?.edited_transcript || leadMemory?.transcript || ''
+  const handleDeleteCompanion = async (c: Companion) => {
+    if (!window.confirm(`Delete "${c.name}" and all isolated memories and conversations for this companion?`)) {
+      return
+    }
+    try {
+      await deleteCompanion(c.id)
+      setCompanions((prev) => prev.filter((item) => item.id !== c.id))
+      setConversations((prev) => prev.filter((conv) => conv.companion_id !== c.id))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete companion profile.')
+    }
+  }
 
   return (
     <div>
-      {/* Band 1: Full-bleed Midnight Walnut Documentary Hero */}
+      {/* Band 1: Full-Bleed Midnight Walnut Documentary Hero */}
       <section className="band-midnight archive-grain border-b border-brass/30 py-14 sm:py-20 lg:py-24">
         <div className="archive-container relative z-10">
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            {/* Editorial Statement & Primary Actions */}
             <div className="space-y-6 lg:col-span-6">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <ArchiveLabel tone="dark">Every Voice Holds a Memory.</ArchiveLabel>
-                  <span className="font-sans text-[11px] uppercase tracking-[0.2em] text-brass-soft">
-                    Resolution 06 · Call Family More
+                  <span className="font-sans text-[11px] uppercase tracking-[0.18em] text-brass-soft">
+                    Your Family · Their Voices · Their Memories
                   </span>
                 </div>
                 <h1 className="font-serif text-4xl font-semibold leading-[1.08] text-warmwhite sm:text-5xl lg:text-[3.55rem]">
@@ -90,40 +110,35 @@ export function HomePage({ capabilities }: HomePageProps) {
               </div>
 
               <p className="max-w-xl text-base leading-relaxed text-ivory/90 sm:text-lg">
-                Preserve the stories, voices and memories that bring generations closer—held carefully like heirloom letters and carried into your next call home.
+                Preserve the voices, stories and memories of the people who matter most. Revisit their stories through a responsible AI memory companion.
               </p>
 
-              <StoryQuote
-                dark
-                quote="Preserve their stories. Understand their voices. Stay closer."
-              />
+              <StoryQuote dark quote="Preserve their stories. Understand their voices. Stay closer." />
 
               <div className="flex flex-wrap items-center gap-3.5 pt-1">
-                <Link to="/record" className="btn-brass">
-                  <Mic className="h-4 w-4" />
-                  Preserve a Memory
+                <Link to="/companions/new" className="btn-brass">
+                  <PlusCircle className="h-4 w-4" aria-hidden="true" />
+                  Create a Family Voice
                 </Link>
                 <Link to="/vault" className="btn-outline-light">
-                  <BookOpen className="h-4 w-4 text-brass" />
-                  Explore the Archive
+                  <BookOpen className="h-4 w-4 text-brass" aria-hidden="true" />
+                  Explore Your Memories
                 </Link>
               </div>
             </div>
 
-            {/* Asymmetric Archival Photographic Exhibition */}
             <div className="lg:col-span-6">
               <div className="grid gap-4 sm:grid-cols-12 sm:items-end">
                 <div className="sm:col-span-12">
                   <PhotoFrame
                     variant="dark"
                     src="/assets/heirloom-grandfather.jpg"
-                    alt="Elder grandfather speaking warmly with his granddaughter on an afternoon verandah"
+                    alt="Grandfather speaking warmly with his granddaughter on an afternoon verandah"
                     caption="Stories told before sunset on the verandah"
                     plateLabel="Plate I · Heritage"
                     aspectClassName="aspect-[16/10]"
                   />
                 </div>
-
                 <div className="sm:col-span-6">
                   <PhotoFrame
                     variant="dark"
@@ -134,12 +149,11 @@ export function HomePage({ capabilities }: HomePageProps) {
                     aspectClassName="aspect-[4/3]"
                   />
                 </div>
-
                 <div className="sm:col-span-6">
                   <PhotoFrame
                     variant="dark"
                     src="/assets/heirloom-gathering.jpg"
-                    alt="Three generations sharing tea and conversation together in a warm courtyard"
+                    alt="Three generations gathered warmly sharing tea and family stories"
                     caption="Three generations"
                     plateLabel="Plate III · Kinship"
                     aspectClassName="aspect-[4/3]"
@@ -147,281 +161,318 @@ export function HomePage({ capabilities }: HomePageProps) {
                 </div>
               </div>
               <p className="mt-2.5 text-right font-sans text-[11px] tracking-wide text-ivory/80">
-                Illustrative heritage photography · Stored family records remain private and separate
+                Illustrative heritage photography · Saved family profiles use your real uploaded photos
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Band 2: Contrasting Soft Linen Editorial Doorways Band */}
-      <section className="band-linen py-10 sm:py-12">
-        <div className="archive-container space-y-8">
+      {/* Band 2: Soft Linen Platform Status & Doorways */}
+      <section className="band-linen py-9">
+        <div className="archive-container space-y-6">
           <StatusBanner capabilities={capabilities} />
 
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid gap-4 md:grid-cols-3">
             <Link
               to="/record"
-              className="group flex flex-col justify-between gap-4 rounded-sm border border-warmborder bg-paper p-7 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-terracotta-dark lg:col-span-6"
+              className="group flex items-start justify-between gap-4 rounded-sm border border-warmborder bg-paper p-5 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-terracotta-dark"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-sm border border-terracotta/30 bg-terracotta-soft text-terracotta-dark">
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-terracotta/30 bg-terracotta-soft text-terracotta-dark">
                   <Mic className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <span className="font-sans text-[11px] uppercase tracking-[0.18em] text-ink-muted">
-                  Listening Parlor · Primary
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="font-serif text-3xl font-semibold text-ink group-hover:text-terracotta-dark">
-                  Record a Memory
-                </h2>
-                <p className="font-body text-sm leading-relaxed text-ink-muted">
-                  Sit together and capture a live family story with studio waveform metering, quiet acoustic focus, and explicit permission controls.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold uppercase tracking-[0.14em] text-terracotta-dark">
-                Enter listening studio <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-              </span>
-            </Link>
-
-            <div className="flex flex-col justify-between gap-4 lg:col-span-6">
-              <Link
-                to="/record?tab=upload"
-                className="group flex items-start justify-between gap-4 rounded-sm border border-warmborder bg-paper p-5 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-brass-dark"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-brass/40 bg-brass-soft text-walnut">
-                    <Upload className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h2 className="font-serif text-2xl font-semibold text-ink group-hover:text-brass-dark">
-                      Upload Audio
-                    </h2>
-                    <p className="mt-0.5 font-sans text-xs leading-relaxed text-ink-muted">
-                      Archive existing voice messages (WAV, MP3, WebM, OGG, M4A) with untouched originals.
-                    </p>
-                  </div>
-                </div>
-                <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:translate-x-1 group-hover:text-brass-dark" aria-hidden="true" />
-              </Link>
-
-              <Link
-                to="/call-companion"
-                className="group flex items-start justify-between gap-4 rounded-sm border border-warmborder bg-paper p-5 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-deepforest"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-olive/40 bg-olive-soft text-deepforest">
-                    <PhoneCall className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h2 className="font-serif text-2xl font-semibold text-ink group-hover:text-deepforest">
-                      Prepare for a Family Call
-                    </h2>
-                    <p className="mt-0.5 font-sans text-xs leading-relaxed text-ink-muted">
-                      Turn preserved stories into personal conversation questions before you dial home.
-                    </p>
-                  </div>
-                </div>
-                <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:translate-x-1 group-hover:text-deepforest" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Transparent 4-Step Sarvam Integration Journey */}
-          <div className="border-t border-warmborder/80 pt-7">
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-serif text-2xl font-semibold text-walnut">
-                From Spoken Story to Your Next Phone Call
-              </h2>
-              <span className="font-sans text-xs uppercase tracking-[0.18em] text-ink-muted">
-                Four integrated Sarvam capabilities
-              </span>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {ARCHIVE_JOURNEY.map((item) => (
-                <div
-                  key={item.step}
-                  className="border-l border-brass/70 pl-4 py-1"
-                >
-                  <div className="flex items-center gap-2 font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-terracotta-dark">
-                    <span>{item.step}</span>
-                    <span>·</span>
-                    <span>{item.product}</span>
-                  </div>
-                  <h3 className="mt-1 font-serif text-xl font-semibold text-ink">{item.title}</h3>
-                  <p className="mt-1 font-sans text-xs leading-relaxed text-ink-muted">
-                    {item.detail}
+                <div>
+                  <h2 className="font-serif text-xl font-semibold text-ink group-hover:text-terracotta-dark">
+                    Record Audio Memory
+                  </h2>
+                  <p className="mt-0.5 font-sans text-xs leading-relaxed text-ink-muted">
+                    Capture a story directly, transcribe via Saaras, and extract grounded chapters via 105B.
                   </p>
                 </div>
-              ))}
-            </div>
+              </div>
+              <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-muted group-hover:text-terracotta-dark" aria-hidden="true" />
+            </Link>
+
+            <Link
+              to="/call-companion"
+              className="group flex items-start justify-between gap-4 rounded-sm border border-warmborder bg-paper p-5 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-deepforest"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-olive/40 bg-olive-soft text-deepforest">
+                  <PhoneCall className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="font-serif text-xl font-semibold text-ink group-hover:text-deepforest">
+                    Prepare for a Family Call
+                  </h2>
+                  <p className="mt-0.5 font-sans text-xs leading-relaxed text-ink-muted">
+                    Generate warm questions for your next real phone call with living family members.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-muted group-hover:text-deepforest" aria-hidden="true" />
+            </Link>
+
+            <Link
+              to="/legacy"
+              className="group flex items-start justify-between gap-4 rounded-sm border border-warmborder bg-paper p-5 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-burgundy"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-burgundy/35 bg-burgundy-soft text-burgundy-dark">
+                  <ScrollText className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="font-serif text-xl font-semibold text-ink group-hover:text-burgundy-dark">
+                    Digital Legacy Letters
+                  </h2>
+                  <p className="mt-0.5 font-sans text-xs leading-relaxed text-ink-muted">
+                    Record consented milestone blessings and future messages with strict recipient rules.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink-muted group-hover:text-burgundy-dark" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Band 3: Antique Ivory Live Family Archive Exhibition & Timeline */}
+      {/* Band 3: Family Voice Library (Multi-Person Profiles) */}
       <section className="band-ivory py-14 sm:py-16">
         <div className="archive-container space-y-8">
-          <EditorialDivider label="Folio · Live Family Archive" />
+          <EditorialDivider label="Module I · Family Voice Library" />
 
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="font-serif text-3xl font-semibold text-ink sm:text-4xl">
-                Saved in Your Family Vault
+                Family Voice Profiles
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                Genuine recordings stored locally in SQLite alongside their true transcription and analysis status.
+                Each family companion keeps its own private memory collection, voice profile, consent ledger, and conversation history.
               </p>
             </div>
-            {memories.length > 0 && (
-              <Link
-                to="/vault"
-                className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-xs font-semibold uppercase tracking-[0.16em] text-burgundy hover:text-terracotta-dark hover:underline"
-              >
-                Explore Family Memories ({memories.length})
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            )}
+            <Link to="/companions/new" className="btn-primary">
+              <PlusCircle className="h-4 w-4" aria-hidden="true" />
+              Create Companion Profile
+            </Link>
           </div>
 
-          {loading && (
-            <div className="grid gap-5 md:grid-cols-2" role="status" aria-label="Loading family memories">
-              {[0, 1].map((idx) => (
-                <div key={idx} className="memoir-sheet space-y-3 p-6">
-                  <div className="skeleton-warm h-4 w-28 rounded-sm" />
-                  <div className="skeleton-warm h-7 w-3/4 rounded-sm" />
+          <ErrorAlert message={error} onRetry={() => void loadLibrary()} />
+
+          {loading ? (
+            <div className="grid gap-6 md:grid-cols-2" role="status" aria-label="Loading family companions">
+              {[0, 1].map((i) => (
+                <div key={i} className="memoir-sheet space-y-3 p-6">
+                  <div className="skeleton-warm h-5 w-32 rounded-sm" />
+                  <div className="skeleton-warm h-8 w-2/3 rounded-sm" />
                   <div className="skeleton-warm h-16 w-full rounded-sm" />
                 </div>
               ))}
             </div>
-          )}
-
-          {!loading && error && <ErrorAlert message={error} />}
-
-          {!loading && !error && memories.length === 0 && (
+          ) : companions.length === 0 ? (
             <div className="correspondence-paper grid items-center gap-8 p-7 sm:p-10 md:grid-cols-12">
               <div className="mx-auto w-full max-w-xs md:col-span-5">
                 <PhotoFrame
                   src="/assets/heirloom-album.jpg"
-                  alt="Open linen family memory album with handwritten letters and fountain pen"
-                  caption="Page one awaits your family's voice"
-                  plateLabel="Archive Volume I"
+                  alt="Open linen heirloom ledger ready for your first family companion profile"
+                  caption="Begin with one voice you treasure"
+                  plateLabel="Library Volume I"
                   aspectClassName="aspect-[4/3]"
                 />
               </div>
 
               <div className="space-y-4 text-center md:col-span-7 md:pl-4 md:text-left">
-                <ArchiveLabel tone="brass">Empty Archive · Ready</ArchiveLabel>
+                <ArchiveLabel tone="brass">Family Voice Library · Empty</ArchiveLabel>
                 <div className="space-y-2">
                   <h3 className="font-serif text-3xl font-semibold text-ink sm:text-[2.1rem]">
-                    Your family vault is ready for its first story
+                    No family voice companions created yet
                   </h3>
                   <p className="text-sm leading-relaxed text-ink-muted">
-                    Record a quiet story from a grandparent, parent, or relative—or upload an existing permitted voice note to transcribe, preserve across languages, and revisit before your next call.
+                    Upload an authorized 10–15 second voice sample, add a family photograph and cherished stories, document explicit consent, and converse naturally with Sarvam Saaras Realtime, 105B Conversations, and Cloned Voice streaming.
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-3 pt-1 md:justify-start">
-                  <Link to="/record" className="btn-primary">
-                    <Mic className="h-4 w-4" />
-                    Record First Memory
+                  <Link to="/companions/new" className="btn-primary">
+                    <PlusCircle className="h-4 w-4" aria-hidden="true" />
+                    Create First Voice Companion
                   </Link>
-                  <Link to="/record?tab=upload" className="btn-outline">
-                    <Upload className="h-4 w-4" />
-                    Upload Audio File
+                  <Link to="/record" className="btn-outline">
+                    <Mic className="h-4 w-4" aria-hidden="true" />
+                    Record Standalone Audio
                   </Link>
                 </div>
               </div>
             </div>
-          )}
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2">
+              {companions.map((comp) => {
+                const badge = getVoiceBadge(comp)
+                const initials = comp.name
+                  .split(' ')
+                  .map((w) => w[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase()
 
-          {!loading && !error && memories.length > 0 && leadMemory && (
-            <div className="grid gap-8 lg:grid-cols-12">
-              {/* Featured Lead Memory Dispatch */}
-              <div className="lg:col-span-5">
-                <article className="memoir-sheet flex h-full flex-col justify-between overflow-hidden">
-                  <div className="band-walnut space-y-4 p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <ArchiveLabel tone="dark">Latest Folio</ArchiveLabel>
-                      <span className="font-sans text-xs tabular-nums text-brass-soft">
-                        {formatDuration(leadMemory.duration_seconds)}
-                      </span>
+                return (
+                  <article
+                    key={comp.id}
+                    className="memoir-sheet flex flex-col justify-between overflow-hidden"
+                  >
+                    <div className="flex items-start gap-4 border-b border-warmborder bg-linen/60 p-6">
+                      {comp.photo_url ? (
+                        <img
+                          src={comp.photo_url}
+                          alt={`${comp.name} photograph`}
+                          className="h-20 w-20 shrink-0 rounded-sm border border-warmborder object-cover shadow-soft"
+                        />
+                      ) : (
+                        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-sm border border-brass/50 bg-walnut font-serif text-2xl font-semibold text-brass-soft">
+                          {initials || 'FA'}
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ArchiveLabel tone={badge.tone}>{badge.label}</ArchiveLabel>
+                          {comp.is_deceased && (
+                            <ArchiveLabel tone="dark">Memorial AI Recreation</ArchiveLabel>
+                          )}
+                        </div>
+                        <h3 className="break-words font-serif text-2xl font-semibold text-ink sm:text-3xl">
+                          {comp.name}
+                        </h3>
+                        <p className="font-sans text-xs text-ink-muted">
+                          {[comp.relationship, getLanguageLabel(comp.preferred_language), comp.birth_year ? `b. ${comp.birth_year}` : '']
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
                     </div>
-                    <h3 className="font-serif text-3xl font-semibold leading-tight text-warmwhite">
-                      {leadMemory.title}
-                    </h3>
-                    {(leadMemory.family_member_name || leadMemory.relationship) && (
-                      <p className="font-hand text-lg text-brass-soft">
-                        {[leadMemory.family_member_name, leadMemory.relationship]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="flex-1 space-y-5 p-6">
-                    <div className="flex flex-wrap gap-2">
-                      <ArchiveLabel tone="paper">
-                        {getLanguageLabel(leadMemory.detected_language || leadMemory.spoken_language)}
-                      </ArchiveLabel>
-                      {leadMemory.topics.slice(0, 3).map((topic) => (
-                        <ArchiveLabel key={topic} tone="brass">
-                          {topic}
-                        </ArchiveLabel>
-                      ))}
+                    <div className="flex-1 space-y-3 p-6">
+                      {comp.biography && (
+                        <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">
+                          {comp.biography}
+                        </p>
+                      )}
+
+                      <dl className="grid grid-cols-3 gap-2 rounded-sm border border-warmborder/80 bg-ivory/75 p-3 font-sans text-xs">
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-[0.14em] text-ink-muted">Memories</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums text-walnut">{comp.memory_count}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-[0.14em] text-ink-muted">Calls</dt>
+                          <dd className="mt-0.5 font-semibold tabular-nums text-walnut">{comp.conversation_count}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] uppercase tracking-[0.14em] text-ink-muted">Consent</dt>
+                          <dd className="mt-0.5 inline-flex items-center gap-1 font-semibold text-deepforest">
+                            <UserCheck className="h-3 w-3" aria-hidden="true" />
+                            {comp.consent_authorized_at ? 'Verified' : 'Standard'}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
 
-                    {leadExcerpt ? (
-                      <StoryQuote quote={leadExcerpt} />
-                    ) : (
-                      <p className="text-sm leading-relaxed text-ink-muted">
-                        Original voice clip preserved safely. Open the folio to transcribe via Saaras or enrich chapters with Sarvam 105B.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 border-t border-warmborder bg-ivory/60 px-6 py-4">
-                    <Link to={`/memories/${leadMemory.id}`} className="btn-forest flex-1">
-                      <BookOpen className="h-4 w-4 text-brass" aria-hidden="true" />
-                      Open Story Memoir
-                    </Link>
-                    <Link to={`/voice-bridge/${leadMemory.id}`} className="btn-outline">
-                      <Languages className="h-4 w-4" aria-hidden="true" />
-                      Voice Bridge
-                    </Link>
-                  </div>
-                </article>
-              </div>
-
-              {/* Chronological Editorial Timeline */}
-              <div className="lg:col-span-7">
-                <MemoryTimeline memories={memories} maxItems={5} />
-              </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-warmborder bg-ivory/50 px-6 py-4">
+                      <div className="flex flex-wrap gap-2">
+                        <Link to={`/call/${comp.id}`} className="btn-forest px-4 text-xs">
+                          <PhoneCall className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
+                          Start Conversation
+                        </Link>
+                        <Link to={`/companions/${comp.id}`} className="btn-outline px-4 text-xs">
+                          Open Memory Archive
+                        </Link>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteCompanion(comp)}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-sm border border-inputborder bg-paper text-ink-muted transition hover:border-burgundy hover:bg-burgundy-soft hover:text-burgundy-dark"
+                        aria-label={`Delete companion ${comp.name}`}
+                        title="Delete profile"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
           )}
         </div>
       </section>
 
-      {/* Band 4: Deep Forest Call Family More Closing Section */}
-      <section className="band-forest archive-grain border-t border-brass/30 py-14 sm:py-16">
-        <div className="archive-container relative z-10 flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-          <div className="max-w-2xl space-y-3">
-            <ArchiveLabel tone="dark">Call Family More · Track 06</ArchiveLabel>
-            <h2 className="font-serif text-3xl font-semibold text-warmwhite sm:text-4xl">
-              Technology fades into the background. Only the voice you love remains.
-            </h2>
-            <p className="text-sm leading-relaxed text-ivory/85 sm:text-base">
-              Keep your recordings private, honor explicit voice consent before dubbing, and step into every weekend call ready to listen deeper.
-            </p>
+      {/* Band 4: Recent Conversations & Saved Audio Memories */}
+      <section className="band-linen py-14">
+        <div className="archive-container grid gap-10 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-5">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-serif text-3xl font-semibold text-ink">
+                Recent Conversations
+              </h2>
+              <Link
+                to="/conversations"
+                className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-terracotta-dark hover:underline"
+              >
+                All History ({conversations.length}) →
+              </Link>
+            </div>
+
+            {conversations.length === 0 ? (
+              <div className="memoir-sheet p-6 text-sm text-ink-muted">
+                <MessageSquare className="mb-2 h-5 w-5 text-brass-dark" aria-hidden="true" />
+                No voice calls started yet. Choose a companion above to begin a conversation.
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {conversations.slice(0, 4).map((conv) => (
+                  <li key={conv.id} className="memoir-sheet p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-serif text-xl font-semibold text-ink">
+                          {conv.companion_name}
+                        </p>
+                        <p className="font-sans text-xs text-ink-muted">
+                          {getLanguageLabel(conv.language_code)} · {conv.turn_count} turns ·{' '}
+                          {Math.round(conv.duration_seconds)}s
+                        </p>
+                      </div>
+                      <Link
+                        to={`/conversations?selected=${conv.id}`}
+                        className="btn-outline px-3 py-1.5 text-xs"
+                      >
+                        <History className="h-3.5 w-3.5" aria-hidden="true" />
+                        Reopen
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Link to="/call-companion" className="btn-brass">
-              <PhoneCall className="h-4 w-4" />
-              Open Your Call Companion
-            </Link>
-            <Link to="/privacy" className="btn-outline-light">
-              Review Privacy Ledger
-            </Link>
+
+          <div className="space-y-4 lg:col-span-7">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-serif text-3xl font-semibold text-ink">
+                Recent Recorded Stories
+              </h2>
+              <Link
+                to="/vault"
+                className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-terracotta-dark hover:underline"
+              >
+                Full Memory Vault ({memories.length}) →
+              </Link>
+            </div>
+
+            {memories.length === 0 ? (
+              <div className="memoir-sheet p-6 text-sm text-ink-muted">
+                Your family vault is ready for its first audio recording or uploaded voice clip.
+              </div>
+            ) : (
+              <MemoryTimeline memories={memories} maxItems={3} />
+            )}
           </div>
         </div>
       </section>

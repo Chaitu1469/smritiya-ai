@@ -27,16 +27,17 @@ def get_capabilities() -> dict[str, object]:
     return {
         "sarvam_api_configured": configured,
         "sarvam_base_url": settings.sarvam_base_url,
+        "realtime_voice_enabled": settings.realtime_voice_enabled,
         "products": {
             "saaras": {
                 "status": "configured_unverified" if configured else "awaiting_api_key",
-                "model": "saaras:v4",
-                "detail": f"Speech-to-Text REST (<30s) & Batch Job (>30s). {key_note}",
+                "model": settings.stt_model or "saaras:v4",
+                "detail": f"Saaras REST (<30s), Batch Job (>30s), and Realtime WebSocket (/speech-to-text-realtime/ws). {key_note}",
             },
             "sarvam_105b": {
                 "status": "configured_unverified" if configured else "awaiting_api_key",
-                "model": "sarvam-105b",
-                "detail": f"Story Intelligence, Multilingual Translation & Call Prompting. {key_note}",
+                "model": settings.conversation_model or "sarvam-105b-conversations",
+                "detail": f"Sarvam 105B Conversations (live calls) & Sarvam 105B (story intelligence/translation). {key_note}",
             },
             "content_studio_ivc": {
                 "status": (
@@ -45,12 +46,12 @@ def get_capabilities() -> dict[str, object]:
                     else ("configured_unverified" if configured else "awaiting_api_key")
                 ),
                 "enabled": settings.content_studio_enabled and settings.voice_cloning_enabled,
-                "detail": f"Content Studio Instant Voice Cloning (Beta, consent-gated). {key_note}",
+                "detail": f"Sarvam Instant Voice Cloning (POST /voices/create, /voices/clone, wss://api.sarvam.ai/voices/clone/ws). Consent-gated beta. {key_note}",
             },
             "bulbul_fallback": {
                 "status": "configured_unverified" if configured else "awaiting_api_key",
                 "model": "bulbul:v4-flash",
-                "detail": "Non-cloned standard Text-to-Speech fallback when consent is declined or IVC is unavailable.",
+                "detail": "Separately labeled AI narrator preset option (never substituted silently for cloned voices).",
             },
             "mayura_translate": {
                 "status": "evaluated_fallback",

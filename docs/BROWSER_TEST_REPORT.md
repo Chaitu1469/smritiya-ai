@@ -20,3 +20,17 @@
 *(Preserved baseline screenshot: `docs/screenshots/before-home.png`)*
 
 All 7 routes (`/`, `/record`, `/memories/:id`, `/voice-bridge/:id`, `/vault`, `/call-companion`, `/privacy`) were previously verified end-to-end in the live browser across `1280×800`, `960×800`, and `390×844` (including WAV upload, audio playback `0:02 / 0:02`, transcript edit persistence across reload, `ConsentModal` gating, search filtering, call reflection create/delete, voice profile revocation, and memory deletion) with `0` unexpected console errors.
+
+
+## Run 3 — Multi-Person Family Memory & Real-Time Voice Platform E2E Pass (Dec 26, 2026)
+
+- **Origin tested:** `http://localhost:5173` (host-verified via `BROWSER_HOST_FACTS`, `0` blocked origins, `0` console errors, `0` failed network / 5xx responses).
+- **Viewports checked:** Desktop (`1440×900`) and Mobile (`390×844`) with zero horizontal overflow (`body`/`main` bounding width <= viewport width).
+- **Routes & Interactive Workflows Verified:**
+  1. **Home (`/`)** — Empty-state Family Voice Library (`0` companions, `0` memories), hero editorial copy, 4/4 rendered images with non-zero bounding boxes (`docs/screenshots/home.png`).
+  2. **Companion Creation Wizard (`/companions/new`)** — Full 6-step flow verified end-to-end: portrait photo upload (`qa-photo.png`), audio sample upload (`qa-sample.wav`, `0:06` playback), honest Sarvam cloning disclosure (`POST /api/voice-profiles -> 201`, status `pending_registration` awaiting `SARVAM_API_KEY`), initial memory `"Steam Train Morning"`, permission confirmation, Step 6 review (`docs/screenshots/companion-wizard.png`), and companion creation.
+  3. **Companion Sanctuary (`/companions/:id`)** — Verified portrait rendering, persistent `"Steam Train Morning"`, authorized clip preview, creation of `"Evening Chai"`, `1440×900` (`1430.4px <= 1440px`) and `390×844` (`380.8px <= 390px`) layouts (`docs/screenshots/companion-sanctuary.png`).
+  4. **Real-Time Calling Studio (`/call/:companionId`)** — Verified Midnight Walnut UI, explicit `"AI-Generated Memory Companion · Not the actual person"` disclosure, waveform & controls, honest `SARVAM_API_KEY` configuration error notice (no simulated speech), `1440×900` and `390×844` responsiveness (`docs/screenshots/live-call.png`), and clean End Call cleanup.
+  5. **Conversation History (`/conversations`)** — Verified logged test session rendered cleanly across desktop and mobile and deleted cleanly via confirm dialog.
+  6. **Digital Legacy (`/legacy`)** — Verified sealing milestone keepsake (`"For Your 25th Birthday"`, `POST /api/legacy -> 201`) across desktop (`docs/screenshots/legacy.png`) and mobile (`380.8px <= 390px`), followed by clean deletion (`0` kept test rows).
+  7. **Privacy & Stewardship (`/privacy`) & Clean Home (`/`)** — Verified voice profile and companion revocation/deletion returning `/` cleanly to `0` companions and `0` memories.

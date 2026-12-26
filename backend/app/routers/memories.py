@@ -38,6 +38,7 @@ def _row_to_memory(row) -> MemoryOut:
     ]
     return MemoryOut(
         id=row["id"],
+        companion_id=row["companion_id"] if "companion_id" in row.keys() else None,
         title=row["title"],
         family_member_name=row["family_member_name"],
         relationship=row["relationship"],
@@ -65,6 +66,7 @@ def _row_to_memory(row) -> MemoryOut:
         intelligence_status=row["intelligence_status"],
         intelligence_error=row["intelligence_error"],
         recording_consent_confirmed=bool(row["recording_consent_confirmed"]),
+        is_favorite=bool(row["is_favorite"]) if "is_favorite" in row.keys() else False,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -83,6 +85,8 @@ def list_memories(
     language: Optional[str] = Query(default=None),
     topic: Optional[str] = Query(default=None),
     family_member: Optional[str] = Query(default=None),
+    companion_id: Optional[str] = Query(default=None),
+    favorite: Optional[bool] = Query(default=None),
 ) -> list[MemoryOut]:
     with get_db() as conn:
         rows = conn.execute("SELECT * FROM memories ORDER BY created_at DESC").fetchall()
@@ -117,6 +121,12 @@ def list_memories(
         f_low = family_member.strip().lower()
         memories = [m for m in memories if m.family_member_name.lower() == f_low]
 
+    if companion_id and companion_id != "all":
+        memories = [m for m in memories if m.companion_id == companion_id]
+
+    if favorite is True:
+        memories = [m for m in memories if m.is_favorite]
+
     return memories
 
 
@@ -127,6 +137,7 @@ async def create_memory(
     family_member_name: str = Form(default=""),
     relationship: str = Form(default=""),
     spoken_language: str = Form(default="unknown"),
+    companion_id: str = Form(default=""),
     recording_consent_confirmed: bool = Form(default=False),
 ) -> MemoryOut:
     if not recording_consent_confirmed:
@@ -143,18 +154,24 @@ async def create_memory(
 
     now = _now_iso()
     clean_title = title.strip() or "Untitled Family Memory"
+    cid_val = companion_id.strip() or None
 
     with get_db() as conn:
+        if cid_val:
+            comp = conn.execute("SELECT id FROM companions WHERE id = ?", (cid_val,)).fetchone()
+            if not comp:
+                cid_val = None
         conn.execute(
             """
             INSERT INTO memories (
-                id, title, family_member_name, relationship, spoken_language, detected_language,
+                id, companion_id, title, family_member_name, relationship, spoken_language, detected_language,
                 original_audio_path, original_filename, mime_type, file_size_bytes, duration_seconds,
                 recording_consent_confirmed, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 memory_id,
+                cid_val,
                 clean_title,
                 family_member_name.strip(),
                 relationship.strip(),
@@ -201,6 +218,7 @@ def update_memory(memory_id: str, payload: MemoryUpdateIn) -> MemoryOut:
         return get_memory(memory_id)
 
     allowed = {
+        "companion_id",
         "title",
         "family_member_name",
         "relationship",
@@ -208,8 +226,16 @@ def update_memory(memory_id: str, payload: MemoryUpdateIn) -> MemoryOut:
         "edited_transcript",
         "short_summary",
         "detailed_story",
+        "is_favorite",
     }
-    filtered = {k: v for k, v in updates.items() if k in allowed and v is not None}
+    filtered = {}
+    for k, v in updates.items():
+        if k not in allowed:
+            continue
+        if k == "is_favorite" and v is not None:
+            filtered[k] = 1 if v else 0
+        elif v is not None:
+            filtered[k] = v
     filtered["updated_at"] = _now_iso()
 
     assignments = ", ".join(f"{k} = ?" for k in filtered.keys())

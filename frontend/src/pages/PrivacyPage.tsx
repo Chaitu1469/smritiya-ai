@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, Lock, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import {
   createVoiceProfile,
+  deleteCompanion,
   deleteVoiceProfile,
+  fetchCompanions,
   fetchVoiceProfiles,
   registerVoiceProfile,
 } from '../lib/api'
 import { SUPPORTED_LANGUAGES, getLanguageLabel } from '../lib/languages'
-import type { CapabilitiesStatus, VoiceProfile } from '../types'
+import type { CapabilitiesStatus, Companion, VoiceProfile } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ConsentModal } from '../components/ConsentModal'
 import { ErrorAlert } from '../components/StatusBanner'
@@ -19,6 +21,7 @@ interface PrivacyPageProps {
 
 export function PrivacyPage({ capabilities }: PrivacyPageProps) {
   const [profiles, setProfiles] = useState<VoiceProfile[]>([])
+  const [companions, setCompanions] = useState<Companion[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -32,7 +35,9 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
   const loadProfiles = async () => {
     setLoading(true)
     try {
-      setProfiles(await fetchVoiceProfiles())
+      const [profs, comps] = await Promise.all([fetchVoiceProfiles(), fetchCompanions()])
+      setProfiles(profs)
+      setCompanions(comps)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load voice profiles.')
     } finally {
@@ -141,6 +146,10 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
               Archive Custody Posture
             </p>
             <dl className="divide-y divide-brass/20 font-sans text-xs">
+              <div className="flex items-center justify-between py-2">
+                <dt className="text-ivory/80">Companion Profiles</dt>
+                <dd className="font-semibold tabular-nums text-warmwhite">{companions.length}</dd>
+              </div>
               <div className="flex items-center justify-between py-2">
                 <dt className="text-ivory/80">Registered Voice Profiles</dt>
                 <dd className="font-semibold tabular-nums text-warmwhite">{profiles.length}</dd>
@@ -380,6 +389,38 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
                   </div>
                 </div>
               ))
+            )}
+
+            {companions.length > 0 && (
+              <div className="space-y-3 border-t border-warmborder pt-6">
+                <h3 className="font-serif text-2xl font-semibold text-ink">
+                  Companion Consent &amp; Access Ledger ({companions.length})
+                </h3>
+                {companions.map((c) => (
+                  <div key={c.id} className="memoir-sheet flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
+                    <div>
+                      <p className="font-serif text-lg font-semibold text-ink">
+                        {c.name} ({c.relationship || 'Family'})
+                      </p>
+                      <p className="text-ink-muted">
+                        Authorizer: <strong>{c.consent_authorizer_name || c.name}</strong> · Access: {c.access_rule} ·{' '}
+                        {c.is_deceased ? 'Memorial Safeguard Active' : 'Living Profile'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete companion "${c.name}" and revoke all access?`)) return
+                        await deleteCompanion(c.id)
+                        setCompanions((prev) => prev.filter((x) => x.id !== c.id))
+                      }}
+                      className="btn-outline border-burgundy/45 px-3 py-1.5 text-xs text-burgundy-dark"
+                    >
+                      Revoke Profile
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
