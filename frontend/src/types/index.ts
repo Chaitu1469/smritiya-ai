@@ -26,6 +26,7 @@ export interface Companion {
   consent_authorized_at: string
   consent_evidence_note: string
   access_rule: string
+  is_archived?: boolean
   memory_count: number
   conversation_count: number
   last_conversation_at: string

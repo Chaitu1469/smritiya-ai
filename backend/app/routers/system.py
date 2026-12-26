@@ -53,7 +53,7 @@ def get_capabilities() -> dict[str, object]:
     key_note = (
         "API key configured on backend (run live probe in Settings to verify real connectivity)."
         if configured
-        else "SARVAM_API_KEY is not configured in .env yet. Endpoints are integrated and awaiting API key verification."
+        else "SARVAM_API_KEY is not configured in backend/.env yet. Endpoints are integrated and awaiting API key verification."
     )
     return {
         "sarvam_api_configured": configured,
@@ -216,10 +216,10 @@ def verify_sarvam_live_connectivity() -> dict[str, object]:
 
     if not settings.has_api_key:
         for key, detail in [
-            ("sarvam_105b", "Not probed: SARVAM_API_KEY is unset in .env on backend."),
-            ("saaras", "Not probed: SARVAM_API_KEY is unset in .env on backend."),
-            ("content_studio_ivc", "Not probed: SARVAM_API_KEY is unset in .env on backend."),
-            ("bulbul_tts", "Not probed: SARVAM_API_KEY is unset in .env on backend."),
+            ("sarvam_105b", "Not probed: SARVAM_API_KEY is unset in backend/.env."),
+            ("saaras", "Not probed: SARVAM_API_KEY is unset in backend/.env."),
+            ("content_studio_ivc", "Not probed: SARVAM_API_KEY is unset in backend/.env."),
+            ("bulbul_tts", "Not probed: SARVAM_API_KEY is unset in backend/.env."),
         ]:
             rec = {
                 "id": str(uuid.uuid4()),
@@ -237,7 +237,7 @@ def verify_sarvam_live_connectivity() -> dict[str, object]:
                     (rec["id"], rec["service_key"], rec["status"], rec["latency_ms"], rec["detail"], rec["checked_at"]),
                 )
             record_audit_event(conn, "health_probe_unconfigured", "service_health", "sarvam", detail="Probe skipped cleanly: SARVAM_API_KEY unset")
-        return {"probed": False, "reason": "SARVAM_API_KEY is missing in .env.", "checks": results}
+        return {"probed": False, "reason": "SARVAM_API_KEY is missing in backend/.env.", "checks": results}
 
     client = get_sarvam_client()
 
@@ -273,7 +273,7 @@ def verify_sarvam_live_connectivity() -> dict[str, object]:
     # 2. Content Studio IVC Library List Probe (non-billable read check)
     t0 = time.perf_counter()
     try:
-        client.voice_cloning.get_voices()
+        client.voice_cloning.list_voices(limit=5)
         lat = round((time.perf_counter() - t0) * 1000, 1)
         results.append({
             "id": str(uuid.uuid4()),

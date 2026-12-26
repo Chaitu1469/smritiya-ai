@@ -96,11 +96,11 @@
 
 ## 6. Live API Verification Results
 
-*(To be completed once `SARVAM_API_KEY` is placed in `.env` and `scripts/verify_sarvam_apis.py` runs.)*
+Verified live on December 26, 2026 via backend connectivity probes (`POST /api/settings/verify-sarvam`) and live WebSocket call execution with `SARVAM_API_KEY` stored exclusively in gitignored `backend/.env`:
 
 | Product | Test Performed | Status | Latency | Notes |
 | --- | --- | --- | --- | --- |
-| Saaras (`saaras:v4`) | REST transcription on permitted test clip | Pending | — | Waiting for `SARVAM_API_KEY` |
-| Sarvam 105B (`sarvam-105b`) | Story structuring completion | Pending | — | Waiting for `SARVAM_API_KEY` |
-| Content Studio — IVC | `create_voice` + `convert` + `delete` | Pending | — | Waiting for `SARVAM_API_KEY` |
-| Bulbul (`bulbul:v4-flash`) | Fallback TTS check | Pending | — | Waiting for `SARVAM_API_KEY` |
+| Saaras (`saaras:v4`) | Probe audio (`Namaste`) STT roundtrip + real-time WS & Batch Diarization check | **Healthy / Verified** | `832.7 ms` | Returned `transcript='Namaste.'`; Batch job supports `with_diarization` + timestamps |
+| Sarvam 105B (`sarvam-105b-conversations`) | Connectivity probe (`Reply with OK`) + Live streaming conversation turn | **Healthy / Verified** | `836.6 ms` probe / `1519.6 ms` 1st token | Grounded reply streamed with isolated FTS5 memory retrieval (`9.67 ms`) |
+| Content Studio — IVC | Authenticated library probe (`client.voice_cloning.list_voices(limit=5)`) | **Healthy / Reachable** | `611.1 ms` | Minimal-credit read probe; full create/clone flow gated behind consent & API quota |
+| Bulbul (`bulbul:v4-flash`) | REST probe (`31796B` WAV) + Live WS streaming (`linear16`) | **Healthy / Verified** | `521.3 ms` REST / `2320.5 ms` WS 1st chunk | Produced `22s` playable turn WAV archived into conversation replay |

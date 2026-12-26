@@ -10,7 +10,7 @@ interface MemoryTimelineProps {
   maxItems?: number
 }
 
-function formatArchiveDate(iso: string): string {
+function formatDateLabel(iso: string): string {
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return iso
   return parsed.toLocaleDateString(undefined, {
@@ -28,11 +28,11 @@ export function MemoryTimeline({ memories, maxItems = 6 }: MemoryTimelineProps) 
   return (
     <div className="relative pl-6 sm:pl-8">
       <div
-        className="absolute bottom-2 left-2 top-2 w-px bg-gradient-to-b from-brass via-warmborder to-transparent sm:left-3"
+        className="absolute bottom-2 left-2 top-2 w-px bg-gradient-to-b from-[#8B7CFF] via-[#243047] to-transparent sm:left-3"
         aria-hidden="true"
       />
 
-      <ol className="space-y-5">
+      <ol className="space-y-4">
         {items.map((memory) => {
           const isComplete = memory.intelligence_status === 'completed'
           const isTranscribed = memory.transcription_status === 'completed'
@@ -42,68 +42,68 @@ export function MemoryTimeline({ memories, maxItems = 6 }: MemoryTimelineProps) 
           return (
             <li key={memory.id} className="relative">
               <span
-                className={`absolute -left-[22px] top-6 flex h-3 w-3 items-center justify-center rounded-full border-2 border-paper shadow-soft sm:-left-[26px] ${
+                className={`absolute -left-[22px] top-6 flex h-3 w-3 items-center justify-center rounded-full border-2 border-[#080B12] sm:-left-[26px] ${
                   isComplete
-                    ? 'bg-deepforest'
+                    ? 'bg-[#4DD4A5]'
                     : isTranscribed
-                      ? 'bg-brass'
+                      ? 'bg-[#46D9C6]'
                       : isFailed
-                        ? 'bg-burgundy'
-                        : 'bg-terracotta'
+                        ? 'bg-[#FF6B75]'
+                        : 'bg-[#8B7CFF]'
                 }`}
                 aria-hidden="true"
               />
 
               <Link
                 to={`/memories/${memory.id}`}
-                className="group block rounded-md border border-warmborder bg-paper p-5 shadow-soft transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-brass-dark hover:shadow-memoir"
+                className="group block rounded-xl border border-[#243047] bg-[#121A29] p-5 transition duration-200 hover:-translate-y-0.5 motion-reduce:transform-none hover:border-[#8B7CFF]/60 hover:bg-[#182235]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-sans text-xs font-semibold uppercase tracking-[0.14em] tabular-nums text-walnut">
-                      {formatArchiveDate(memory.created_at)}
+                    <span className="font-mono-data text-xs font-medium text-[#9AA7BA]">
+                      {formatDateLabel(memory.created_at)}
                     </span>
-                    <ArchiveLabel tone="paper">
+                    <ArchiveLabel tone="muted">
                       {getLanguageLabel(memory.detected_language || memory.spoken_language)}
                     </ArchiveLabel>
                     <ArchiveLabel
-                      tone={isComplete ? 'olive' : isFailed ? 'burgundy' : 'brass'}
+                      tone={isComplete ? 'emerald' : isFailed ? 'danger' : 'accent'}
                     >
                       {isComplete
-                        ? 'Memoir Ready'
+                        ? 'Analysis Ready'
                         : isTranscribed
                           ? 'Transcribed'
                           : isFailed
                             ? 'Needs Retry'
-                            : 'Audio Preserved'}
+                            : 'Audio Stored'}
                     </ArchiveLabel>
                   </div>
 
-                  <span className="inline-flex items-center gap-1.5 font-sans text-xs tabular-nums text-ink-muted">
-                    <Clock className="h-3.5 w-3.5 text-brass-dark" />
+                  <span className="inline-flex items-center gap-1.5 font-mono-data text-xs text-[#9AA7BA]">
+                    <Clock className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
                     {formatDuration(memory.duration_seconds)}
                   </span>
                 </div>
 
-                <h3 className="mt-2.5 break-words font-serif text-2xl font-semibold text-ink transition-colors group-hover:text-terracotta-dark">
+                <h3 className="mt-2.5 break-words font-display text-xl font-semibold text-[#F4F6FC] transition-colors group-hover:text-[#A5F3E5]">
                   {memory.title}
                 </h3>
 
                 {(memory.family_member_name || memory.relationship) && (
-                  <p className="mt-0.5 font-hand text-base text-walnut">
+                  <p className="mt-1 font-sans text-xs font-medium text-[#9AA7BA]">
                     {[memory.family_member_name, memory.relationship].filter(Boolean).join(' · ')}
                   </p>
                 )}
 
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-ink-muted">
+                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#9AA7BA]">
                   {memory.short_summary ||
                     memory.edited_transcript ||
                     memory.transcript ||
-                    'Original recording preserved in your private archive. Open to run Saaras transcription.'}
+                    'Original recording preserved securely in the vault. Open to run Saaras transcription.'}
                 </p>
 
-                <span className="mt-3 inline-flex items-center gap-1.5 font-sans text-xs font-medium uppercase tracking-[0.12em] text-terracotta-dark group-hover:underline">
-                  Open folio <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                <span className="mt-3 inline-flex items-center gap-1.5 font-mono-data text-xs font-medium uppercase tracking-[0.12em] text-[#8B7CFF] group-hover:text-[#A5F3E5]">
+                  Inspect record <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </Link>
             </li>

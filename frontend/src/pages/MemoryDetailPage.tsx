@@ -29,7 +29,6 @@ import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 import { EditorialDivider } from '../components/archive/EditorialDivider'
-import { StoryQuote } from '../components/archive/StoryQuote'
 
 export function MemoryDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -48,6 +47,7 @@ export function MemoryDetailPage() {
   const [detailedInput, setDetailedInput] = useState('')
   const [sttLanguage, setSttLanguage] = useState('unknown')
   const [sttMode, setSttMode] = useState('transcribe')
+  const [withDiarization, setWithDiarization] = useState(false)
 
   const [savingEdits, setSavingEdits] = useState(false)
   const [savedFlag, setSavedFlag] = useState(false)
@@ -114,6 +114,7 @@ export function MemoryDetailPage() {
       const updated = await transcribeMemory(id, {
         language_code: sttLanguage,
         mode: sttMode,
+        with_diarization: withDiarization,
       })
       syncInputs(updated)
     } catch (err) {
@@ -154,55 +155,52 @@ export function MemoryDetailPage() {
 
   if (loading) {
     return (
-      <section className="band-ivory py-12">
-        <div className="archive-container">
-          <h1 className="sr-only">Loading family memory</h1>
-          <div className="memoir-sheet space-y-4 p-8" role="status" aria-label="Loading memory">
-            <div className="skeleton-warm h-5 w-40 rounded-sm" />
-            <div className="skeleton-warm h-10 w-2/3 rounded-sm" />
-            <div className="skeleton-warm h-28 w-full rounded-sm" />
-          </div>
+      <div className="studio-container py-12">
+        <h1 className="sr-only">Loading family memory</h1>
+        <div className="surface-card space-y-4 p-8" role="status" aria-label="Loading memory">
+          <div className="skeleton-dark h-5 w-40 rounded" />
+          <div className="skeleton-dark h-10 w-2/3 rounded" />
+          <div className="skeleton-dark h-28 w-full rounded" />
         </div>
-      </section>
+      </div>
     )
   }
 
   if (!memory) {
     return (
-      <section className="band-ivory py-12">
-        <div className="archive-container space-y-4">
-          <h1 className="font-serif text-3xl font-semibold text-ink">Memory Not Found</h1>
-          <ErrorAlert message={error || 'Memory not found.'} />
-          <Link to="/vault" className="btn-outline">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Vault
-          </Link>
-        </div>
-      </section>
+      <div className="studio-container space-y-4 py-12">
+        <h1 className="font-display text-3xl font-semibold text-[#F4F6FC]">Memory Not Found</h1>
+        <ErrorAlert message={error || 'Memory not found.'} />
+        <Link to="/vault" className="btn-outline">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Vault
+        </Link>
+      </div>
     )
   }
 
+  const isLongAudio = (memory.duration_seconds || 0) > 29
+
   return (
-    <div>
-      {/* Band 1: Deep Forest Memoir Monograph Header + Untouched Master Recording */}
-      <section className="band-forest archive-grain border-b border-brass/30 pb-10 pt-6 sm:pb-12 sm:pt-8">
-        <div className="archive-container relative z-10 space-y-6">
+    <div className="pb-16">
+      <section className="border-b border-[#243047] bg-[#080B12] pb-10 pt-6 sm:pb-12 sm:pt-8">
+        <div className="studio-container space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/vault"
-              className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-xs font-medium uppercase tracking-[0.16em] text-brass-soft hover:text-warmwhite"
+              className="inline-flex min-h-[42px] items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6] hover:text-[#A5F3E5]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to Memory Vault
             </Link>
             <div className="flex flex-wrap items-center gap-2.5">
-              <Link to={`/voice-bridge/${memory.id}`} className="btn-brass">
+              <Link to={`/voice-bridge/${memory.id}`} className="btn-primary">
                 <Languages className="h-4 w-4" aria-hidden="true" />
                 Multilingual Voice Bridge
               </Link>
               <a
                 href={`/api/memories/${memory.id}/export?format=markdown`}
-                className="btn-outline-light"
+                className="btn-outline"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 Export
@@ -210,7 +208,7 @@ export function MemoryDetailPage() {
               <button
                 type="button"
                 onClick={() => void handleDelete()}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-brass/45 bg-burgundy-dark/80 px-3.5 text-warmwhite transition hover:bg-burgundy"
+                className="btn-danger px-3.5"
                 aria-label="Delete this memory"
                 title="Delete this memory"
               >
@@ -221,27 +219,30 @@ export function MemoryDetailPage() {
 
           <ErrorAlert message={error} />
 
-          <div className="space-y-4 border-t border-brass/25 pt-5">
-            <ArchiveLabel tone="dark">Family Memoir Monograph · Story Intelligence</ArchiveLabel>
+          <div className="space-y-4 border-t border-[#243047] pt-5">
+            <div className="flex flex-wrap gap-2">
+              <ArchiveLabel tone="accent">Story Intelligence Workspace</ArchiveLabel>
+              {isLongAudio && <ArchiveLabel tone="voice">Long Audio (&gt;30s Batch Route)</ArchiveLabel>}
+            </div>
 
-            <h1 className="break-words font-serif text-3xl font-semibold text-warmwhite sm:text-5xl">
+            <h1 className="break-words font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
               {titleInput.trim() || memory.title}
             </h1>
 
-            <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-ivory/85">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#9AA7BA]">
               {(memory.family_member_name || memory.relationship) && (
-                <ArchiveLabel tone="brass">
+                <ArchiveLabel tone="muted">
                   {[memory.family_member_name, memory.relationship].filter(Boolean).join(' · ')}
                 </ArchiveLabel>
               )}
               <span>
-                Spoken / Detected:{' '}
-                <strong className="text-warmwhite">
+                Language:{' '}
+                <strong className="text-[#F4F6FC]">
                   {getLanguageLabel(memory.detected_language || memory.spoken_language)}
                 </strong>
               </span>
-              <span className="tabular-nums">Duration: {formatDuration(memory.duration_seconds)}</span>
-              <span className="tabular-nums">Saved: {new Date(memory.created_at).toLocaleString()}</span>
+              <span className="font-mono-data">Duration: {formatDuration(memory.duration_seconds)}</span>
+              <span className="font-mono-data">Saved: {new Date(memory.created_at).toLocaleString()}</span>
             </div>
           </div>
 
@@ -253,27 +254,25 @@ export function MemoryDetailPage() {
         </div>
       </section>
 
-      {/* Band 2: Editorial Reading Spread (Transcript vs Sarvam 105B Memoir) */}
-      <section className="band-ivory py-12">
-        <div className="archive-container grid gap-7 lg:grid-cols-2">
-          <div className="memoir-sheet space-y-5 p-6 sm:p-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warmborder pb-3.5">
+      <div className="studio-container mt-8 space-y-10">
+        <div className="grid gap-7 lg:grid-cols-2">
+          {/* Saaras Transcript Panel */}
+          <div className="surface-card space-y-5 p-6 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#243047] pb-3.5">
               <div>
-                <h2 className="font-serif text-2xl font-semibold text-ink">
-                  Folio I · Saaras Transcript
+                <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                  01 · Saaras v4 Transcript
                 </h2>
-                <p className="font-sans text-xs text-ink-muted">
-                  Status: <strong className="text-walnut">{memory.transcription_status}</strong>
-                  {memory.detected_language
-                    ? ` · Detected ${getLanguageLabel(memory.detected_language)}`
-                    : ''}
+                <p className="font-mono-data text-xs text-[#9AA7BA]">
+                  Status: <strong className="text-[#46D9C6]">{memory.transcription_status}</strong>
+                  {memory.detected_language ? ` · Detected ${getLanguageLabel(memory.detected_language)}` : ''}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void handleTranscribe()}
                 disabled={transcribing}
-                className="btn-primary px-4 py-2 text-xs"
+                className="btn-voice px-4 py-2 text-xs"
               >
                 {transcribing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 {transcribing
@@ -311,17 +310,23 @@ export function MemoryDetailPage() {
               </select>
             </div>
 
+            <label className="flex items-center gap-2 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-2 text-xs text-[#9AA7BA]">
+              <input
+                type="checkbox"
+                checked={withDiarization}
+                onChange={(e) => setWithDiarization(e.target.checked)}
+              />
+              <span>Enable speaker diarization (routes through Saaras v4 Batch Job with timestamps)</span>
+            </label>
+
             {memory.transcription_error && (
-              <p className="rounded-sm border border-burgundy/40 bg-burgundy-soft px-3.5 py-2.5 font-sans text-xs text-burgundy-dark">
+              <p className="rounded-lg border border-[#FF6B75]/40 bg-[#FF6B75]/10 px-3.5 py-2.5 text-xs text-[#FF9BA2]">
                 {memory.transcription_error}
               </p>
             )}
 
             <div>
-              <label
-                htmlFor="detail-transcript"
-                className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
-              >
+              <label htmlFor="detail-transcript" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
                 Editable Transcript
               </label>
               <textarea
@@ -329,62 +334,60 @@ export function MemoryDetailPage() {
                 rows={9}
                 value={transcriptInput}
                 onChange={(e) => setTranscriptInput(e.target.value)}
-                placeholder="Run Saaras transcription above—or type/edit the spoken story directly here..."
-                className="input-field font-body leading-relaxed"
+                placeholder="Run Saaras transcription above—or enter/edit the spoken transcript here..."
+                className="input-field leading-relaxed"
               />
             </div>
 
             {memory.transcript && memory.edited_transcript !== memory.transcript && (
-              <details className="rounded-sm border border-warmborder bg-linen/50 p-3.5 font-sans text-xs text-ink-muted">
-                <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-ink">
+              <details className="rounded-lg border border-[#243047] bg-[#0D1220] p-3.5 text-xs text-[#9AA7BA]">
+                <summary className="flex min-h-[38px] cursor-pointer items-center font-semibold text-[#F4F6FC]">
                   View raw original Saaras transcript
                 </summary>
-                <p className="mt-2 whitespace-pre-wrap font-body leading-relaxed text-ink">
+                <p className="mt-2 whitespace-pre-wrap leading-relaxed text-[#9AA7BA]">
                   {memory.transcript}
                 </p>
               </details>
             )}
           </div>
 
-          <div className="memoir-sheet space-y-5 p-6 sm:p-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warmborder pb-3.5">
+          {/* Sarvam 105B Story Intelligence Panel */}
+          <div className="surface-card space-y-5 p-6 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#243047] pb-3.5">
               <div>
-                <h2 className="font-serif text-2xl font-semibold text-ink">
-                  Folio II · Sarvam 105B Memoir
+                <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                  02 · Sarvam 105B Intelligence
                 </h2>
-                <p className="font-sans text-xs text-ink-muted">
-                  Status: <strong className="text-walnut">{memory.intelligence_status}</strong>
+                <p className="font-mono-data text-xs text-[#9AA7BA]">
+                  Status: <strong className="text-[#8B7CFF]">{memory.intelligence_status}</strong>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void handleAnalyze()}
                 disabled={analyzing || !transcriptInput.trim()}
-                className="btn-forest px-4 py-2 text-xs"
+                className="btn-primary px-4 py-2 text-xs"
               >
-                {analyzing ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5 text-brass" />
-                )}
+                {analyzing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                 {analyzing ? 'Analyzing...' : 'Generate Story Intelligence'}
               </button>
             </div>
 
             {memory.intelligence_error && (
-              <p className="rounded-sm border border-burgundy/40 bg-burgundy-soft px-3.5 py-2.5 font-sans text-xs text-burgundy-dark">
+              <p className="rounded-lg border border-[#FF6B75]/40 bg-[#FF6B75]/10 px-3.5 py-2.5 text-xs text-[#FF9BA2]">
                 {memory.intelligence_error}
               </p>
             )}
 
-            {summaryInput && <StoryQuote quote={summaryInput} />}
+            {summaryInput && (
+              <blockquote className="rounded-r-xl border-l-2 border-[#46D9C6] bg-[#0D1220] px-4 py-3 text-sm italic leading-relaxed text-[#A5F3E5]">
+                &ldquo;{summaryInput}&rdquo;
+              </blockquote>
+            )}
 
             <div>
-              <label
-                htmlFor="detail-memory-title"
-                className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
-              >
-                Monograph Title (Editable)
+              <label htmlFor="detail-memory-title" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                Memory Title (Editable)
               </label>
               <input
                 id="detail-memory-title"
@@ -398,10 +401,7 @@ export function MemoryDetailPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="detail-summary"
-                className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
-              >
+              <label htmlFor="detail-summary" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
                 Short Summary (Editable)
               </label>
               <textarea
@@ -410,32 +410,29 @@ export function MemoryDetailPage() {
                 value={summaryInput}
                 onChange={(e) => setSummaryInput(e.target.value)}
                 placeholder="Concise summary grounded strictly in the recording..."
-                className="input-field font-body leading-relaxed"
+                className="input-field leading-relaxed"
               />
             </div>
 
             <div>
-              <label
-                htmlFor="detail-detailed"
-                className="mb-1.5 block font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
-              >
-                Detailed Story (Editable)
+              <label htmlFor="detail-detailed" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                Detailed Narrative (Editable)
               </label>
               <textarea
                 id="detail-detailed"
                 rows={5}
                 value={detailedInput}
                 onChange={(e) => setDetailedInput(e.target.value)}
-                placeholder="Readable family story preserving spoken details without invented events..."
-                className="input-field font-body leading-relaxed"
+                placeholder="Detailed readable narrative without invented events..."
+                className="input-field leading-relaxed"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-warmborder/80 pt-3">
+            <div className="flex items-center justify-end gap-3 border-t border-[#243047] pt-3">
               {savedFlag && (
-                <span className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-deepforest">
+                <span className="inline-flex items-center gap-1 font-mono-data text-xs text-[#4DD4A5]">
                   <CheckCircle2 className="h-4 w-4" />
-                  Saved to vault
+                  Saved
                 </span>
               )}
               <button
@@ -450,174 +447,156 @@ export function MemoryDetailPage() {
             </div>
           </div>
         </div>
-      </section>
 
-      {/* Band 3: Soft Linen Catalog Index & Truthfulness Separation */}
-      <section className="band-linen py-12">
-        <div className="archive-container space-y-8">
-          <EditorialDivider label="Provenance · People, Chapters & Truthfulness" />
+        <EditorialDivider label="Provenance · Extraction & Truthfulness Separation" />
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="memoir-sheet space-y-4 p-6 lg:col-span-4">
-              <h3 className="border-b border-warmborder pb-2 font-serif text-xl font-semibold text-ink">
-                Extracted Elements
-              </h3>
-              <div className="space-y-4 text-sm">
-                <div>
-                  <p className="mb-1 flex items-center gap-1.5 font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    <Users className="h-3.5 w-3.5 text-terracotta" /> People Mentioned
-                  </p>
-                  <p className="text-ink">
-                    {memory.people.length ? memory.people.join(', ') : 'None extracted yet.'}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 flex items-center gap-1.5 font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    <MapPin className="h-3.5 w-3.5 text-burgundy" /> Places Mentioned
-                  </p>
-                  <p className="text-ink">
-                    {memory.places.length ? memory.places.join(', ') : 'None extracted yet.'}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 flex items-center gap-1.5 font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    <Calendar className="h-3.5 w-3.5 text-deepforest" /> Dates &amp; Events Stated
-                  </p>
-                  <p className="text-ink">
-                    {memory.dates_events.length
-                      ? memory.dates_events.join(', ')
-                      : 'None explicitly stated.'}
-                  </p>
-                </div>
-                {memory.topics.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {memory.topics.map((t) => (
-                      <ArchiveLabel key={t} tone="brass">
-                        {t}
-                      </ArchiveLabel>
-                    ))}
-                  </div>
-                )}
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="surface-card space-y-4 p-6 lg:col-span-4">
+            <h3 className="border-b border-[#243047] pb-2 font-display text-lg font-semibold text-[#F4F6FC]">
+              Extracted Entities
+            </h3>
+            <div className="space-y-4 text-sm">
+              <div>
+                <p className="mb-1 flex items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.1em] text-[#9AA7BA]">
+                  <Users className="h-3.5 w-3.5 text-[#46D9C6]" /> People
+                </p>
+                <p className="text-[#F4F6FC]">
+                  {memory.people.length ? memory.people.join(', ') : 'None extracted yet.'}
+                </p>
               </div>
-            </div>
-
-            <div className="memoir-sheet space-y-5 p-6 lg:col-span-8">
-              <h3 className="border-b border-warmborder pb-2 font-serif text-xl font-semibold text-ink">
-                Truthfulness Separation: Explicit vs. AI-Inferred vs. Unknown
-              </h3>
-              <div className="grid gap-4 text-xs sm:grid-cols-3">
-                <div className="rounded-sm border border-olive/45 bg-olive-soft p-4">
-                  <p className="mb-2 font-sans font-semibold uppercase tracking-[0.12em] text-deepforest">
-                    Explicitly in Recording
-                  </p>
-                  {memory.explicit_facts.length ? (
-                    <ul className="list-disc space-y-1.5 pl-4 text-ink">
-                      {memory.explicit_facts.map((f, i) => (
-                        <li key={i}>{f}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-ink-muted">
-                      Run Story Intelligence to extract verified statements.
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-sm border border-burgundy/35 bg-burgundy-soft p-4">
-                  <p className="mb-2 font-sans font-semibold uppercase tracking-[0.12em] text-burgundy-dark">
-                    AI Interpretations
-                  </p>
-                  {memory.ai_interpretations.length ? (
-                    <ul className="list-disc space-y-1.5 pl-4 text-ink">
-                      {memory.ai_interpretations.map((f, i) => (
-                        <li key={i}>{f}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-ink-muted">
-                      Clearly labeled thematic observations appear here.
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-sm border border-warmborder bg-ivory p-4">
-                  <p className="mb-2 font-sans font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    Unknown / Unstated
-                  </p>
-                  {memory.unknown_details.length ? (
-                    <ul className="list-disc space-y-1.5 pl-4 text-ink">
-                      {memory.unknown_details.map((f, i) => (
-                        <li key={i}>{f}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-ink-muted">
-                      Missing details (like dates or names) are noted here.
-                    </p>
-                  )}
-                </div>
+              <div>
+                <p className="mb-1 flex items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.1em] text-[#9AA7BA]">
+                  <MapPin className="h-3.5 w-3.5 text-[#8B7CFF]" /> Places
+                </p>
+                <p className="text-[#F4F6FC]">
+                  {memory.places.length ? memory.places.join(', ') : 'None extracted yet.'}
+                </p>
               </div>
-
-              {memory.chapters.length > 0 && (
-                <div className="space-y-2.5 pt-2">
-                  <h4 className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                    Story Chapters
-                  </h4>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {memory.chapters.map((ch, idx) => (
-                      <div key={idx} className="rounded-sm border border-warmborder bg-ivory/75 p-4">
-                        <p className="font-serif text-lg font-semibold text-ink">{ch.title}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">{ch.summary}</p>
-                      </div>
-                    ))}
-                  </div>
+              <div>
+                <p className="mb-1 flex items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.1em] text-[#9AA7BA]">
+                  <Calendar className="h-3.5 w-3.5 text-[#4DD4A5]" /> Dates &amp; Events Stated
+                </p>
+                <p className="text-[#F4F6FC]">
+                  {memory.dates_events.length ? memory.dates_events.join(', ') : 'None explicitly stated.'}
+                </p>
+              </div>
+              {memory.topics.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {memory.topics.map((t) => (
+                    <ArchiveLabel key={t} tone="accent">
+                      {t}
+                    </ArchiveLabel>
+                  ))}
                 </div>
               )}
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* Band 4: Antique Ivory Call Companion Dispatch */}
-      <section className="band-ivory py-12">
-        <div className="archive-container">
-          <div className="correspondence-paper space-y-4 p-6 sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warmborder pb-3">
-              <div>
-                <h2 className="font-serif text-2xl font-semibold text-ink">
-                  Questions for Your Next Family Call
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Generated directly from this saved memory so you can deepen the conversation.
+          <div className="surface-card space-y-5 p-6 lg:col-span-8">
+            <h3 className="border-b border-[#243047] pb-2 font-display text-lg font-semibold text-[#F4F6FC]">
+              Truthfulness Separation: Explicit vs. AI-Inferred vs. Unknown
+            </h3>
+            <div className="grid gap-4 text-xs sm:grid-cols-3">
+              <div className="rounded-xl border border-[#4DD4A5]/35 bg-[#4DD4A5]/5 p-4">
+                <p className="mb-2 font-mono-data font-semibold uppercase tracking-[0.1em] text-[#4DD4A5]">
+                  Explicit in Recording
                 </p>
+                {memory.explicit_facts.length ? (
+                  <ul className="list-disc space-y-1.5 pl-4 text-[#F4F6FC]">
+                    {memory.explicit_facts.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[#9AA7BA]">Run Story Intelligence to extract verified statements.</p>
+                )}
               </div>
-              <Link to={`/call-companion?memory=${memory.id}`} className="btn-forest text-xs">
-                <PhoneCall className="h-4 w-4 text-brass" />
-                Open in Call Companion
-              </Link>
+
+              <div className="rounded-xl border border-[#8B7CFF]/35 bg-[#8B7CFF]/10 p-4">
+                <p className="mb-2 font-mono-data font-semibold uppercase tracking-[0.1em] text-[#C4BCFF]">
+                  AI Interpretations
+                </p>
+                {memory.ai_interpretations.length ? (
+                  <ul className="list-disc space-y-1.5 pl-4 text-[#F4F6FC]">
+                    {memory.ai_interpretations.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[#9AA7BA]">Clearly labeled thematic observations appear here.</p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-[#243047] bg-[#0D1220] p-4">
+                <p className="mb-2 font-mono-data font-semibold uppercase tracking-[0.1em] text-[#9AA7BA]">
+                  Unknown / Unstated
+                </p>
+                {memory.unknown_details.length ? (
+                  <ul className="list-disc space-y-1.5 pl-4 text-[#F4F6FC]">
+                    {memory.unknown_details.map((f, i) => (
+                      <li key={i}>{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[#9AA7BA]">Unstated dates or missing context appear here.</p>
+                )}
+              </div>
             </div>
 
-            {prompts.length === 0 ? (
-              <p className="text-sm text-ink-muted">
-                Run <strong>Generate Story Intelligence</strong> above or visit the Call Companion to generate personalized call prompts from this memory.
-              </p>
-            ) : (
-              <ul className="space-y-3">
-                {prompts.map((p) => (
-                  <li key={p.id} className="rounded-sm border border-warmborder bg-ivory/70 p-4 text-sm">
-                    <p className="font-serif text-lg font-semibold text-ink">{p.question_text}</p>
-                    {p.source_context && (
-                      <p className="mt-1 font-hand text-base text-walnut">
-                        Based on: {p.source_context}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
+            {memory.chapters.length > 0 && (
+              <div className="space-y-2.5 pt-2">
+                <h4 className="font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                  Story Chapters
+                </h4>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {memory.chapters.map((ch, idx) => (
+                    <div key={idx} className="rounded-xl border border-[#243047] bg-[#0D1220] p-4">
+                      <p className="font-display text-base font-semibold text-[#F4F6FC]">{ch.title}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#9AA7BA]">{ch.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         </div>
-      </section>
+
+        <div className="surface-card space-y-4 p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#243047] pb-3">
+            <div>
+              <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                Questions for Your Next Family Call
+              </h2>
+              <p className="text-xs text-[#9AA7BA]">
+                Generated strictly from this recording to deepen your next conversation.
+              </p>
+            </div>
+            <Link to={`/call-companion?memory=${memory.id}`} className="btn-voice text-xs">
+              <PhoneCall className="h-4 w-4" />
+              Open in Call Companion
+            </Link>
+          </div>
+
+          {prompts.length === 0 ? (
+            <p className="text-sm text-[#9AA7BA]">
+              Run <strong className="text-[#F4F6FC]">Generate Story Intelligence</strong> above or open Call Companion to generate follow-up questions.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {prompts.map((p) => (
+                <li key={p.id} className="rounded-xl border border-[#243047] bg-[#0D1220] p-4 text-sm">
+                  <p className="font-display text-base font-semibold text-[#F4F6FC]">{p.question_text}</p>
+                  {p.source_context && (
+                    <p className="mt-1 text-xs text-[#9AA7BA]">
+                      Based on: {p.source_context}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

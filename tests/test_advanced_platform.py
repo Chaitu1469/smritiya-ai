@@ -255,3 +255,38 @@ def test_settings_health_probe_and_privacy_audit_export(tmp_path: Path):
 
         audit = client.get("/api/privacy/audit").json()
         assert any(a["event_type"] == "archive_exported" for a in audit)
+
+
+def test_companion_archive_and_duplicate_profile_guard(tmp_path: Path):
+    with _fresh_client(tmp_path) as client:
+        first = client.post(
+            "/api/companions",
+            data={
+                "name": "Nani Padma",
+                "relationship": "Grandmother",
+                "preferred_language": "te-IN",
+                "voice_mode": "bulbul_preset",
+                "consent_confirmed": "true",
+            },
+        )
+        assert first.status_code == 201
+        cid = first.json()["id"]
+
+        dup = client.post(
+            "/api/companions",
+            data={
+                "name": "  nani padma ",
+                "relationship": "grandmother",
+                "preferred_language": "te-IN",
+                "voice_mode": "bulbul_preset",
+                "consent_confirmed": "true",
+            },
+        )
+        assert dup.status_code == 409
+
+        archived = client.patch(f"/api/companions/{cid}", json={"is_archived": True})
+        assert archived.status_code == 200
+        assert archived.json()["is_archived"] is True
+
+        assert len(client.get("/api/companions").json()) == 0
+        assert len(client.get("/api/companions?include_archived=true").json()) == 1

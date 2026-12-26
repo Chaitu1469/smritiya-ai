@@ -13,7 +13,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / "backend" / ".env", override=False)
+load_dotenv(ROOT / ".env", override=False)
 
 
 def make_test_wav_bytes(seconds: float = 2.0, sample_rate: int = 16000) -> bytes:

@@ -34,6 +34,7 @@ import type { Companion, CompanionFact, Conversation, Memory, VoiceProfile } fro
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ConsentModal } from '../components/ConsentModal'
 import { ErrorAlert } from '../components/StatusBanner'
+import { VoiceAvatar } from '../components/VoiceAvatar'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 export function CompanionDetailPage() {
@@ -61,7 +62,7 @@ export function CompanionDetailPage() {
   const [consentOpen, setConsentOpen] = useState(false)
   const [voiceBusy, setVoiceBusy] = useState(false)
   const [testPhrase, setTestPhrase] = useState(
-    'Hello beta, I remember sitting on our porch listening to the evening rain.',
+    'Hello, I remember sitting outside listening to the evening rain.',
   )
 
   const loadWorkspace = async () => {
@@ -84,7 +85,7 @@ export function CompanionDetailPage() {
         vpList.find((v) => v.id === comp.voice_profile_id) || vpList[0] || null,
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load companion sanctuary.')
+      setError(err instanceof Error ? err.message : 'Unable to load companion workspace.')
     } finally {
       setLoading(false)
     }
@@ -224,28 +225,24 @@ export function CompanionDetailPage() {
 
   if (loading) {
     return (
-      <section className="band-ivory py-12">
-        <div className="archive-container">
-          <div className="memoir-sheet space-y-4 p-8" role="status" aria-label="Loading profile">
-            <div className="skeleton-warm h-6 w-44 rounded-sm" />
-            <div className="skeleton-warm h-10 w-2/3 rounded-sm" />
-          </div>
+      <div className="studio-container py-12">
+        <div className="surface-card space-y-4 p-8" role="status" aria-label="Loading profile">
+          <div className="skeleton-dark h-6 w-44 rounded" />
+          <div className="skeleton-dark h-10 w-2/3 rounded" />
         </div>
-      </section>
+      </div>
     )
   }
 
   if (!companion) {
     return (
-      <section className="band-ivory py-12">
-        <div className="archive-container space-y-4">
-          <ErrorAlert message={error || 'Companion not found.'} />
-          <Link to="/" className="btn-outline">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Family Library
-          </Link>
-        </div>
-      </section>
+      <div className="studio-container space-y-4 py-12">
+        <ErrorAlert message={error || 'Companion not found.'} />
+        <Link to="/companions" className="btn-outline">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Voice Library
+        </Link>
+      </div>
     )
   }
 
@@ -255,58 +252,47 @@ export function CompanionDetailPage() {
       : facts.filter((f) => f.category === factCategoryFilter)
 
   return (
-    <div>
-      {/* Band 1: Deep Forest Companion Monograph Masthead */}
-      <section className="band-forest archive-grain border-b border-brass/30 pb-10 pt-7 sm:pb-12 sm:pt-9">
-        <div className="archive-container relative z-10 space-y-6">
+    <div className="pb-16">
+      <section className="border-b border-[#243047] bg-[#080B12] pb-10 pt-7 sm:pb-12 sm:pt-9">
+        <div className="studio-container space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link to="/" className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-xs font-medium uppercase tracking-[0.16em] text-brass-soft hover:text-warmwhite">
+            <Link to="/companions" className="inline-flex min-h-[42px] items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6] hover:text-[#A5F3E5]">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Family Voice Library
+              Voice Library
             </Link>
             <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={() => navigate(`/record?companion=${companion.id}`)}
-                className="btn-outline-light"
+                className="btn-outline"
               >
-                <Mic className="h-4 w-4" aria-hidden="true" />
+                <Mic className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
                 Record Audio Story
               </button>
-              <Link to={`/call/${companion.id}`} className="btn-brass">
+              <Link to={`/call/${companion.id}`} className="btn-voice">
                 <PhoneCall className="h-4 w-4" aria-hidden="true" />
                 Start Live Voice Call
               </Link>
             </div>
           </div>
 
-          <div className="grid items-center gap-6 border-t border-brass/25 pt-5 lg:grid-cols-12">
+          <div className="grid items-center gap-6 border-t border-[#243047] pt-5 lg:grid-cols-12">
             <div className="flex items-start gap-5 lg:col-span-8">
-              {companion.photo_url ? (
-                <img
-                  src={companion.photo_url}
-                  alt={`${companion.name} portrait`}
-                  className="h-24 w-24 shrink-0 rounded-sm border border-brass/50 object-cover shadow-exhibition sm:h-28 sm:w-28"
-                />
-              ) : (
-                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-sm border border-brass/50 bg-walnut font-serif text-3xl font-semibold text-brass-soft">
-                  {companion.name.slice(0, 2).toUpperCase()}
-                </div>
-              )}
+              <VoiceAvatar id={companion.id} name={companion.name} photoUrl={companion.photo_url} size="xl" />
 
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-2">
-                  <ArchiveLabel tone="dark">
-                    AI-Generated Memory Companion · Private Sanctuary
+                  <ArchiveLabel tone="accent">
+                    AI Voice Companion · Isolated Context
                   </ArchiveLabel>
                   {companion.is_deceased && (
-                    <ArchiveLabel tone="burgundy">Memorial Keepsake</ArchiveLabel>
+                    <ArchiveLabel tone="danger">Memorial Safeguard</ArchiveLabel>
                   )}
                 </div>
-                <h1 className="font-serif text-4xl font-semibold text-warmwhite sm:text-5xl">
+                <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
                   {companion.name}
                 </h1>
-                <p className="font-sans text-xs text-ivory/85">
+                <p className="font-mono-data text-xs text-[#9AA7BA]">
                   {[
                     companion.relationship,
                     getLanguageLabel(companion.preferred_language),
@@ -316,337 +302,332 @@ export function CompanionDetailPage() {
                     .join(' · ')}
                 </p>
                 {companion.biography && (
-                  <p className="max-w-2xl text-sm leading-relaxed text-ivory/90">
+                  <p className="max-w-2xl text-sm leading-relaxed text-[#9AA7BA]">
                     {companion.biography}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="rounded-md border border-brass/35 bg-midnight/85 p-4 text-xs text-ivory lg:col-span-4">
-              <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-brass-soft">
-                Ethical Memory Grounding
+            <div className="surface-card p-4 text-xs lg:col-span-4">
+              <p className="font-mono-data text-[11px] uppercase tracking-[0.14em] text-[#46D9C6]">
+                Memory Grounding Guard
               </p>
-              <p className="mt-1.5 leading-relaxed text-ivory/85">
+              <p className="mt-1.5 leading-relaxed text-[#9AA7BA]">
                 {companion.is_deceased
-                  ? `${companion.name} has passed away. Conversations draw strictly from preserved records below and never claim consciousness or real-world presence.`
-                  : `Replies use only ${companion.name}'s isolated memories without mixing other family profiles.`}
+                  ? `${companion.name} has passed away. Conversations draw strictly from verified records below and clearly disclose AI simulation.`
+                  : `Replies use only ${companion.name}'s isolated records without mixing other profiles.`}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Band 2: Isolated Memory Collection + Voice Profile Governance */}
-      <section className="band-ivory py-12">
-        <div className="archive-container space-y-8">
-          <ErrorAlert message={error} />
+      <div className="studio-container mt-8 space-y-8">
+        <ErrorAlert message={error} />
 
-          <div className="grid gap-8 lg:grid-cols-12">
-            {/* Left: Isolated Companion Memory Vault & Facts */}
-            <div className="space-y-6 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warmborder pb-3">
-                <div>
-                  <h2 className="font-serif text-3xl font-semibold text-ink">
-                    Preserved Memories ({facts.length})
-                  </h2>
-                  <p className="text-xs text-ink-muted">
-                    Isolated knowledge base strictly belonging to {companion.name}.
-                  </p>
-                </div>
-                <select
-                  value={factCategoryFilter}
-                  onChange={(e) => setFactCategoryFilter(e.target.value)}
-                  className="input-field w-auto py-2 text-xs"
-                  aria-label="Filter companion memories by category"
-                >
-                  <option value="all">All Categories</option>
-                  <option value="childhood">Childhood</option>
-                  <option value="story">Stories</option>
-                  <option value="tradition">Traditions &amp; Recipes</option>
-                  <option value="lesson">Life Lessons</option>
-                  <option value="saying">Favorite Sayings</option>
-                  <option value="photograph">Photographs</option>
-                  <option value="fact">Verified Facts</option>
-                </select>
+        <div className="grid gap-8 lg:grid-cols-12">
+          {/* Left: Isolated Memories */}
+          <div className="space-y-6 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#243047] pb-3">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
+                  Preserved Memories ({facts.length})
+                </h2>
+                <p className="text-xs text-[#9AA7BA]">
+                  Isolated knowledge base belonging strictly to {companion.name}.
+                </p>
               </div>
-
-              {visibleFacts.length === 0 ? (
-                <div className="correspondence-paper p-7 text-center text-sm text-ink-muted">
-                  No written memories stored for {companion.name} under this filter yet. Add childhood stories, sayings, or photos below.
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {visibleFacts.map((f) => (
-                    <article key={f.id} className="memoir-sheet space-y-3 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder/75 pb-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <ArchiveLabel tone="brass">{f.category}</ArchiveLabel>
-                          <ArchiveLabel tone={f.provenance === 'verified_fact' ? 'olive' : f.provenance === 'conversation_note' ? 'burgundy' : 'paper'}>
-                            {f.provenance.replace('_', ' ')}
-                          </ArchiveLabel>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleFactFavorite(f)}
-                            className={`flex h-9 w-9 items-center justify-center rounded-sm border ${f.is_favorite ? 'border-brass bg-brass-soft text-brass-dark' : 'border-inputborder bg-paper text-ink-muted'}`}
-                            aria-label="Toggle favorite memory"
-                          >
-                            <Star className={`h-4 w-4 ${f.is_favorite ? 'fill-current' : ''}`} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteFact(f.id)}
-                            className="flex h-9 w-9 items-center justify-center rounded-sm border border-inputborder bg-paper text-ink-muted hover:text-burgundy-dark"
-                            aria-label={`Delete ${f.title}`}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {f.media_url && (
-                        <img
-                          src={f.media_url}
-                          alt={f.title}
-                          className="max-h-64 w-full rounded-sm border border-warmborder object-cover"
-                        />
-                      )}
-
-                      <div>
-                        <h3 className="font-serif text-2xl font-semibold text-ink">{f.title}</h3>
-                        {f.important_date && (
-                          <p className="font-sans text-xs text-ink-muted">{f.important_date}</p>
-                        )}
-                        <p className="mt-2 whitespace-pre-wrap font-body text-sm leading-relaxed text-ink">
-                          {f.content}
-                        </p>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-
-              {/* Add Memory Form */}
-              <form onSubmit={handleAddFact} className="rounded-md border border-warmborder bg-linen p-6 space-y-4">
-                <h3 className="font-serif text-2xl font-semibold text-ink">
-                  Add Story, Fact, or Photograph to {companion.name}
-                </h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="cd-f-title" className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">Title</label>
-                    <input id="cd-f-title" type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g., Monsoon Train Tea" className="input-field" />
-                  </div>
-                  <div>
-                    <label htmlFor="cd-f-cat" className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">Category</label>
-                    <select id="cd-f-cat" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="input-field">
-                      <option value="story">Personal Story</option>
-                      <option value="childhood">Childhood</option>
-                      <option value="tradition">Tradition / Recipe</option>
-                      <option value="lesson">Life Lesson</option>
-                      <option value="saying">Favorite Saying</option>
-                      <option value="hobby">Hobby</option>
-                      <option value="photograph">Family Photograph</option>
-                      <option value="fact">Verified Fact</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="cd-f-prov" className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">Provenance</label>
-                    <select id="cd-f-prov" value={newProvenance} onChange={(e) => setNewProvenance(e.target.value)} className="input-field">
-                      <option value="family_provided">Family-Provided Written Memory</option>
-                      <option value="verified_fact">Verified Historical Fact</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="cd-f-date" className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">Year / Date (Optional)</label>
-                    <input id="cd-f-date" type="text" value={newDate} onChange={(e) => setNewDate(e.target.value)} placeholder="e.g., 1968" className="input-field" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="cd-f-body" className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">Memory Details</label>
-                    <textarea id="cd-f-body" rows={3} value={newContent} onChange={(e) => setNewContent(e.target.value)} placeholder="Write faithful details from this person's life..." className="input-field font-body" />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="flex cursor-pointer items-center gap-2.5 rounded-sm border border-dashed border-inputborder bg-paper p-3 text-xs">
-                      <ImagePlus className="h-4 w-4 text-terracotta-dark" aria-hidden="true" />
-                      <span className="truncate">{newPhoto ? newPhoto.name : 'Attach authentic family photograph (optional)'}</span>
-                      <input type="file" accept=".jpg,.jpeg,.png,.webp,image/*" onChange={(e) => setNewPhoto(e.target.files?.[0] ?? null)} className="sr-only" />
-                    </label>
-                  </div>
-                </div>
-                <button type="submit" disabled={savingFact} className="btn-primary">
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {savingFact ? 'Saving...' : 'Save to Companion Archive'}
-                </button>
-              </form>
-
-              {/* Original Linked Audio Stories */}
-              {audioMemories.length > 0 && (
-                <div className="space-y-3 pt-4">
-                  <h3 className="font-serif text-2xl font-semibold text-ink">
-                    Original Spoken Recordings ({audioMemories.length})
-                  </h3>
-                  {audioMemories.map((m) => (
-                    <div key={m.id} className="memoir-sheet flex items-center justify-between gap-3 p-4">
-                      <div>
-                        <p className="font-serif text-xl font-semibold text-ink">{m.title}</p>
-                        <p className="text-xs text-ink-muted">
-                          {getLanguageLabel(m.detected_language || m.spoken_language)} · {m.transcription_status}
-                        </p>
-                      </div>
-                      <Link to={`/memories/${m.id}`} className="btn-outline text-xs">
-                        Open Story
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <select
+                value={factCategoryFilter}
+                onChange={(e) => setFactCategoryFilter(e.target.value)}
+                className="input-field w-auto py-2 text-xs"
+                aria-label="Filter companion memories by category"
+              >
+                <option value="all">All Categories</option>
+                <option value="childhood">Childhood</option>
+                <option value="story">Stories</option>
+                <option value="tradition">Traditions &amp; Recipes</option>
+                <option value="lesson">Life Lessons</option>
+                <option value="saying">Favorite Sayings</option>
+                <option value="photograph">Photographs</option>
+                <option value="fact">Verified Facts</option>
+              </select>
             </div>
 
-            {/* Right: Persistent Voice Cloning & Conversation History */}
-            <aside className="space-y-6 lg:col-span-5" aria-label="Voice profile and conversation settings">
-              <div className="memoir-sheet space-y-4 p-6">
-                <div className="border-b border-warmborder pb-3">
-                  <h2 className="font-serif text-2xl font-semibold text-ink">
-                    Voice Identity &amp; Synthesis
-                  </h2>
-                  <p className="text-xs text-ink-muted">
-                    Cloned voices use your saved `voice_id` cleanly; Bulbul presets stay strictly separated.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleVoiceModeSwitch('cloned_voice')}
-                    className={`min-h-[44px] rounded-sm border px-3 py-2 font-sans text-xs font-medium ${companion.voice_mode === 'cloned_voice' ? 'border-terracotta-dark bg-brass-soft font-semibold text-walnut' : 'border-inputborder bg-paper text-ink-muted'}`}
-                  >
-                    Cloned Voice (IVC)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleVoiceModeSwitch('bulbul_preset')}
-                    className={`min-h-[44px] rounded-sm border px-3 py-2 font-sans text-xs font-medium ${companion.voice_mode === 'bulbul_preset' ? 'border-terracotta-dark bg-brass-soft font-semibold text-walnut' : 'border-inputborder bg-paper text-ink-muted'}`}
-                  >
-                    Bulbul AI Preset
-                  </button>
-                </div>
-
-                {voiceProfile ? (
-                  <div className="space-y-4 rounded-sm border border-warmborder bg-ivory/75 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <ArchiveLabel tone={voiceProfile.status === 'active' ? 'olive' : voiceProfile.status === 'failed' ? 'burgundy' : 'brass'}>
-                        {voiceProfile.status === 'active'
-                          ? `Voice ID Ready (${voiceProfile.sarvam_voice_id.slice(0, 14)}...)`
-                          : voiceProfile.status === 'failed'
-                            ? 'Registration Failed'
-                            : 'Consent Saved · Pending Key'}
-                      </ArchiveLabel>
-                      {voiceProfile.status !== 'active' && (
+            {visibleFacts.length === 0 ? (
+              <div className="surface-card p-7 text-center text-sm text-[#9AA7BA]">
+                No written memories stored under this filter yet. Add childhood stories, sayings, or authentic photos below.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {visibleFacts.map((f) => (
+                  <article key={f.id} className="surface-card space-y-3 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#243047] pb-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ArchiveLabel tone="accent">{f.category}</ArchiveLabel>
+                        <ArchiveLabel tone={f.provenance === 'verified_fact' ? 'emerald' : f.provenance === 'conversation_note' ? 'danger' : 'muted'}>
+                          {f.provenance.replace('_', ' ')}
+                        </ArchiveLabel>
+                      </div>
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={async () => {
-                            setVoiceBusy(true)
-                            try {
-                              setVoiceProfile(await registerVoiceProfile(voiceProfile.id))
-                            } catch (err) {
-                              setError(err instanceof Error ? err.message : 'Sarvam registration failed.')
-                            } finally {
-                              setVoiceBusy(false)
-                            }
-                          }}
-                          className="btn-outline px-3 py-1.5 text-xs"
+                          onClick={() => void handleToggleFactFavorite(f)}
+                          className={`flex h-9 w-9 items-center justify-center rounded-lg border ${f.is_favorite ? 'border-[#8B7CFF] bg-[#8B7CFF]/15 text-[#C4BCFF]' : 'border-[#243047] bg-[#0D1220] text-[#9AA7BA]'}`}
+                          aria-label="Toggle favorite memory"
                         >
-                          Register in Sarvam
+                          <Star className={`h-4 w-4 ${f.is_favorite ? 'fill-current' : ''}`} aria-hidden="true" />
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteFact(f.id)}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#FF6B75]/60 hover:text-[#FF9BA2]"
+                          aria-label={`Delete ${f.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
 
-                    {voiceProfile.error_message && (
-                      <p className="rounded-sm border border-burgundy/40 bg-burgundy-soft p-2.5 text-xs text-burgundy-dark">
-                        {voiceProfile.error_message}
-                      </p>
+                    {f.media_url && (
+                      <img
+                        src={f.media_url}
+                        alt={f.title}
+                        className="max-h-64 w-full rounded-lg border border-[#243047] object-cover"
+                      />
                     )}
 
-                    <AudioWaveformPlayer src={voiceProfile.reference_audio_url} title="Authorized Reference Clip" />
+                    <div>
+                      <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">{f.title}</h3>
+                      {f.important_date && (
+                        <p className="font-mono-data text-xs text-[#9AA7BA]">{f.important_date}</p>
+                      )}
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#9AA7BA]">
+                        {f.content}
+                      </p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
 
-                    <div className="space-y-2 border-t border-warmborder pt-3">
-                      <label htmlFor="cd-test-phrase" className="block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                        Test Cloned Voice Phrase
-                      </label>
-                      <input id="cd-test-phrase" type="text" value={testPhrase} onChange={(e) => setTestPhrase(e.target.value)} className="input-field text-xs" />
+            <form onSubmit={handleAddFact} className="surface-card space-y-4 p-6">
+              <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                Add Memory Record to {companion.name}
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="cd-f-title" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">Title</label>
+                  <input id="cd-f-title" type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g., Monsoon Train Tea" className="input-field" />
+                </div>
+                <div>
+                  <label htmlFor="cd-f-cat" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">Category</label>
+                  <select id="cd-f-cat" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="input-field">
+                    <option value="story">Personal Story</option>
+                    <option value="childhood">Childhood</option>
+                    <option value="tradition">Tradition / Recipe</option>
+                    <option value="lesson">Life Lesson</option>
+                    <option value="saying">Favorite Saying</option>
+                    <option value="hobby">Hobby</option>
+                    <option value="photograph">Authentic Photograph</option>
+                    <option value="fact">Verified Fact</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="cd-f-prov" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">Provenance</label>
+                  <select id="cd-f-prov" value={newProvenance} onChange={(e) => setNewProvenance(e.target.value)} className="input-field">
+                    <option value="family_provided">Family-Provided Written Memory</option>
+                    <option value="verified_fact">Verified Historical Fact</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="cd-f-date" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">Year / Date</label>
+                  <input id="cd-f-date" type="text" value={newDate} onChange={(e) => setNewDate(e.target.value)} placeholder="e.g., 1968" className="input-field" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="cd-f-body" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">Details</label>
+                  <textarea id="cd-f-body" rows={3} value={newContent} onChange={(e) => setNewContent(e.target.value)} placeholder="Write faithful details from this person's life..." className="input-field" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-dashed border-[#243047] bg-[#0D1220] p-3 text-xs text-[#9AA7BA]">
+                    <ImagePlus className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
+                    <span className="truncate">{newPhoto ? newPhoto.name : 'Attach authentic family photograph (optional)'}</span>
+                    <input type="file" accept=".jpg,.jpeg,.png,.webp,image/*" onChange={(e) => setNewPhoto(e.target.files?.[0] ?? null)} className="sr-only" />
+                  </label>
+                </div>
+              </div>
+              <button type="submit" disabled={savingFact} className="btn-primary">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {savingFact ? 'Saving...' : 'Save to Companion Archive'}
+              </button>
+            </form>
+
+            {audioMemories.length > 0 && (
+              <div className="space-y-3 pt-4">
+                <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                  Original Spoken Recordings ({audioMemories.length})
+                </h3>
+                {audioMemories.map((m) => (
+                  <div key={m.id} className="surface-card flex items-center justify-between gap-3 p-4">
+                    <div>
+                      <p className="font-display text-base font-semibold text-[#F4F6FC]">{m.title}</p>
+                      <p className="font-mono-data text-xs text-[#9AA7BA]">
+                        {getLanguageLabel(m.detected_language || m.spoken_language)} · {m.transcription_status}
+                      </p>
+                    </div>
+                    <Link to={`/memories/${m.id}`} className="btn-outline text-xs">
+                      Open Record
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Voice Cloning & Session History */}
+          <aside className="space-y-6 lg:col-span-5" aria-label="Voice profile and conversation settings">
+            <div className="surface-card space-y-4 p-6">
+              <div className="border-b border-[#243047] pb-3">
+                <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                  Voice Identity &amp; Synthesis
+                </h2>
+                <p className="text-xs text-[#9AA7BA]">
+                  Cloned voices reuse the verified <code className="text-[#A5F3E5]">voice_id</code> cleanly; Bulbul presets stay strictly separate.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleVoiceModeSwitch('cloned_voice')}
+                  className={`min-h-[42px] rounded-lg border px-3 py-2 text-xs font-medium ${companion.voice_mode === 'cloned_voice' ? 'border-[#8B7CFF] bg-[#182235] text-[#C4BCFF]' : 'border-[#243047] bg-[#0D1220] text-[#9AA7BA]'}`}
+                >
+                  Cloned Voice (IVC)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleVoiceModeSwitch('bulbul_preset')}
+                  className={`min-h-[42px] rounded-lg border px-3 py-2 text-xs font-medium ${companion.voice_mode === 'bulbul_preset' ? 'border-[#46D9C6] bg-[#182235] text-[#A5F3E5]' : 'border-[#243047] bg-[#0D1220] text-[#9AA7BA]'}`}
+                >
+                  Bulbul AI Preset
+                </button>
+              </div>
+
+              {voiceProfile ? (
+                <div className="space-y-4 rounded-xl border border-[#243047] bg-[#0D1220] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <ArchiveLabel tone={voiceProfile.status === 'active' ? 'emerald' : voiceProfile.status === 'failed' ? 'danger' : 'accent'}>
+                      {voiceProfile.status === 'active'
+                        ? `Voice ID Ready (${voiceProfile.sarvam_voice_id.slice(0, 14)}...)`
+                        : voiceProfile.status === 'failed'
+                          ? 'Registration Failed'
+                          : 'Consent Verified · Unregistered'}
+                    </ArchiveLabel>
+                    {voiceProfile.status !== 'active' && (
                       <button
                         type="button"
-                        onClick={() => void handleSynthesizeTest()}
-                        disabled={voiceBusy || voiceProfile.status !== 'active'}
-                        className="btn-forest w-full text-xs"
+                        onClick={async () => {
+                          setVoiceBusy(true)
+                          try {
+                            setVoiceProfile(await registerVoiceProfile(voiceProfile.id))
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Sarvam registration failed.')
+                          } finally {
+                            setVoiceBusy(false)
+                          }
+                        }}
+                        className="btn-outline px-3 py-1.5 text-xs"
                       >
-                        {voiceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5 text-brass" aria-hidden="true" />}
-                        Generate Cloned Test Speech
-                      </button>
-                      {voiceProfile.test_phrase_audio_url && (
-                        <AudioWaveformPlayer
-                          src={voiceProfile.test_phrase_audio_url}
-                          title="Cloned Test Output"
-                          isAiGenerated={true}
-                          providerLabel="Content Studio IVC"
-                        />
-                      )}
-                    </div>
-
-                    <button type="button" onClick={() => void handleRevokeVoice()} className="btn-outline w-full border-burgundy/45 text-xs text-burgundy-dark hover:bg-burgundy-soft">
-                      Revoke Consent &amp; Delete Voice Clone
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3 rounded-sm border border-warmborder bg-linen/50 p-4 text-xs">
-                    <p className="font-semibold text-ink">Attach 10–15s Authorized Voice Sample</p>
-                    <label className="flex cursor-pointer items-center gap-2 rounded-sm border border-dashed border-inputborder bg-paper p-3">
-                      <span className="truncate flex-1">{newVoiceSample ? newVoiceSample.name : 'Choose clean reference audio...'}</span>
-                      <input type="file" accept="audio/*" onChange={(e) => setNewVoiceSample(e.target.files?.[0] ?? null)} className="sr-only" />
-                    </label>
-                    {newVoiceSample && (
-                      <button type="button" onClick={() => setConsentOpen(true)} className="btn-forest w-full text-xs">
-                        <ShieldCheck className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
-                        Confirm Consent &amp; Register Clone
+                        Register in Sarvam
                       </button>
                     )}
                   </div>
-                )}
-              </div>
 
-              <div className="memoir-sheet space-y-3 p-6">
-                <div className="flex items-center justify-between border-b border-warmborder pb-2.5">
-                  <h2 className="font-serif text-2xl font-semibold text-ink">
-                    Call History ({conversations.length})
-                  </h2>
-                  <Link to="/conversations" className="text-xs font-semibold text-terracotta-dark hover:underline">
-                    View All →
-                  </Link>
+                  {voiceProfile.error_message && (
+                    <p className="rounded-lg border border-[#FF6B75]/40 bg-[#FF6B75]/10 p-2.5 text-xs text-[#FF9BA2]">
+                      {voiceProfile.error_message}
+                    </p>
+                  )}
+
+                  <AudioWaveformPlayer src={voiceProfile.reference_audio_url} title="Authorized Reference Clip" />
+
+                  <div className="space-y-2 border-t border-[#243047] pt-3">
+                    <label htmlFor="cd-test-phrase" className="block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                      Test Cloned Voice Phrase
+                    </label>
+                    <input id="cd-test-phrase" type="text" value={testPhrase} onChange={(e) => setTestPhrase(e.target.value)} className="input-field text-xs" />
+                    <button
+                      type="button"
+                      onClick={() => void handleSynthesizeTest()}
+                      disabled={voiceBusy || voiceProfile.status !== 'active'}
+                      className="btn-voice w-full text-xs"
+                    >
+                      {voiceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                      Generate Cloned Test Speech
+                    </button>
+                    {voiceProfile.test_phrase_audio_url && (
+                      <AudioWaveformPlayer
+                        src={voiceProfile.test_phrase_audio_url}
+                        title="Cloned Test Output"
+                        isAiGenerated={true}
+                        providerLabel="Content Studio IVC"
+                      />
+                    )}
+                  </div>
+
+                  <button type="button" onClick={() => void handleRevokeVoice()} className="btn-danger w-full text-xs">
+                    Revoke Consent &amp; Delete Voice Clone
+                  </button>
                 </div>
-                {conversations.length === 0 ? (
-                  <p className="text-xs text-ink-muted">No conversations recorded for {companion.name} yet.</p>
-                ) : (
-                  <ul className="space-y-2.5">
-                    {conversations.slice(0, 5).map((conv) => (
-                      <li key={conv.id} className="flex items-center justify-between gap-2 rounded-sm border border-warmborder bg-ivory/65 p-3 text-xs">
-                        <div>
-                          <p className="font-semibold text-ink">{new Date(conv.started_at).toLocaleString()}</p>
-                          <p className="text-ink-muted">{conv.turn_count} turns · {Math.round(conv.duration_seconds)}s</p>
-                        </div>
-                        <Link to={`/conversations?selected=${conv.id}`} className="btn-outline px-2.5 py-1 text-xs">
-                          <History className="h-3.5 w-3.5" aria-hidden="true" />
-                          Open
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              ) : (
+                <div className="space-y-3 rounded-xl border border-[#243047] bg-[#0D1220] p-4 text-xs text-[#9AA7BA]">
+                  <p className="font-semibold text-[#F4F6FC]">Attach 10-15s Authorized Voice Sample</p>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#243047] bg-[#121A29] p-3">
+                    <span className="flex-1 truncate">{newVoiceSample ? newVoiceSample.name : 'Choose clean reference audio...'}</span>
+                    <input type="file" accept="audio/*" onChange={(e) => setNewVoiceSample(e.target.files?.[0] ?? null)} className="sr-only" />
+                  </label>
+                  {newVoiceSample && (
+                    <button type="button" onClick={() => setConsentOpen(true)} className="btn-voice w-full text-xs">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Confirm Consent &amp; Register Clone
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="surface-card space-y-3 p-6">
+              <div className="flex items-center justify-between border-b border-[#243047] pb-2.5">
+                <h2 className="font-display text-lg font-semibold text-[#F4F6FC]">
+                  Call History ({conversations.length})
+                </h2>
+                <Link to="/conversations" className="font-mono-data text-xs text-[#8B7CFF] hover:text-[#A5F3E5]">
+                  View All →
+                </Link>
               </div>
-            </aside>
-          </div>
+              {conversations.length === 0 ? (
+                <p className="text-xs text-[#9AA7BA]">No conversations recorded for {companion.name} yet.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {conversations.slice(0, 5).map((conv) => (
+                    <li key={conv.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#243047] bg-[#0D1220] p-3 text-xs">
+                      <div>
+                        <p className="font-medium text-[#F4F6FC]">{new Date(conv.started_at).toLocaleString()}</p>
+                        <p className="font-mono-data text-[#9AA7BA]">{conv.turn_count} turns · {Math.round(conv.duration_seconds)}s</p>
+                      </div>
+                      <Link to={`/conversations?selected=${conv.id}`} className="btn-outline px-2.5 py-1 text-xs">
+                        <History className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </aside>
         </div>
-      </section>
+      </div>
 
       <ConsentModal
         open={consentOpen}

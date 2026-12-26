@@ -69,37 +69,37 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
         }
         pressedOutsideRef.current = false
       }}
-      className="memoir-sheet page-enter max-h-[90vh] w-full max-w-lg overflow-y-auto border-brass/55 p-0 text-left"
+      className="surface-elevated page-enter max-h-[90vh] w-full max-w-lg overflow-y-auto border-[#243047] p-0 text-left"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-brass/35 bg-midnight px-6 py-4 text-warmwhite">
+      <div className="flex items-start justify-between gap-3 border-b border-[#243047] bg-[#0D1220] px-6 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-sm border border-brass/55 bg-walnut text-brass">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#46D9C6]/40 bg-[#46D9C6]/15 text-[#46D9C6]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 id={titleId} className="font-serif text-xl font-semibold text-warmwhite">
-              Voice Cloning Consent &amp; Rights
+            <h1 id={titleId} className="font-display text-lg font-semibold text-[#F4F6FC]">
+              Voice Cloning Consent &amp; Authorization
             </h1>
-            <p className="font-sans text-xs text-ivory/85">
-              Required before creating or synthesizing any voice clone.
+            <p className="font-sans text-xs text-[#9AA7BA]">
+              Required before creating or synthesizing any voice identity.
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="flex h-11 w-11 items-center justify-center rounded-sm text-ivory/85 transition hover:bg-walnut hover:text-warmwhite"
+          className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9AA7BA] transition hover:bg-[#182235] hover:text-[#F4F6FC]"
           aria-label="Close consent dialog"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="space-y-4 p-6 font-sans text-sm text-ink">
+      <div className="space-y-4 p-6 font-sans text-sm text-[#F4F6FC]">
         <div>
           <label
             htmlFor={speakerInputId}
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted"
+            className="mb-1.5 block font-mono-data text-xs font-medium uppercase tracking-[0.14em] text-[#9AA7BA]"
           >
             Speaker Giving Permission
           </label>
@@ -109,32 +109,32 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g., Thatha (Rao Garu)"
+            placeholder="e.g., Grandfather (Rao Garu)"
             className="input-field"
           />
         </div>
 
-        <label className="flex items-start gap-3 rounded-sm border border-warmborder bg-ivory/75 p-3.5 transition hover:border-brass-dark">
+        <label className="flex items-start gap-3 rounded-lg border border-[#243047] bg-[#0D1220] p-3.5 transition hover:border-[#8B7CFF]/60">
           <input
             type="checkbox"
             checked={hasPermission}
             onChange={(e) => setHasPermission(e.target.checked)}
-            className="mt-1 h-4 w-4 rounded-sm border-inputborder text-deepforest"
+            className="mt-1 h-4 w-4 rounded"
           />
-          <span className="leading-relaxed">
-            I confirm that <strong>{name.trim() || 'the speaker'}</strong> gave explicit consent to record, process, and clone their voice solely for private family storytelling, and I hold rights to use this audio.
+          <span className="leading-relaxed text-[#9AA7BA]">
+            I confirm that <strong className="text-[#F4F6FC]">{name.trim() || 'the speaker'}</strong> provided explicit consent or lawful family authorization for private voice cloning, and I hold rights to use this audio.
           </span>
         </label>
 
-        <label className="flex items-start gap-3 rounded-sm border border-warmborder bg-ivory/75 p-3.5 transition hover:border-brass-dark">
+        <label className="flex items-start gap-3 rounded-lg border border-[#243047] bg-[#0D1220] p-3.5 transition hover:border-[#8B7CFF]/60">
           <input
             type="checkbox"
             checked={understandsAiLabel}
             onChange={(e) => setUnderstandsAiLabel(e.target.checked)}
-            className="mt-1 h-4 w-4 rounded-sm border-inputborder text-deepforest"
+            className="mt-1 h-4 w-4 rounded"
           />
-          <span className="leading-relaxed">
-            I understand generated speech will always be clearly labeled as <strong>AI-Generated Audio</strong>, kept separate from original recordings, and can be revoked anytime.
+          <span className="leading-relaxed text-[#9AA7BA]">
+            I understand synthesized speech is always marked as <strong className="text-[#F4F6FC]">AI-Generated Audio</strong>, stored separately from original recordings, and revocable at any time.
           </span>
         </label>
 
@@ -146,7 +146,7 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             type="button"
             disabled={!canConfirm}
             onClick={() => onConfirm({ speakerName: name.trim(), rightsConfirmed: true })}
-            className="btn-forest"
+            className="btn-voice"
           >
             Confirm Voice Consent
           </button>

@@ -69,6 +69,7 @@ def _row_to_companion(conn, row) -> CompanionOut:
         consent_authorized_at=row["consent_authorized_at"],
         consent_evidence_note=row["consent_evidence_note"],
         access_rule=row["access_rule"],
+        is_archived=bool(row["is_archived"]) if "is_archived" in row.keys() else False,
         memory_count=int(fact_count) + int(audio_count),
         conversation_count=int(conv_count),
         last_conversation_at=row["last_conversation_at"],
@@ -103,11 +104,16 @@ def _row_to_fact(row) -> CompanionFactOut:
 
 
 @router.get("", response_model=list[CompanionOut])
-def list_companions() -> list[CompanionOut]:
+def list_companions(include_archived: bool = False) -> list[CompanionOut]:
     with get_db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM companions ORDER BY COALESCE(NULLIF(last_conversation_at, ''), updated_at) DESC"
-        ).fetchall()
+        if include_archived:
+            rows = conn.execute(
+                "SELECT * FROM companions ORDER BY is_archived ASC, COALESCE(NULLIF(last_conversation_at, ''), updated_at) DESC"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM companions WHERE COALESCE(is_archived, 0) = 0 ORDER BY COALESCE(NULLIF(last_conversation_at, ''), updated_at) DESC"
+            ).fetchall()
         return [_row_to_companion(conn, r) for r in rows]
 
 
@@ -162,6 +168,21 @@ async def create_companion(
     authorizer = consent_authorizer_name.strip() or clean_name
 
     with get_db() as conn:
+        dup = conn.execute(
+            """
+            SELECT id FROM companions
+            WHERE lower(trim(name)) = lower(?)
+              AND lower(trim(relationship)) = lower(?)
+              AND COALESCE(is_archived, 0) = 0
+            """,
+            (clean_name, relationship.strip()),
+        ).fetchone()
+        if dup:
+            safe_unlink(photo_path)
+            raise HTTPException(
+                status_code=409,
+                detail=f"An active companion profile for '{clean_name}' ({relationship.strip() or 'family'}) already exists.",
+            )
         if vp_id:
             vp = conn.execute("SELECT id FROM voice_profiles WHERE id = ?", (vp_id,)).fetchone()
             if not vp:
@@ -236,12 +257,36 @@ def update_companion(companion_id: str, payload: CompanionUpdateIn) -> Companion
         if not updates:
             return _row_to_companion(conn, row)
 
+        if "name" in updates or "relationship" in updates:
+            next_name = str(updates.get("name", row["name"])).strip()
+            next_rel = str(updates.get("relationship", row["relationship"])).strip()
+            if not next_name:
+                raise HTTPException(status_code=400, detail="Companion name cannot be empty.")
+            dup = conn.execute(
+                """
+                SELECT id FROM companions
+                WHERE id != ?
+                  AND lower(trim(name)) = lower(?)
+                  AND lower(trim(relationship)) = lower(?)
+                  AND COALESCE(is_archived, 0) = 0
+                """,
+                (companion_id, next_name, next_rel),
+            ).fetchone()
+            if dup:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Another active companion for '{next_name}' ({next_rel or 'family'}) already exists.",
+                )
+
         sets = []
         params = []
         for k, v in updates.items():
-            if k in ("is_deceased", "is_legacy_self"):
+            if k in ("is_deceased", "is_legacy_self", "is_archived"):
                 sets.append(f"{k} = ?")
                 params.append(1 if v else 0)
+            elif k in ("name", "relationship") and v is not None:
+                sets.append(f"{k} = ?")
+                params.append(str(v).strip())
             else:
                 sets.append(f"{k} = ?")
                 params.append(v)
@@ -249,6 +294,14 @@ def update_companion(companion_id: str, payload: CompanionUpdateIn) -> Companion
         params.append(_now_iso())
         params.append(companion_id)
         conn.execute(f"UPDATE companions SET {', '.join(sets)} WHERE id = ?", params)
+        if "is_archived" in updates:
+            record_audit_event(
+                conn,
+                "companion_archived" if updates["is_archived"] else "companion_unarchived",
+                "companion",
+                companion_id,
+                detail=f"{'Archived' if updates['is_archived'] else 'Restored'} companion '{row['name']}'",
+            )
         if updates.get("voice_profile_id"):
             conn.execute(
                 "UPDATE voice_profiles SET companion_id = ? WHERE id = ?",

@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS companions (
     consent_authorized_at TEXT NOT NULL DEFAULT '',
     consent_evidence_note TEXT NOT NULL DEFAULT '',
     access_rule TEXT NOT NULL DEFAULT 'private_owner',
+    is_archived INTEGER NOT NULL DEFAULT 0,
     last_conversation_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -434,6 +435,7 @@ def init_db(db_path: Path | None = None) -> None:
         _ensure_column(conn, "memories", "companion_id", "TEXT")
         _ensure_column(conn, "memories", "is_favorite", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "memories", "file_hash", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "companions", "is_archived", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "voice_profiles", "companion_id", "TEXT")
         _ensure_column(conn, "voice_profiles", "file_hash", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "voice_profiles", "provider_metadata_json", "TEXT NOT NULL DEFAULT '{}'")

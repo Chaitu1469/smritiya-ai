@@ -30,6 +30,7 @@ class CompanionOut(BaseModel):
     consent_authorized_at: str
     consent_evidence_note: str
     access_rule: str
+    is_archived: bool = False
     memory_count: int = 0
     conversation_count: int = 0
     last_conversation_at: str
@@ -50,6 +51,7 @@ class CompanionUpdateIn(BaseModel):
     voice_mode: Optional[str] = None
     bulbul_speaker: Optional[str] = None
     access_rule: Optional[str] = None
+    is_archived: Optional[bool] = None
 
 
 class CompanionFactCreateIn(BaseModel):

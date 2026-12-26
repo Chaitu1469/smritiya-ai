@@ -10,11 +10,7 @@ from pathlib import Path
 from typing import Any, Callable, Coroutine, Optional
 
 from sarvamai.types import (
-    ConfigureConnection,
-    ConfigureConnectionData,
     FlushSignal,
-    SendText,
-    SendTextData,
     VoiceCloningConfigureConnection,
     VoiceCloningConfigureConnectionData,
     VoiceCloningSendText,
@@ -197,23 +193,19 @@ async def _synthesize_bulbul_ws_turn(
         client = get_async_sarvam_client()
         async with client.text_to_speech_streaming.connect(model=model, send_completion_event="true") as tts_ws:
             await tts_ws.configure(
-                ConfigureConnection(
-                    data=ConfigureConnectionData(
-                        language_code=chosen_lang,
-                        speaker=chosen_speaker,
-                        speech_sample_rate=sample_rate,
-                        output_audio_codec="linear16",
-                        enable_preprocessing=True,
-                        min_buffer_size=30,
-                    )
-                )
+                target_language_code=chosen_lang,
+                speaker=chosen_speaker,
+                speech_sample_rate=sample_rate,
+                output_audio_codec="linear16",
+                enable_preprocessing=True,
+                min_buffer_size=30,
             )
             cleaned = re.sub(r"\s+", " ", (text or "").strip())
             for start in range(0, len(cleaned), 2000):
                 segment = cleaned[start : start + 2000]
                 if segment:
-                    await tts_ws.convert(SendText(data=SendTextData(text=segment)))
-            await tts_ws.flush(FlushSignal())
+                    await tts_ws.convert(segment)
+            await tts_ws.flush()
 
             while True:
                 msg = await tts_ws.recv()

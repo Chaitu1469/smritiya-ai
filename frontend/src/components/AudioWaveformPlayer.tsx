@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Pause, Play, Sparkles, Volume2 } from 'lucide-react'
+import { Cpu, Download, Pause, Play, Radio } from 'lucide-react'
 import { formatDuration } from '../lib/audioRecorder'
 
 interface AudioWaveformPlayerProps {
@@ -66,7 +66,7 @@ export function AudioWaveformPlayer({
         if (!cancelled) setBars(peaks)
         void ctx.close()
       } catch {
-        // Fallback to clean static waveform bars if browser cannot decode stream header
+        // Keep neutral bar envelope if audio stream metadata isn't decodable yet
       }
     }
 
@@ -122,30 +122,30 @@ export function AudioWaveformPlayer({
 
   return (
     <div
-      className={`rounded-md border p-4 shadow-soft ${
+      className={`rounded-xl border p-4 ${
         isAiGenerated
-          ? 'border-burgundy/45 bg-burgundy-soft/90'
-          : 'border-olive/50 bg-olive-soft'
+          ? 'border-[#8B7CFF]/40 bg-[#121A29]'
+          : 'border-[#46D9C6]/35 bg-[#121A29]'
       }`}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isAiGenerated ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-burgundy-dark px-2.5 py-0.5 font-sans text-[11px] font-medium uppercase tracking-[0.12em] text-warmwhite">
-              <Sparkles className="h-3 w-3 text-brass-soft" aria-hidden="true" />
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#8B7CFF]/45 bg-[#8B7CFF]/15 px-2.5 py-0.5 font-mono-data text-[11px] font-medium uppercase tracking-[0.12em] text-[#C4BCFF]">
+              <Cpu className="h-3 w-3 text-[#8B7CFF]" aria-hidden="true" />
               AI-Generated Audio
             </span>
           ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-deepforest px-2.5 py-0.5 font-sans text-[11px] font-medium uppercase tracking-[0.12em] text-warmwhite">
-              <Volume2 className="h-3 w-3 text-brass-soft" aria-hidden="true" />
-              Original Family Recording
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#46D9C6]/45 bg-[#46D9C6]/15 px-2.5 py-0.5 font-mono-data text-[11px] font-medium uppercase tracking-[0.12em] text-[#A5F3E5]">
+              <Radio className="h-3 w-3 text-[#46D9C6]" aria-hidden="true" />
+              Original Recording
             </span>
           )}
-          <span className="min-w-0 break-words font-serif text-lg font-semibold text-ink">
+          <span className="min-w-0 break-words font-display text-base font-semibold text-[#F4F6FC]">
             {title}
           </span>
           {providerLabel && (
-            <span className="rounded-sm border border-inputborder bg-paper px-2 py-0.5 font-sans text-[11px] font-medium text-ink-muted">
+            <span className="rounded-md border border-[#243047] bg-[#0D1220] px-2 py-0.5 font-mono-data text-[11px] text-[#9AA7BA]">
               {providerLabel}
             </span>
           )}
@@ -155,22 +155,22 @@ export function AudioWaveformPlayer({
           <a
             href={src}
             download={downloadFilename}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border border-inputborder bg-paper px-3.5 py-2 font-sans text-xs font-medium text-ink transition hover:border-brass-dark hover:bg-ivory"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-1.5 font-sans text-xs font-medium text-[#F4F6FC] transition hover:border-[#46D9C6]/60 hover:bg-[#182235]"
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
             Download
           </a>
         )}
       </div>
 
-      <div className="flex items-center gap-2.5 rounded-sm border border-inputborder bg-paper px-3 py-2 sm:gap-3 sm:px-3.5 sm:py-2.5">
+      <div className="flex items-center gap-3 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-2 sm:px-3.5">
         <button
           type="button"
           onClick={() => void togglePlay()}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-warmwhite shadow-soft transition active:scale-95 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#080B12] transition active:scale-95 ${
             isAiGenerated
-              ? 'bg-burgundy hover:bg-burgundy-dark'
-              : 'bg-deepforest hover:bg-walnut'
+              ? 'bg-[#8B7CFF] hover:bg-[#9E91FF]'
+              : 'bg-[#46D9C6] hover:bg-[#5FE5D4]'
           }`}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
         >
@@ -206,9 +206,9 @@ export function AudioWaveformPlayer({
                 className={`min-w-[2px] flex-1 rounded-full transition-colors ${
                   passed
                     ? isAiGenerated
-                      ? 'bg-burgundy'
-                      : 'bg-deepforest'
-                    : 'bg-inputborder/60'
+                      ? 'bg-[#8B7CFF]'
+                      : 'bg-[#46D9C6]'
+                    : 'bg-[#243047]'
                 }`}
                 style={{ height: `${Math.round(amp * 100)}%` }}
               />
@@ -216,13 +216,13 @@ export function AudioWaveformPlayer({
           })}
         </div>
 
-        <span className="shrink-0 text-right font-sans text-[11px] font-medium tabular-nums text-ink-muted sm:w-20 sm:text-xs">
+        <span className="shrink-0 text-right font-mono-data text-[11px] font-medium text-[#9AA7BA] sm:w-24 sm:text-xs">
           {formatDuration(currentTime)} / {formatDuration(duration)}
         </span>
       </div>
 
       {loadError && (
-        <p className="mt-2 font-sans text-xs font-medium text-burgundy-dark">{loadError}</p>
+        <p className="mt-2 font-sans text-xs font-medium text-[#FF9BA2]">{loadError}</p>
       )}
 
       <audio

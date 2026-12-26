@@ -1,37 +1,24 @@
 interface EditorialDividerProps {
-  label: string
+  label?: string
   dark?: boolean
   className?: string
 }
 
-export function EditorialDivider({ label, dark = false, className = '' }: EditorialDividerProps) {
-  return (
-    <div
-      className={`flex items-center gap-4 ${className}`}
-      role="separator"
-      aria-label={label}
-    >
+export function EditorialDivider({ label, dark: _dark = false, className = '' }: EditorialDividerProps) {
+  if (!label) {
+    return (
       <div
-        className={`h-px flex-1 ${
-          dark
-            ? 'bg-gradient-to-r from-transparent via-brass/50 to-brass/75'
-            : 'bg-gradient-to-r from-transparent via-inputborder/60 to-brass-dark/70'
-        }`}
+        className={`h-px w-full bg-gradient-to-r from-transparent via-[#243047] to-transparent ${className}`}
+        aria-hidden="true"
       />
-      <span
-        className={`font-sans text-[11px] font-semibold uppercase tracking-[0.22em] ${
-          dark ? 'text-brass-soft' : 'text-brass-dark'
-        }`}
-      >
+    )
+  }
+
+  return (
+    <div className={`signal-divider ${className}`}>
+      <span className="shrink-0 font-mono-data text-[11px] font-medium uppercase tracking-[0.2em] text-[#9AA7BA]">
         {label}
       </span>
-      <div
-        className={`h-px flex-1 ${
-          dark
-            ? 'bg-gradient-to-l from-transparent via-brass/50 to-brass/75'
-            : 'bg-gradient-to-l from-transparent via-inputborder/60 to-brass-dark/70'
-        }`}
-      />
     </div>
   )
 }

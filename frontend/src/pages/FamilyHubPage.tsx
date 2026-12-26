@@ -67,7 +67,7 @@ export function FamilyHubPage() {
     setError('')
     try {
       const [comps, g, contribs] = await Promise.all([
-        fetchCompanions(),
+        fetchCompanions(true),
         fetchFamilyGraph({ companion_id: companionFilter, q: graphQuery.trim() || undefined }),
         fetchContributions({ companion_id: companionFilter }),
       ])
@@ -159,7 +159,6 @@ export function FamilyHubPage() {
     await loadAll()
   }
 
-  // Deterministic circular layout for real persisted graph nodes
   const positionedNodes = graph.nodes.slice(0, 18).map((node, i, arr) => {
     const angle = (2 * Math.PI * i) / Math.max(1, arr.length) - Math.PI / 2
     const rx = 240
@@ -173,16 +172,16 @@ export function FamilyHubPage() {
   const posMap = new Map(positionedNodes.map((n) => [n.id, n]))
 
   return (
-    <div>
-      <section className="band-walnut archive-grain border-b border-brass/30 pb-10 pt-7 sm:pb-12 sm:pt-9">
-        <div className="archive-container relative z-10 flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-3">
-            <ArchiveLabel tone="dark">Module IX-B &amp; D · Family Graph &amp; Contributions</ArchiveLabel>
-            <h1 className="font-serif text-4xl font-semibold text-warmwhite sm:text-5xl">
-              Family Connections &amp; Contributions
+    <div className="pb-16">
+      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-8 sm:pb-11 sm:pt-10">
+        <div className="studio-container flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-2.5">
+            <ArchiveLabel tone="accent">Knowledge Graph · People, Events &amp; Contributions</ArchiveLabel>
+            <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
+              Family Memory Graph
             </h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-ivory/90 sm:text-base">
-              Explore connections linking people, places, milestones, photographs, and voice stories, and review contributions submitted by authorized relatives before merging into isolated archives.
+            <p className="max-w-3xl text-sm leading-relaxed text-[#9AA7BA]">
+              Explore verified relationships across people, places, milestones, audio recordings, and photos, and review contributions before merging into isolated archives.
             </p>
           </div>
 
@@ -192,7 +191,7 @@ export function FamilyHubPage() {
               role="tab"
               aria-selected={activeTab === 'graph'}
               onClick={() => setActiveTab('graph')}
-              className={activeTab === 'graph' ? 'btn-brass' : 'btn-outline-light'}
+              className={activeTab === 'graph' ? 'btn-primary' : 'btn-outline'}
             >
               <Network className="h-4 w-4" aria-hidden="true" />
               Memory Graph ({graph.nodes.length})
@@ -202,364 +201,350 @@ export function FamilyHubPage() {
               role="tab"
               aria-selected={activeTab === 'contributions'}
               onClick={() => setActiveTab('contributions')}
-              className={activeTab === 'contributions' ? 'btn-brass' : 'btn-outline-light'}
+              className={activeTab === 'contributions' ? 'btn-voice' : 'btn-outline'}
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
-              Contributions &amp; Review ({contributions.length})
+              Contributions ({contributions.length})
             </button>
           </div>
         </div>
       </section>
 
-      <section className="band-linen py-5">
-        <div className="archive-container">
-          <div role="search">
-            <div className="grid gap-3 md:grid-cols-12">
-              <div className="relative md:col-span-7">
-                <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-ink-muted" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={graphQuery}
-                  onChange={(e) => setGraphQuery(e.target.value)}
-                  aria-label="Query connected memory graph"
-                  placeholder="Query connected people, places, photos, or stories..."
-                  className="input-field pl-10"
-                />
-              </div>
-              <div className="md:col-span-5">
-                <select
-                  value={companionFilter}
-                  onChange={(e) => setCompanionFilter(e.target.value)}
-                  aria-label="Filter family connections by companion"
-                  className="input-field"
-                >
-                  <option value="all">All Family Companions</option>
-                  {companions.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
+      <section className="border-b border-[#243047] bg-[#0D1220] py-4">
+        <div className="studio-container">
+          <div role="search" className="grid gap-3 md:grid-cols-12">
+            <div className="relative md:col-span-7">
+              <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" aria-hidden="true" />
+              <input
+                type="search"
+                value={graphQuery}
+                onChange={(e) => setGraphQuery(e.target.value)}
+                aria-label="Query connected memory graph"
+                placeholder="Query connected people, places, photos, or stories..."
+                className="input-field pl-10"
+              />
+            </div>
+            <div className="md:col-span-5">
+              <select
+                value={companionFilter}
+                onChange={(e) => setCompanionFilter(e.target.value)}
+                aria-label="Filter family connections by companion"
+                className="input-field"
+              >
+                <option value="all">All Companions</option>
+                {companions.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="band-ivory py-12">
-        <div className="archive-container space-y-8">
-          <ErrorAlert message={error} onRetry={() => void loadAll()} />
+      <div className="studio-container mt-8 space-y-8">
+        <ErrorAlert message={error} onRetry={() => void loadAll()} />
 
-          {activeTab === 'graph' ? (
-            <div className="grid gap-8 lg:grid-cols-12">
-              <div className="space-y-6 lg:col-span-8">
-                <div className="memoir-sheet p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b border-warmborder pb-3">
-                    <h2 className="font-serif text-2xl font-semibold text-ink">
-                      Connected Archive Graph ({graph.nodes.length} nodes · {graph.edges.length} links)
-                    </h2>
-                    <ArchiveLabel tone="brass">Live Database Records</ArchiveLabel>
-                  </div>
-
-                  {loading ? (
-                    <div className="skeleton-warm h-64 w-full rounded-sm" />
-                  ) : graph.nodes.length === 0 ? (
-                    <div className="correspondence-paper p-8 text-center text-sm text-ink-muted">
-                      <GitBranch className="mx-auto mb-2 h-6 w-6 text-brass-dark" aria-hidden="true" />
-                      No connected records yet. Save companion profiles, timeline events, photographs, or manual links on the right to populate the real family memory graph.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto rounded-sm border border-warmborder bg-midnight p-3">
-                      <svg
-                        viewBox="0 0 640 380"
-                        className="mx-auto block w-full max-w-[640px]"
-                        role="img"
-                        aria-label="Visual network of preserved family memory connections"
-                      >
-                        {graph.edges.map((edge) => {
-                          const s = posMap.get(edge.source)
-                          const t = posMap.get(edge.target)
-                          if (!s || !t) return null
-                          const mx = (s.x + t.x) / 2
-                          const my = (s.y + t.y) / 2
-                          return (
-                            <g key={edge.id}>
-                              <line
-                                x1={s.x}
-                                y1={s.y}
-                                x2={t.x}
-                                y2={t.y}
-                                stroke="#B99A62"
-                                strokeOpacity="0.45"
-                                strokeWidth="1.5"
-                              />
-                              <text
-                                x={mx}
-                                y={my - 4}
-                                textAnchor="middle"
-                                fill="#D8BD8A"
-                                fontSize="9"
-                              >
-                                {edge.label}
-                              </text>
-                            </g>
-                          )
-                        })}
-                        {positionedNodes.map((n) => (
-                          <g key={n.id}>
-                            <circle
-                              cx={n.x}
-                              cy={n.y}
-                              r="18"
-                              fill={
-                                n.kind === 'companion'
-                                  ? '#B99A62'
-                                  : n.kind === 'event'
-                                    ? '#74765A'
-                                    : n.kind === 'photograph'
-                                      ? '#A8664B'
-                                      : '#34261F'
-                              }
-                              stroke="#F7F0E5"
-                              strokeWidth="1.5"
-                            />
-                            <text
-                              x={n.x}
-                              y={n.y + 30}
-                              textAnchor="middle"
-                              fill="#F7F0E5"
-                              fontSize="10"
-                              fontWeight="600"
-                            >
-                              {n.label.slice(0, 22)}
-                            </text>
-                          </g>
-                        ))}
-                      </svg>
-                    </div>
-                  )}
+        {activeTab === 'graph' ? (
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="space-y-6 lg:col-span-8">
+              <div className="surface-card space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#243047] pb-3">
+                  <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
+                    Connected Memory Graph ({graph.nodes.length} nodes · {graph.edges.length} links)
+                  </h2>
+                  <ArchiveLabel tone="voice">Real Database Entities Only</ArchiveLabel>
                 </div>
 
-                {graph.relationships.length > 0 && (
-                  <div className="memoir-sheet p-5 space-y-3">
-                    <h3 className="font-serif text-xl font-semibold text-ink">
-                      Explicit Family Connections ({graph.relationships.length})
-                    </h3>
-                    <ul className="divide-y divide-warmborder text-sm">
-                      {graph.relationships.map((r) => (
-                        <li key={r.id} className="flex items-center justify-between gap-2 py-2.5">
-                          <div>
-                            <span className="font-semibold text-ink">{r.source_label}</span>{' '}
-                            <span className="font-sans text-xs uppercase tracking-wider text-terracotta-dark">
-                              [{r.relation_label}]
-                            </span>{' '}
-                            <span className="font-semibold text-ink">{r.target_label}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await deleteFamilyRelationship(r.id)
-                              await loadAll()
-                            }}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-inputborder text-ink-muted hover:border-burgundy hover:text-burgundy-dark"
-                            aria-label="Delete relationship link"
+                {loading ? (
+                  <div className="skeleton-dark h-64 w-full rounded-xl" />
+                ) : graph.nodes.length === 0 ? (
+                  <div className="rounded-xl border border-[#243047] bg-[#0D1220] p-8 text-center text-sm text-[#9AA7BA]">
+                    <GitBranch className="mx-auto mb-2 h-6 w-6 text-[#8B7CFF]" aria-hidden="true" />
+                    No connected entities yet. Save companion profiles, events, recordings, or explicit links on the right to populate the graph.
+                  </div>
+                ) : (
+                  <div className="voice-grid-overlay overflow-x-auto rounded-xl border border-[#243047] bg-[#080B12] p-3">
+                    <svg
+                      viewBox="0 0 640 380"
+                      className="mx-auto block w-full max-w-[640px]"
+                      role="img"
+                      aria-label="Visual network of preserved family memory connections"
+                    >
+                      {graph.edges.map((edge) => {
+                        const s = posMap.get(edge.source)
+                        const t = posMap.get(edge.target)
+                        if (!s || !t) return null
+                        const mx = (s.x + t.x) / 2
+                        const my = (s.y + t.y) / 2
+                        return (
+                          <g key={edge.id}>
+                            <line
+                              x1={s.x}
+                              y1={s.y}
+                              x2={t.x}
+                              y2={t.y}
+                              stroke="#243047"
+                              strokeWidth="1.75"
+                            />
+                            <text
+                              x={mx}
+                              y={my - 5}
+                              textAnchor="middle"
+                              fill="#9AA7BA"
+                              fontSize="9"
+                            >
+                              {edge.label}
+                            </text>
+                          </g>
+                        )
+                      })}
+                      {positionedNodes.map((n) => (
+                        <g key={n.id}>
+                          <circle
+                            cx={n.x}
+                            cy={n.y}
+                            r="17"
+                            fill={
+                              n.kind === 'companion'
+                                ? '#8B7CFF'
+                                : n.kind === 'event'
+                                  ? '#46D9C6'
+                                  : n.kind === 'photograph'
+                                    ? '#A5F3E5'
+                                    : '#182235'
+                            }
+                            stroke="#F4F6FC"
+                            strokeWidth="1.5"
+                          />
+                          <text
+                            x={n.x}
+                            y={n.y + 30}
+                            textAnchor="middle"
+                            fill="#F4F6FC"
+                            fontSize="10"
+                            fontWeight="600"
                           >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </li>
+                            {n.label.slice(0, 22)}
+                          </text>
+                        </g>
                       ))}
-                    </ul>
+                    </svg>
                   </div>
                 )}
               </div>
 
-              <form onSubmit={handleAddRelationship} className="rounded-md border border-warmborder bg-linen p-6 shadow-soft space-y-4 lg:col-span-4">
-                <h2 className="border-b border-warmborder pb-3 font-serif text-2xl font-semibold text-ink">
-                  Connect Memory Records
-                </h2>
-                <div>
-                  <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    Scope Companion (Optional)
-                  </label>
-                  <select value={relCompanion} onChange={(e) => setRelCompanion(e.target.value)} className="input-field">
-                    <option value="">Shared Family Tree</option>
-                    {companions.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Source Type</label>
-                    <select value={sourceKind} onChange={(e) => setSourceKind(e.target.value)} className="input-field text-xs">
-                      <option value="person">Person</option>
-                      <option value="companion">Companion</option>
-                      <option value="story">Story</option>
-                      <option value="event">Event</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Source Name</label>
-                    <input type="text" value={sourceLabel} onChange={(e) => setSourceLabel(e.target.value)} placeholder="e.g., Thatha" className="input-field text-xs" />
-                  </div>
-                </div>
-                <div>
-                  <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    Relationship
-                  </label>
-                  <input type="text" value={relationLabel} onChange={(e) => setRelationLabel(e.target.value)} placeholder="e.g., lived_in, worked_with" className="input-field text-xs" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Target Type</label>
-                    <select value={targetKind} onChange={(e) => setTargetKind(e.target.value)} className="input-field text-xs">
-                      <option value="place">Place</option>
-                      <option value="person">Person</option>
-                      <option value="event">Event</option>
-                      <option value="photograph">Photo</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Target Name</label>
-                    <input type="text" value={targetLabel} onChange={(e) => setTargetLabel(e.target.value)} placeholder="e.g., Vijayawada" className="input-field text-xs" />
-                  </div>
-                </div>
-                <button type="submit" disabled={savingRel} className="btn-forest w-full">
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {savingRel ? 'Linking...' : 'Save Graph Link'}
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div className="grid gap-8 lg:grid-cols-12">
-              <form onSubmit={handleAddContribution} className="rounded-md border border-warmborder bg-linen p-6 shadow-soft space-y-4 lg:col-span-5">
-                <h2 className="border-b border-warmborder pb-3 font-serif text-2xl font-semibold text-ink">
-                  Submit Family Contribution
-                </h2>
-                <div>
-                  <label htmlFor={contribCompId} className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                    Companion Archive
-                  </label>
-                  <select id={contribCompId} value={cComp} onChange={(e) => setCComp(e.target.value)} className="input-field">
-                    <option value="">Select companion...</option>
-                    {companions.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor={contribNameId} className="mb-1 block font-sans text-xs font-semibold text-ink-muted">
-                      Your Name
-                    </label>
-                    <input id={contribNameId} type="text" value={cAuthor} onChange={(e) => setCAuthor(e.target.value)} placeholder="e.g., Kavitha Aunt" className="input-field" />
-                  </div>
-                  <div>
-                    <label htmlFor={contribRelId} className="mb-1 block font-sans text-xs font-semibold text-ink-muted">
-                      Relationship
-                    </label>
-                    <input id={contribRelId} type="text" value={cRelation} onChange={(e) => setCRelation(e.target.value)} placeholder="e.g., Daughter" className="input-field" />
-                  </div>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor={contribTitleId} className="mb-1 block font-sans text-xs font-semibold text-ink-muted">
-                      Story / Note Title
-                    </label>
-                    <input id={contribTitleId} type="text" value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder="e.g., 1978 Pongal Train" className="input-field" />
-                  </div>
-                  <div>
-                    <label htmlFor={contribDateId} className="mb-1 block font-sans text-xs font-semibold text-ink-muted">
-                      Approximate Date
-                    </label>
-                    <input id={contribDateId} type="text" value={cDate} onChange={(e) => setCDate(e.target.value)} placeholder="e.g., Jan 1978" className="input-field" />
-                  </div>
-                </div>
-                <div>
-                  <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Type</label>
-                  <select value={cType} onChange={(e) => setCType(e.target.value)} className="input-field">
-                    <option value="story">Story</option>
-                    <option value="tradition">Tradition / Recipe</option>
-                    <option value="photograph">Photograph</option>
-                    <option value="fact">Verified Fact</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor={contribBodyId} className="mb-1 block font-sans text-xs font-semibold text-ink-muted">
-                    Contributed Memory
-                  </label>
-                  <textarea id={contribBodyId} rows={3} value={cContent} onChange={(e) => setCContent(e.target.value)} placeholder="Share firsthand details faithfully..." className="input-field" />
-                </div>
-                <label className="flex cursor-pointer items-center gap-2 rounded-sm border-2 border-dashed border-inputborder bg-paper p-3 text-xs">
-                  <Upload className="h-4 w-4 text-terracotta-dark" aria-hidden="true" />
-                  <span className="truncate">{cPhoto ? cPhoto.name : 'Attach photograph (optional)'}</span>
-                  <input type="file" accept="image/*" onChange={(e) => setCPhoto(e.target.files?.[0] ?? null)} className="sr-only" />
-                </label>
-                <label className="flex items-start gap-2.5 rounded-sm border border-warmborder bg-paper p-3 text-xs">
-                  <input type="checkbox" checked={cConsent} onChange={(e) => setCConsent(e.target.checked)} className="mt-0.5 h-4 w-4" />
-                  <span>Family permission granted to attribute and review this memory for the companion archive.</span>
-                </label>
-                <button type="submit" disabled={savingContrib} className="btn-primary w-full">
-                  {savingContrib ? 'Submitting...' : 'Submit for Steward Review'}
-                </button>
-              </form>
-
-              <div className="space-y-4 lg:col-span-7">
-                <h2 className="font-serif text-3xl font-semibold text-ink">
-                  Contribution Review Queue ({contributions.length})
-                </h2>
-                {contributions.length === 0 ? (
-                  <div className="correspondence-paper p-8 text-center text-sm text-ink-muted">
-                    No family contributions submitted yet. Relatives can share stories, photos, and context with full attribution on the left.
-                  </div>
-                ) : (
-                  contributions.map((c) => (
-                    <article key={c.id} className="memoir-sheet p-5 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder pb-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <ArchiveLabel tone={c.status === 'approved' ? 'olive' : c.status === 'rejected' ? 'burgundy' : 'brass'}>
-                            {c.status}
-                          </ArchiveLabel>
-                          <ArchiveLabel tone="paper">{c.companion_name}</ArchiveLabel>
+              {graph.relationships.length > 0 && (
+                <div className="surface-card space-y-3 p-5">
+                  <h3 className="font-display text-lg font-semibold text-[#F4F6FC]">
+                    Explicit Connections ({graph.relationships.length})
+                  </h3>
+                  <ul className="divide-y divide-[#243047] text-sm">
+                    {graph.relationships.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-2 py-2.5">
+                        <div>
+                          <span className="font-semibold text-[#F4F6FC]">{r.source_label}</span>{' '}
+                          <span className="font-mono-data text-xs uppercase tracking-wider text-[#46D9C6]">
+                            [{r.relation_label}]
+                          </span>{' '}
+                          <span className="font-semibold text-[#F4F6FC]">{r.target_label}</span>
                         </div>
                         <button
                           type="button"
                           onClick={async () => {
-                            await deleteContribution(c.id)
+                            await deleteFamilyRelationship(r.id)
                             await loadAll()
                           }}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-inputborder text-ink-muted hover:border-burgundy"
-                          aria-label={`Delete contribution ${c.title}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#FF6B75]/60 hover:text-[#FF9BA2]"
+                          aria-label="Delete relationship link"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
-                      </div>
-                      <h3 className="font-serif text-2xl font-semibold text-ink">{c.title}</h3>
-                      <p className="font-sans text-xs text-ink-muted">
-                        Submitted by <strong>{c.contributor_name}</strong>{c.contributor_relation ? ` (${c.contributor_relation})` : ''}
-                      </p>
-                      <p className="text-sm leading-relaxed text-ink">{c.content}</p>
-                      {c.media_url && (
-                        <img src={c.media_url} alt={c.title} className="max-h-48 rounded-sm border border-warmborder object-cover" />
-                      )}
-                      {c.status === 'pending' && (
-                        <div className="flex flex-wrap gap-2 pt-2">
-                          <button type="button" onClick={() => void handleReview(c.id, 'approve')} className="btn-forest px-4 text-xs">
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Approve into Archive
-                          </button>
-                          <button type="button" onClick={() => void handleReview(c.id, 'reject')} className="btn-outline px-4 text-xs hover:border-burgundy hover:text-burgundy-dark">
-                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                            Decline
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  ))
-                )}
-              </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      </section>
+
+            <form onSubmit={handleAddRelationship} className="surface-card space-y-4 p-6 lg:col-span-4">
+              <h2 className="border-b border-[#243047] pb-3 font-display text-xl font-semibold text-[#F4F6FC]">
+                Link Memory Entities
+              </h2>
+              <div>
+                <label className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                  Scope Companion (Optional)
+                </label>
+                <select value={relCompanion} onChange={(e) => setRelCompanion(e.target.value)} className="input-field">
+                  <option value="">Shared Graph</option>
+                  {companions.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Source Type</label>
+                  <select value={sourceKind} onChange={(e) => setSourceKind(e.target.value)} className="input-field text-xs">
+                    <option value="person">Person</option>
+                    <option value="companion">Companion</option>
+                    <option value="story">Story</option>
+                    <option value="event">Event</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Source Label</label>
+                  <input type="text" value={sourceLabel} onChange={(e) => setSourceLabel(e.target.value)} placeholder="e.g., Thatha" className="input-field text-xs" />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                  Relationship
+                </label>
+                <input type="text" value={relationLabel} onChange={(e) => setRelationLabel(e.target.value)} placeholder="e.g., lived_in, worked_with" className="input-field text-xs" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Target Type</label>
+                  <select value={targetKind} onChange={(e) => setTargetKind(e.target.value)} className="input-field text-xs">
+                    <option value="place">Place</option>
+                    <option value="person">Person</option>
+                    <option value="event">Event</option>
+                    <option value="photograph">Photo</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Target Label</label>
+                  <input type="text" value={targetLabel} onChange={(e) => setTargetLabel(e.target.value)} placeholder="e.g., Vijayawada" className="input-field text-xs" />
+                </div>
+              </div>
+              <button type="submit" disabled={savingRel} className="btn-primary w-full">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {savingRel ? 'Linking...' : 'Save Graph Edge'}
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="grid gap-8 lg:grid-cols-12">
+            <form onSubmit={handleAddContribution} className="surface-card space-y-4 p-6 lg:col-span-5">
+              <h2 className="border-b border-[#243047] pb-3 font-display text-xl font-semibold text-[#F4F6FC]">
+                Submit Family Contribution
+              </h2>
+              <div>
+                <label htmlFor={contribCompId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                  Companion Archive
+                </label>
+                <select id={contribCompId} value={cComp} onChange={(e) => setCComp(e.target.value)} className="input-field">
+                  <option value="">Select companion...</option>
+                  {companions.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={contribNameId} className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Your Name</label>
+                  <input id={contribNameId} type="text" value={cAuthor} onChange={(e) => setCAuthor(e.target.value)} placeholder="e.g., Kavitha Aunt" className="input-field" />
+                </div>
+                <div>
+                  <label htmlFor={contribRelId} className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Relationship</label>
+                  <input id={contribRelId} type="text" value={cRelation} onChange={(e) => setCRelation(e.target.value)} placeholder="e.g., Daughter" className="input-field" />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={contribTitleId} className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Note Title</label>
+                  <input id={contribTitleId} type="text" value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder="e.g., 1978 Pongal Train" className="input-field" />
+                </div>
+                <div>
+                  <label htmlFor={contribDateId} className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Approximate Date</label>
+                  <input id={contribDateId} type="text" value={cDate} onChange={(e) => setCDate(e.target.value)} placeholder="e.g., Jan 1978" className="input-field" />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Type</label>
+                <select value={cType} onChange={(e) => setCType(e.target.value)} className="input-field">
+                  <option value="story">Story</option>
+                  <option value="tradition">Tradition / Recipe</option>
+                  <option value="photograph">Photograph</option>
+                  <option value="fact">Verified Fact</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor={contribBodyId} className="mb-1 block font-mono-data text-xs text-[#9AA7BA]">Contributed Memory</label>
+                <textarea id={contribBodyId} rows={3} value={cContent} onChange={(e) => setCContent(e.target.value)} placeholder="Share firsthand details faithfully..." className="input-field" />
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#243047] bg-[#0D1220] p-3 text-xs text-[#9AA7BA]">
+                <Upload className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
+                <span className="truncate">{cPhoto ? cPhoto.name : 'Attach authentic photo (optional)'}</span>
+                <input type="file" accept="image/*" onChange={(e) => setCPhoto(e.target.files?.[0] ?? null)} className="sr-only" />
+              </label>
+              <label className="flex items-start gap-2.5 rounded-lg border border-[#243047] bg-[#0D1220] p-3 text-xs text-[#9AA7BA]">
+                <input type="checkbox" checked={cConsent} onChange={(e) => setCConsent(e.target.checked)} className="mt-0.5 h-4 w-4" />
+                <span>Permission granted to attribute and review this memory for the companion archive.</span>
+              </label>
+              <button type="submit" disabled={savingContrib} className="btn-primary w-full">
+                {savingContrib ? 'Submitting...' : 'Submit for Review'}
+              </button>
+            </form>
+
+            <div className="space-y-4 lg:col-span-7">
+              <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
+                Contribution Review Queue ({contributions.length})
+              </h2>
+              {contributions.length === 0 ? (
+                <div className="surface-card p-8 text-center text-sm text-[#9AA7BA]">
+                  No contributions submitted yet. Relatives can share attributed notes or authentic images on the left.
+                </div>
+              ) : (
+                contributions.map((c) => (
+                  <article key={c.id} className="surface-card space-y-3 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#243047] pb-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ArchiveLabel tone={c.status === 'approved' ? 'emerald' : c.status === 'rejected' ? 'danger' : 'accent'}>
+                          {c.status}
+                        </ArchiveLabel>
+                        <ArchiveLabel tone="muted">{c.companion_name}</ArchiveLabel>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteContribution(c.id)
+                          await loadAll()
+                        }}
+                        className="btn-danger px-2.5 py-1.5 text-xs"
+                        aria-label={`Delete contribution ${c.title}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">{c.title}</h3>
+                    <p className="text-xs text-[#9AA7BA]">
+                      Submitted by <strong className="text-[#F4F6FC]">{c.contributor_name}</strong>
+                      {c.contributor_relation ? ` (${c.contributor_relation})` : ''}
+                    </p>
+                    <p className="text-sm leading-relaxed text-[#9AA7BA]">{c.content}</p>
+                    {c.media_url && (
+                      <img src={c.media_url} alt={c.title} className="max-h-48 rounded-lg border border-[#243047] object-cover" />
+                    )}
+                    {c.status === 'pending' && (
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <button type="button" onClick={() => void handleReview(c.id, 'approve')} className="btn-voice px-4 text-xs">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Approve into Archive
+                        </button>
+                        <button type="button" onClick={() => void handleReview(c.id, 'reject')} className="btn-danger px-4 text-xs">
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Decline
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

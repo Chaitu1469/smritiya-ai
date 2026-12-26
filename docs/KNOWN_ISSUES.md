@@ -1,15 +1,14 @@
 # Known Issues & Honest Limitations
 
-1. **Sarvam Live API Calls Await `SARVAM_API_KEY` in `.env`:**
-   - Per the repository's credential workflow, `.env` leaves `SARVAM_API_KEY` unset until final user key configuration. Endpoints (`Saaras Realtime`, `Sarvam 105B Conversations`, `Instant Voice Cloning`, `Bulbul`) are verified structurally against `sarvamai==0.1.52` and official docs; live cloud execution fails cleanly with setup instructions until your key is placed in `.env`.
+1. **Sarvam Key Storage & Rotation Discipline:**
+   - During development, `SARVAM_API_KEY` lives strictly server-side inside gitignored `backend/.env` (loaded first by `backend/app/config.py`) and is never bundled into frontend code or committed to Git. Always rotate any key shared in temporary build logs or chats immediately via Sarvam Indus.
 2. **Instant Voice Cloning Beta Constraints:**
-   - Sarvam marks Instant Voice Cloning as **Beta** (`POST /voices/create` & `/voices/clone/ws`), capped at 12 Indic/English languages, max 50 saved voices on Starter accounts, and requiring clean single-speaker reference clips (`>= 5s`, best at `10–15s`). Real API errors, latency, and quota responses (`402`/`429`) surface explicitly to the UI with retry controls.
-3. **Turn-Based Streaming vs. True Simultaneous Full-Duplex Audio:**
-   - Real-time voice calls stream `16 kHz linear16` PCM continuously to Saaras Realtime and play `22.05 kHz linear16` PCM chunks back with `vad.speech_start` / button barge-in cancellation. Acoustic overlap is turn-based rather than full-duplex telephony echo-cancelled blending.
-4. **Non-WAV Duration Inspection & EXIF Metadata Scope:**
-   - Local pre-upload clarity/duration checks inspect PCM `.wav` headers directly via Python's `wave` module. `.mp3`/`.webm`/`.m4a` clips bypass local duration metadata until uploaded to Sarvam endpoints.
-   - Photo metadata extraction reads PNG `IHDR`, WebP `VP8X`, and JPEG `SOF`/`EXIF` dimensions, camera model, and `DateTimeOriginal` locally with stdlib; PNG/WebP camera EXIF chunks are left blank when absent rather than invented.
-5. **AudioWorklet Context & Microphone Constraints:**
-   - Real-time PCM capture prefers `AudioWorkletNode` (`/pcm-capture-worklet.js`) and falls back gracefully to `ScriptProcessorNode` in constrained browsers without crashing. Live microphone testing requires an interactive browser audio device and `SARVAM_API_KEY`.
-6. **Local Single-Family Persistence:**
-   - Uses local SQLite (`smritiya.db` with FTS5) and filesystem storage without multi-user login accounts; production multi-tenant deployment should add user authentication, PostgreSQL FTS, and encrypted cloud storage.
+   - Sarvam marks Instant Voice Cloning as **Beta** (`POST /voices/create` & `/voices/clone/ws`), scoped to 12 Indic/English languages, starter account voice limits, and requiring clean single-speaker reference clips (`>= 5s`, optimal `10–15s`). Client-side Web Audio validation surfaces duration/RMS/clipping guidance in Step 3 before upload; API failures or quota limits surface explicitly with retry controls.
+3. **Turn-Based Streaming vs. Simultaneous Telephony Duplex:**
+   - Real-time calls stream `16 kHz linear16` PCM continuously to Saaras Realtime and stream `22.05 kHz linear16` PCM playback back with VAD silence detection and barge-in cancellation.
+4. **Media Duration & EXIF Scope:**
+   - Local pre-upload WAV inspection reads PCM headers directly with Python's `wave` module; non-WAV codecs rely on browser `decodeAudioData` inspection in Step 3 and Sarvam's server checks on submission. Image EXIF reader parses PNG `IHDR`, WebP `VP8X`, and JPEG `SOF`/`EXIF` cleanly without fabricating missing metadata.
+5. **Interactive Hardware Demo Recording:**
+   - Automated headless runs on this host lack standalone `ffmpeg`, `ffprobe`, `obs64`, `playwright` CLI, loopback audio virtual sinks, and interactive OS microphone capture prompts. Recording a live screen+microphone demo (`artifacts/demo/`, gitignored) requires running Chrome/Edge or OBS interactively on the desktop with mic/tab audio enabled.
+6. **Single-Family Local Auth Scope:**
+   - Uses local SQLite (`smritiya.db` with FTS5) and filesystem storage for local family deployments; multi-tenant cloud hosting should add authentication middleware and object storage.

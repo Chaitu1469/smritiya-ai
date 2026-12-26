@@ -25,25 +25,27 @@ function PageTitleUpdater() {
   const { pathname } = useLocation()
   useEffect(() => {
     const map: Array<[string, string]> = [
-      ['/companions/new', 'Create Family Voice Companion'],
-      ['/companions/', 'Companion Sanctuary'],
-      ['/companions', 'Family Voice Library'],
+      ['/companions/new', 'Create Voice Companion'],
+      ['/companions/', 'Voice Profile'],
+      ['/companions', 'Voice Library'],
       ['/call/', 'Live Voice Call'],
       ['/call-companion', 'Family Call Companion'],
       ['/call', 'Live Conversations'],
-      ['/vault', 'Family Memory Vault'],
-      ['/timeline', 'Family Memory Timeline'],
-      ['/family', 'Family Connections & Graph'],
+      ['/vault', 'Memory Vault'],
+      ['/timeline', 'Family Timeline'],
+      ['/family', 'Family Memory Graph'],
       ['/conversations', 'Conversation History'],
-      ['/legacy', 'Digital Legacy & Keepsakes'],
-      ['/privacy', 'Privacy, Consent & Audit'],
+      ['/legacy', 'Saved Messages'],
+      ['/privacy', 'Privacy & Consent'],
       ['/settings', 'API Health & Settings'],
       ['/record', 'Record & Upload Memory'],
-      ['/memories/', 'Memory Memoir'],
+      ['/memories/', 'Memory Analysis'],
       ['/voice-bridge/', 'Multilingual Voice Bridge'],
     ]
     const match = map.find(([prefix]) => pathname.startsWith(prefix))
-    document.title = match ? `${match[1]} | Smritiya AI` : 'Smritiya AI — Every Voice Holds a Memory'
+    document.title = match
+      ? `${match[1]} | Smritiya AI`
+      : 'Smritiya AI — Every Voice Holds a Memory'
   }, [pathname])
   return null
 }
@@ -60,10 +62,10 @@ export function App() {
   return (
     <BrowserRouter>
       <PageTitleUpdater />
-      <div className="min-h-screen bg-ivory text-ink flex flex-col">
+      <div className="min-h-screen voice-ambient-bg text-[#F4F6FC] flex flex-col">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-brass focus:px-4 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-midnight focus:shadow-exhibition"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#46D9C6] focus:px-4 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-[#080B12] focus:shadow-voice"
         >
           Skip to main content
         </a>
@@ -89,18 +91,18 @@ export function App() {
             <Route path="/privacy" element={<PrivacyPage capabilities={capabilities} />} />
           </Routes>
         </main>
-        <footer className="border-t border-brass/30 bg-midnight py-8 text-ivory">
-          <div className="archive-container flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
+        <footer className="border-t border-[#243047] bg-[#080B12] py-8 text-[#9AA7BA]">
+          <div className="studio-container flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
             <div className="space-y-1">
-              <p className="font-serif text-lg italic text-warmwhite">
-                Preserve their stories. Understand their voices. Stay closer.
+              <p className="font-display text-sm font-medium text-[#F4F6FC]">
+                Keep their voices close.
               </p>
-              <p className="font-sans text-xs tracking-wide text-ivory/80">
-                Smritiya AI · Multi-Person Family Memory &amp; Real-Time Voice Companion Platform
+              <p className="font-sans text-xs text-[#64748B]">
+                Smritiya AI · Voice Memory Intelligence · Powered by Sarvam AI
               </p>
             </div>
-            <p className="font-sans text-[11px] uppercase tracking-[0.18em] text-brass-soft">
-              Private-first · Responsible AI Keepsake · Powered by Sarvam AI
+            <p className="font-mono-data text-[11px] uppercase tracking-[0.16em] text-[#46D9C6]">
+              Server-Side Keys · Consent-Gated Voice · Local Vault
             </p>
           </div>
         </footer>

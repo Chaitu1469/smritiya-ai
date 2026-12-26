@@ -34,3 +34,7 @@ storage/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local artifacts & unpushed demo video captures
+artifacts/
+/artifacts/

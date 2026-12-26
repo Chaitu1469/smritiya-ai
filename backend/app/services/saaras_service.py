@@ -12,11 +12,14 @@ def _transcribe_batch(
     audio_path: Path,
     language_code: str,
     mode: str,
+    with_diarization: bool = False,
 ) -> dict[str, str]:
     client = get_sarvam_client()
     job = client.speech_to_text_job.create_job(
         model="saaras:v4",
         mode=mode,
+        with_diarization=with_diarization,
+        with_timestamps=True,
         language_code=language_code or "unknown",
     )
     job.upload_files([str(audio_path)])
@@ -47,6 +50,7 @@ def transcribe_audio_with_saaras(
     language_code: str = "unknown",
     mode: str = "transcribe",
     duration_seconds: Optional[float] = None,
+    with_diarization: bool = False,
 ) -> dict[str, str]:
     valid_modes = {"transcribe", "translate", "verbatim", "translit", "codemix"}
     chosen_mode = mode if mode in valid_modes else "transcribe"
@@ -55,9 +59,9 @@ def transcribe_audio_with_saaras(
     client = None
     try:
         client = get_sarvam_client()
-        # REST endpoint supports <= 30s; longer files use Saaras Batch API.
-        if duration_seconds is not None and duration_seconds > 29.0:
-            return _transcribe_batch(audio_path, chosen_lang, chosen_mode)
+        # REST endpoint supports <= 30s; longer files or diarization use Saaras Batch API.
+        if with_diarization or (duration_seconds is not None and duration_seconds > 29.0):
+            return _transcribe_batch(audio_path, chosen_lang, chosen_mode, with_diarization=with_diarization)
 
         try:
             with open(audio_path, "rb") as fh:
@@ -77,7 +81,7 @@ def transcribe_audio_with_saaras(
             status_code = getattr(api_err, "status_code", None)
             msg = str(getattr(api_err, "body", "") or api_err).lower()
             if status_code == 400 and ("30" in msg or "duration" in msg or "longer" in msg):
-                return _transcribe_batch(audio_path, chosen_lang, chosen_mode)
+                return _transcribe_batch(audio_path, chosen_lang, chosen_mode, with_diarization=with_diarization)
             raise
     except Exception as exc:
         raise format_sarvam_api_error(exc, "Saaras Speech-to-Text") from exc

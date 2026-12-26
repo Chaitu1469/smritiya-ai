@@ -4,7 +4,8 @@ import os
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(PROJECT_ROOT / "backend" / ".env", override=False)
+load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
 class Settings:

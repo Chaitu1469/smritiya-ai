@@ -43,8 +43,9 @@ export async function fetchCapabilities(): Promise<CapabilitiesStatus> {
 
 // ---------- Family Companions (Module 1 & 2) ----------
 
-export async function fetchCompanions(): Promise<Companion[]> {
-  return handleResponse<Companion[]>(await fetch('/api/companions'))
+export async function fetchCompanions(includeArchived = false): Promise<Companion[]> {
+  const qs = includeArchived ? '?include_archived=true' : ''
+  return handleResponse<Companion[]>(await fetch(`/api/companions${qs}`))
 }
 
 export async function createCompanion(formData: FormData): Promise<Companion> {
@@ -178,13 +179,49 @@ export async function fetchMemory(id: string): Promise<Memory> {
   return handleResponse<Memory>(await fetch(`/api/memories/${id}`))
 }
 
-export async function createMemory(formData: FormData): Promise<Memory> {
-  return handleResponse<Memory>(
-    await fetch('/api/memories', {
-      method: 'POST',
-      body: formData,
-    }),
-  )
+export async function createMemory(
+  formData: FormData,
+  onProgress?: (percent: number) => void,
+): Promise<Memory> {
+  if (!onProgress || typeof XMLHttpRequest === 'undefined') {
+    return handleResponse<Memory>(
+      await fetch('/api/memories', {
+        method: 'POST',
+        body: formData,
+      }),
+    )
+  }
+
+  return new Promise<Memory>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/memories')
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && evt.total > 0) {
+        onProgress(Math.min(100, Math.round((evt.loaded / evt.total) * 100)))
+      }
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          onProgress(100)
+          resolve(JSON.parse(xhr.responseText) as Memory)
+        } catch {
+          reject(new Error('Invalid JSON response from server.'))
+        }
+      } else {
+        let message = `Request failed (${xhr.status})`
+        try {
+          const body = JSON.parse(xhr.responseText) as { detail?: string }
+          if (body?.detail) message = body.detail
+        } catch {
+          if (xhr.responseText) message = xhr.responseText
+        }
+        reject(new Error(message))
+      }
+    }
+    xhr.onerror = () => reject(new Error('Network error while uploading recording.'))
+    xhr.send(formData)
+  })
 }
 
 export async function updateMemory(
@@ -219,11 +256,12 @@ export async function deleteMemory(id: string): Promise<void> {
 
 export async function transcribeMemory(
   id: string,
-  options?: { language_code?: string; mode?: string },
+  options?: { language_code?: string; mode?: string; with_diarization?: boolean },
 ): Promise<Memory> {
   const sp = new URLSearchParams()
   if (options?.language_code) sp.set('language_code', options.language_code)
   if (options?.mode) sp.set('mode', options.mode)
+  if (options?.with_diarization) sp.set('with_diarization', 'true')
   const qs = sp.toString()
   return handleResponse<Memory>(
     await fetch(`/api/memories/${id}/transcribe${qs ? `?${qs}` : ''}`, { method: 'POST' }),

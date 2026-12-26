@@ -14,7 +14,8 @@ import pytest
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / ".env")
+load_dotenv(ROOT / "backend" / ".env", override=False)
+load_dotenv(ROOT / ".env", override=False)
 
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "").strip()
 pytestmark = pytest.mark.skipif(

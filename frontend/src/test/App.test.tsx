@@ -17,11 +17,23 @@ const mockCaps: CapabilitiesStatus = {
 }
 
 describe('Smritiya AI Multi-Companion Platform UI', () => {
-  it('renders HomePage headline, Family Voice Library CTAs, and empty state honestly', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      json: async () => [],
-    } as Response)
+  it('renders HomePage headline, Voice Memory Intelligence CTAs, and empty state honestly', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/api/system/workspace-summary')) {
+        return {
+          ok: true,
+          json: async () => ({
+            storage: { total_bytes: 0, total_files: 0, by_category: {} },
+            counts: { companions: 0, memories: 0, conversations: 0 },
+            pending_contributions: [],
+            pending_voice_profiles: [],
+            service_health: [],
+          }),
+        } as Response
+      }
+      return { ok: true, json: async () => [] } as Response
+    })
 
     render(
       <MemoryRouter>
@@ -29,12 +41,14 @@ describe('Smritiya AI Multi-Companion Platform UI', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('Some voices deserve to stay with us forever.')).toBeInTheDocument()
-    expect(screen.getByText('Create a Family Voice')).toBeInTheDocument()
-    expect(screen.getByText('Explore Your Memories')).toBeInTheDocument()
+    expect(screen.getByText('Keep their voices close.')).toBeInTheDocument()
+    expect(screen.getByText('Create Voice Companion')).toBeInTheDocument()
+    expect(screen.getByText('Open Voice Library')).toBeInTheDocument()
+    expect(screen.getByText('Start a Conversation')).toBeInTheDocument()
+    expect(screen.getByText('Explore Memory Vault')).toBeInTheDocument()
 
     await waitFor(() => {
-      expect(screen.getByText(/No family voice companions created yet/i)).toBeInTheDocument()
+      expect(screen.getByText(/Your family memory workspace is ready/i)).toBeInTheDocument()
     })
 
     vi.restoreAllMocks()
@@ -54,17 +68,18 @@ describe('Smritiya AI Multi-Companion Platform UI', () => {
     expect(confirmBtn).toBeDisabled()
   })
 
-  it('renders 6-step guided CreateCompanionPage with ethical memorial disclosure', () => {
+  it('renders 8-step guided CreateCompanionPage with ethical memorial disclosure', () => {
     render(
       <MemoryRouter>
         <CreateCompanionPage />
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('Create a Family Voice Companion')).toBeInTheDocument()
-    expect(screen.getByText('1. Person Details')).toBeInTheDocument()
-    expect(screen.getByText('5. Consent & Rights')).toBeInTheDocument()
-    expect(screen.getByText(/Memorial Companion \(Loved one has passed away\)/i)).toBeInTheDocument()
+    expect(screen.getByText('Create Voice Companion')).toBeInTheDocument()
+    expect(screen.getByText('1. Person details')).toBeInTheDocument()
+    expect(screen.getByText('4. Consent check')).toBeInTheDocument()
+    expect(screen.getByText('8. Save companion')).toBeInTheDocument()
+    expect(screen.getByText(/Deceased Loved One Memorial/i)).toBeInTheDocument()
   })
 
   it('renders TimelinePage and FamilyHubPage empty states cleanly', async () => {
@@ -82,7 +97,7 @@ describe('Smritiya AI Multi-Companion Platform UI', () => {
       </MemoryRouter>,
     )
     await waitFor(() => {
-      expect(screen.getByText(/No family timeline events recorded yet/i)).toBeInTheDocument()
+      expect(screen.getByText(/No timeline events recorded yet/i)).toBeInTheDocument()
     })
     unmount()
 
@@ -92,7 +107,7 @@ describe('Smritiya AI Multi-Companion Platform UI', () => {
       </MemoryRouter>,
     )
     await waitFor(() => {
-      expect(screen.getByText(/Family Connections/i)).toBeInTheDocument()
+      expect(screen.getByText(/Family Memory Graph/i)).toBeInTheDocument()
     })
 
     vi.restoreAllMocks()

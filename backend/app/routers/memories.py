@@ -299,6 +299,7 @@ def transcribe_memory(
     memory_id: str,
     language_code: Optional[str] = Query(default=None),
     mode: str = Query(default="transcribe"),
+    with_diarization: bool = Query(default=False),
 ) -> MemoryOut:
     with get_db() as conn:
         row = _get_memory_row_or_404(conn, memory_id)
@@ -324,6 +325,7 @@ def transcribe_memory(
             language_code=chosen_lang,
             mode=mode,
             duration_seconds=duration_seconds,
+            with_diarization=with_diarization,
         )
     except SarvamServiceError as exc:
         with get_db() as conn:

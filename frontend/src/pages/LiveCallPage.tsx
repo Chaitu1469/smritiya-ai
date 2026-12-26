@@ -22,6 +22,8 @@ import {
   type ActivePcmMicStreamer,
 } from '../lib/realtimeAudio'
 import type { Companion } from '../types'
+import { VoiceAvatar } from '../components/VoiceAvatar'
+import { VoiceVisualizer, type VisualizerMode } from '../components/VoiceVisualizer'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 type CallState =
@@ -67,17 +69,34 @@ interface TurnMetrics {
 const STATE_LABELS: Record<CallState, string> = {
   connecting: 'Connecting to Sarvam Voice Pipeline...',
   waiting_permission: 'Waiting for Microphone Permission',
-  listening: 'Listening (Turn-Based Streaming)',
+  listening: 'Listening (16kHz PCM Streaming)',
   transcribing: 'Transcribing Speech (Saaras v4)',
   understanding: 'Understanding Context',
   retrieving_memories: 'Retrieving Isolated Family Memories',
-  generating_response: 'Composing Grounded Reply (Sarvam 105B Conversations)',
-  generating_cloned_speech: 'Synthesizing Speech',
+  generating_response: 'Composing Reply (Sarvam 105B)',
+  generating_cloned_speech: 'Synthesizing Voice',
   playing_audio: 'Playing AI-Generated Audio',
-  interrupted: 'Interrupted — Listening',
+  interrupted: 'Interrupted — Ready to Listen',
   reconnecting: 'Reconnecting WebSocket...',
   ended: 'Conversation Ended',
   error: 'Setup Required / Error',
+}
+
+function toVisualizerMode(callState: CallState, micMuted: boolean): VisualizerMode {
+  if (callState === 'playing_audio') return 'speaking'
+  if (callState === 'listening' && !micMuted) return 'listening'
+  if (
+    callState === 'transcribing' ||
+    callState === 'understanding' ||
+    callState === 'retrieving_memories' ||
+    callState === 'generating_response' ||
+    callState === 'generating_cloned_speech'
+  ) {
+    return 'processing'
+  }
+  if (callState === 'interrupted') return 'interrupted'
+  if (callState === 'error') return 'error'
+  return 'idle'
 }
 
 export function LiveCallPage() {
@@ -96,7 +115,7 @@ export function LiveCallPage() {
   const [retainAudio, setRetainAudio] = useState(true)
   const [retainTranscript, setRetainTranscript] = useState(true)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
-  const [waveBars, setWaveBars] = useState<number[]>(Array(24).fill(0.18))
+  const [audioLevel, setAudioLevel] = useState(0)
   const [audioEngine, setAudioEngine] = useState<'audioworklet' | 'scriptprocessor' | 'none'>('none')
   const [sessionSeed, setSessionSeed] = useState(0)
 
@@ -113,12 +132,23 @@ export function LiveCallPage() {
   const playerRef = useRef<RealtimePcmPlayer | null>(null)
   const timerRef = useRef<number | null>(null)
   const callStateRef = useRef<CallState>('connecting')
+  const micMutedRef = useRef(false)
   const autoVadRef = useRef(true)
   const autoBargeInRef = useRef(true)
 
   useEffect(() => {
     callStateRef.current = callState
+    if (callState !== 'listening' && callState !== 'playing_audio') {
+      setAudioLevel(0)
+    }
   }, [callState])
+
+  useEffect(() => {
+    micMutedRef.current = micMuted
+    if (micMuted && callStateRef.current === 'listening') {
+      setAudioLevel(0)
+    }
+  }, [micMuted])
 
   useEffect(() => {
     autoVadRef.current = autoVadEnabled
@@ -149,6 +179,7 @@ export function LiveCallPage() {
   }, [companionId])
 
   const cleanupMediaAndSocket = async () => {
+    setAudioLevel(0)
     if (timerRef.current) {
       window.clearInterval(timerRef.current)
       timerRef.current = null
@@ -175,6 +206,7 @@ export function LiveCallPage() {
     let mounted = true
     setCallState('connecting')
     setErrorMessage('')
+    setAudioLevel(0)
 
     const player = new RealtimePcmPlayer()
     playerRef.current = player
@@ -206,7 +238,9 @@ export function LiveCallPage() {
             }
           },
           onLevel: (lvl) => {
-            setWaveBars((prev) => [...prev.slice(1), Math.max(0.14, lvl)])
+            if (callStateRef.current === 'listening' && !micMutedRef.current) {
+              setAudioLevel(Math.max(0, Math.min(1, lvl)))
+            }
           },
           onSpeechStart: () => {
             if (
@@ -215,6 +249,7 @@ export function LiveCallPage() {
               ws.readyState === WebSocket.OPEN
             ) {
               player.interrupt()
+              setAudioLevel(0)
               ws.send(JSON.stringify({ type: 'interrupt' }))
             }
           },
@@ -277,13 +312,14 @@ export function LiveCallPage() {
           setStreamingReply((prev) => prev + String(payload.text || ''))
         } else if (t === 'audio.chunk') {
           setCallState('playing_audio')
-          const level = player.enqueuePcmBase64(
+          const lvl = player.enqueuePcmBase64(
             String(payload.pcm_b64 || ''),
             Number(payload.sample_rate || 22050),
           )
-          setWaveBars((prev) => [...prev.slice(1), Math.max(0.18, level)])
+          setAudioLevel(Math.max(0.05, Math.min(1, lvl)))
         } else if (t === 'interrupted') {
           player.interrupt()
+          setAudioLevel(0)
           setStreamingReply('')
           setCallState('interrupted')
         } else if (t === 'turn.metrics') {
@@ -297,6 +333,7 @@ export function LiveCallPage() {
             evidence_sufficient: Boolean(payload.evidence_sufficient ?? true),
           })
         } else if (t === 'turn.complete') {
+          setAudioLevel(0)
           const turn = payload.assistant_turn as { id?: string; text?: string; audio_provider?: string } | undefined
           if (turn?.text) {
             setFeed((prev) => [
@@ -311,13 +348,14 @@ export function LiveCallPage() {
           }
           setStreamingReply('')
         } else if (t === 'error') {
+          setAudioLevel(0)
           setErrorMessage(String(payload.message || 'Voice call error'))
           if (payload.recoverable === false) {
             setCallState('error')
           }
         }
       } catch {
-        // Ignore non-JSON frames
+        // Ignore malformed non-JSON frames
       }
     }
 
@@ -325,11 +363,13 @@ export function LiveCallPage() {
       if (mounted) {
         setErrorMessage('WebSocket connection lost. Check backend server availability.')
         setCallState('error')
+        setAudioLevel(0)
       }
     }
 
     ws.onclose = () => {
       if (mounted) {
+        setAudioLevel(0)
         setCallState((prev) => (prev === 'error' ? 'error' : 'ended'))
       }
     }
@@ -354,6 +394,7 @@ export function LiveCallPage() {
 
   const handleInterrupt = () => {
     playerRef.current?.interrupt()
+    setAudioLevel(0)
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'interrupt' }))
     }
@@ -419,39 +460,43 @@ export function LiveCallPage() {
     }
   }
 
+  const vizMode = toVisualizerMode(callState, micMuted)
+
   return (
-    <div className="band-midnight min-h-[calc(100vh-70px)] text-warmwhite flex flex-col justify-between">
-      {/* Top Disclosure & Status Telemetry */}
-      <div className="border-b border-brass/30 bg-midnight/90 px-4 py-4 sm:px-6">
-        <div className="archive-container flex flex-wrap items-center justify-between gap-3">
+    <div className="relative min-h-[calc(100vh-70px)] bg-[#080B12] text-[#F4F6FC] flex flex-col justify-between">
+      <div className="voice-grid-overlay pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
+
+      {/* Top Disclosure & Pipeline Controls */}
+      <div className="relative z-10 border-b border-[#243047] bg-[#0D1220]/95 px-4 py-3.5 sm:px-6">
+        <div className="studio-container flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               to={companion ? `/companions/${companion.id}` : '/'}
-              className="inline-flex min-h-[44px] items-center gap-1.5 font-sans text-xs uppercase tracking-[0.16em] text-brass-soft hover:text-warmwhite"
+              className="inline-flex min-h-[42px] items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6] hover:text-[#A5F3E5]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Profile
             </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <ArchiveLabel tone="burgundy">
-                AI-Generated Memory Companion · Not the actual person
+              <ArchiveLabel tone="accent">
+                AI Companion Simulation · Not the Actual Person
               </ArchiveLabel>
               {companion?.voice_mode === 'bulbul_preset' && (
-                <ArchiveLabel tone="paper">Bulbul Preset Voice (Non-Cloned)</ArchiveLabel>
+                <ArchiveLabel tone="muted">Bulbul Preset Voice (Non-Cloned)</ArchiveLabel>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 font-sans text-xs">
-            <span className="inline-flex items-center gap-1.5 text-brass-soft tabular-nums">
-              <Radio className="h-3.5 w-3.5 text-terracotta" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2.5 font-sans text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#243047] bg-[#080B12] px-2.5 py-1.5 font-mono-data text-[#46D9C6]">
+              <Radio className="h-3.5 w-3.5 text-[#FF6B75]" aria-hidden="true" />
               {formatDuration(elapsedSeconds)}
             </span>
             <select
               value={selectedLang}
               onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
               aria-label="Conversation language"
-              className="min-h-[38px] rounded-sm border border-brass/45 bg-walnut px-2.5 py-1 text-xs text-warmwhite"
+              className="min-h-[38px] rounded-lg border border-[#243047] bg-[#121A29] px-2.5 py-1 text-xs text-[#F4F6FC]"
             >
               {SUPPORTED_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
@@ -468,16 +513,16 @@ export function LiveCallPage() {
                 )
               }
               aria-label="Response length"
-              className="min-h-[38px] rounded-sm border border-brass/45 bg-walnut px-2.5 py-1 text-xs text-warmwhite"
+              className="min-h-[38px] rounded-lg border border-[#243047] bg-[#121A29] px-2.5 py-1 text-xs text-[#F4F6FC]"
             >
               <option value="concise">Concise Reply</option>
-              <option value="balanced">Balanced Warmth</option>
-              <option value="detailed">Detailed Story</option>
+              <option value="balanced">Balanced Depth</option>
+              <option value="detailed">Detailed Narrative</option>
             </select>
             <button
               type="button"
               onClick={() => void handleReconnect()}
-              className="min-h-[38px] rounded-sm border border-brass/45 bg-midnight px-3 py-1 text-xs text-brass-soft hover:border-brass hover:text-warmwhite"
+              className="btn-outline min-h-[38px] px-3 py-1 text-xs"
             >
               Reconnect
             </button>
@@ -485,109 +530,82 @@ export function LiveCallPage() {
         </div>
       </div>
 
-      {/* Main Immersive Studio Stage */}
-      <div className="archive-container grid flex-1 items-start gap-8 py-8 lg:grid-cols-12">
-        {/* Left / Center Stage: Companion Portrait, Status, Waveform, Call Controls */}
-        <div className="flex flex-col items-center space-y-6 rounded-md border border-brass/35 bg-walnut/55 p-6 text-center shadow-exhibition lg:col-span-6 sm:p-8">
-          {companion?.photo_url ? (
-            <img
-              src={companion.photo_url}
-              alt={`${companion.name} portrait`}
-              className="h-32 w-32 rounded-full border-2 border-brass object-cover shadow-exhibition"
+      {/* Main Immersive Workspace */}
+      <div className="studio-container relative z-10 grid flex-1 items-start gap-8 py-8 lg:grid-cols-12">
+        {/* Left: Companion Identity + Genuine Canvas Audio Visualizer + Hardware Controls */}
+        <div className="surface-elevated flex flex-col items-center space-y-5 p-6 text-center lg:col-span-6 sm:p-8">
+          <div className="flex items-center gap-4">
+            <VoiceAvatar
+              id={companion?.id || companionId || 'live'}
+              name={companion?.name || 'Voice Companion'}
+              photoUrl={companion?.photo_url}
+              size="lg"
             />
-          ) : (
-            <div className="flex h-32 w-32 items-center justify-center rounded-full border-2 border-brass bg-midnight font-serif text-4xl font-semibold text-brass-soft">
-              {(companion?.name || 'FC').slice(0, 2).toUpperCase()}
+            <div className="text-left">
+              <h1 className="font-display text-2xl font-bold text-[#F4F6FC] sm:text-3xl">
+                {companion?.name || 'Voice Companion'}
+              </h1>
+              <p className="font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6]">
+                {[companion?.relationship, getLanguageLabel(selectedLang)].filter(Boolean).join(' · ')}
+              </p>
             </div>
-          )}
-
-          <div className="space-y-1">
-            <h1 className="font-serif text-4xl font-semibold text-warmwhite">
-              {companion?.name || 'Family Companion'}
-            </h1>
-            <p className="font-sans text-xs uppercase tracking-[0.18em] text-brass-soft">
-              {[companion?.relationship, getLanguageLabel(selectedLang)].filter(Boolean).join(' · ')}
-            </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-sm border border-brass/40 bg-midnight/90 px-4 py-2 font-sans text-xs font-medium text-ivory">
+          <div className="inline-flex items-center gap-2 rounded-lg border border-[#243047] bg-[#0D1220] px-4 py-2 font-mono-data text-xs text-[#F4F6FC]">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
                 callState === 'error'
-                  ? 'bg-burgundy'
-                  : callState === 'playing_audio' || callState === 'listening'
-                    ? 'bg-olive-soft'
-                    : 'bg-brass'
+                  ? 'bg-[#FF6B75]'
+                  : callState === 'playing_audio'
+                    ? 'bg-[#8B7CFF]'
+                    : callState === 'listening'
+                      ? 'bg-[#46D9C6]'
+                      : 'bg-[#A5F3E5]'
               }`}
               aria-hidden="true"
             />
             <span>{STATE_LABELS[callState]}</span>
           </div>
 
-          {/* Live Reactive Audio Waveform */}
-          <div
-            role="img"
-            aria-label="Live voice call audio waveform"
-            className="flex h-20 w-full max-w-md items-center justify-center gap-1 rounded-sm border border-brass/25 bg-midnight/85 px-4"
-          >
-            {waveBars.map((lv, idx) => (
-              <div
-                key={idx}
-                className={`w-1.5 rounded-full transition-all duration-75 ${
-                  callState === 'playing_audio'
-                    ? 'bg-terracotta'
-                    : micMuted
-                      ? 'bg-ivory/25'
-                      : 'bg-brass'
-                }`}
-                style={{ height: `${Math.round(lv * 100)}%` }}
-              />
-            ))}
+          <div className="w-full rounded-xl border border-[#243047] bg-[#080B12] py-3">
+            <VoiceVisualizer
+              mode={vizMode}
+              level={audioLevel}
+              label={`Real-time audio visualizer in ${vizMode} state`}
+            />
           </div>
 
           {errorMessage && (
-            <div role="alert" className="flex w-full items-start gap-2 rounded-sm border border-brass/45 bg-burgundy-dark/90 p-3.5 text-left font-sans text-xs text-warmwhite">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brass-soft" aria-hidden="true" />
+            <div role="alert" className="flex w-full items-start gap-2.5 rounded-lg border border-[#FF6B75]/45 bg-[#FF6B75]/10 p-3.5 text-left text-xs text-[#FF9BA2]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B75]" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          {/* Call Hardware & Pipeline Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          {/* Call Hardware Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={handleToggleMic}
-              className={`inline-flex min-h-[48px] items-center gap-2 rounded-md border px-4 py-2.5 font-sans text-xs font-semibold transition ${
-                micMuted
-                  ? 'border-brass/45 bg-burgundy-dark text-warmwhite'
-                  : 'border-brass bg-brass text-midnight'
-              }`}
+              className={micMuted ? 'btn-danger min-h-[46px]' : 'btn-voice min-h-[46px]'}
             >
               {micMuted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
               {micMuted ? 'Mic Muted' : 'Mic Active'}
             </button>
 
-            <button
-              type="button"
-              onClick={handleFlushSpeech}
-              className="btn-outline-light px-4 py-2.5 text-xs"
-            >
-              Send Utterance Now
+            <button type="button" onClick={handleFlushSpeech} className="btn-outline min-h-[46px] text-xs">
+              Send Utterance
             </button>
 
-            <button
-              type="button"
-              onClick={handleInterrupt}
-              className="btn-outline-light px-4 py-2.5 text-xs"
-            >
-              <Hand className="h-4 w-4 text-brass" aria-hidden="true" />
+            <button type="button" onClick={handleInterrupt} className="btn-outline min-h-[46px] text-xs">
+              <Hand className="h-4 w-4 text-[#8B7CFF]" aria-hidden="true" />
               Interrupt
             </button>
 
             <button
               type="button"
               onClick={handleToggleSpeaker}
-              className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-md border border-brass/45 bg-midnight/60 px-3 text-warmwhite hover:border-brass"
+              className="btn-outline min-h-[46px] min-w-[46px] px-3"
               aria-label={speakerMuted ? 'Unmute speaker' : 'Mute speaker'}
               title={speakerMuted ? 'Unmute speaker' : 'Mute speaker'}
             >
@@ -597,14 +615,14 @@ export function LiveCallPage() {
             <button
               type="button"
               onClick={() => void handleEndCall()}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-md border border-burgundy bg-burgundy-dark px-5 py-2.5 font-sans text-xs font-semibold text-warmwhite hover:bg-burgundy"
+              className="btn-danger min-h-[46px] px-5 font-semibold"
             >
               <PhoneOff className="h-4 w-4" aria-hidden="true" />
               End Call
             </button>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-4 pt-1 font-sans text-[11px] text-ivory/80">
+          <div className="flex flex-wrap justify-center gap-4 pt-1 font-sans text-[11px] text-[#9AA7BA]">
             <label className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={autoVadEnabled} onChange={(e) => setAutoVadEnabled(e.target.checked)} />
               Auto silence send (VAD)
@@ -619,56 +637,56 @@ export function LiveCallPage() {
             </label>
             <label className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={retainTranscript} onChange={(e) => setRetainTranscript(e.target.checked)} />
-              Retain conversation transcript
+              Retain transcript
             </label>
           </div>
           {audioEngine !== 'none' && (
-            <p className="font-sans text-[10px] uppercase tracking-[0.16em] text-ivory/65">
-              Mic capture: {audioEngine === 'audioworklet' ? 'AudioWorklet 16kHz PCM' : 'ScriptProcessor Fallback'}
+            <p className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#64748B]">
+              Capture Engine: {audioEngine === 'audioworklet' ? 'AudioWorklet 16kHz PCM' : 'ScriptProcessor Fallback'}
             </p>
           )}
         </div>
 
-        {/* Right Stage: Live Transcript, Grounded Memory Citations, and Keyboard Fallback */}
+        {/* Right: Transcript Feed + Citations + Real Latency Telemetry */}
         <div className="space-y-5 lg:col-span-6">
-          <div className="rounded-md border border-brass/35 bg-walnut/45 p-5 shadow-exhibition space-y-4">
-            <h2 className="border-b border-brass/25 pb-2 font-serif text-2xl font-semibold text-warmwhite">
-              Live Conversation &amp; Grounded Context
+          <div className="surface-card space-y-4 p-5">
+            <h2 className="border-b border-[#243047] pb-2.5 font-display text-xl font-semibold text-[#F4F6FC]">
+              Live Conversation &amp; Transcript
             </h2>
 
             <div className="max-h-80 space-y-3 overflow-y-auto pr-1 text-sm">
               {feed.length === 0 && !partialText && !streamingReply && (
-                <p className="font-sans text-xs text-ivory/75">
-                  Speak naturally when listening is active, or type a message below to talk with {companion?.name || 'your companion'} using their isolated memories.
+                <p className="text-xs text-[#9AA7BA]">
+                  Speak naturally when listening is active, or type a follow-up question below to converse using {companion?.name || 'their'} isolated memories.
                 </p>
               )}
 
               {feed.map((entry) => (
                 <div
                   key={entry.id}
-                  className={`rounded-sm border p-3.5 ${
+                  className={`rounded-lg border p-3.5 ${
                     entry.role === 'user'
-                      ? 'border-brass/35 bg-midnight/75 text-ivory'
-                      : 'border-olive/50 bg-deepforest/85 text-warmwhite'
+                      ? 'border-[#243047] bg-[#0D1220] text-[#F4F6FC]'
+                      : 'border-[#8B7CFF]/40 bg-[#182235] text-[#F4F6FC]'
                   }`}
                 >
-                  <div className="mb-1 flex items-center justify-between gap-2 font-sans text-[11px] uppercase tracking-[0.14em] text-brass-soft">
-                    <span>{entry.role === 'user' ? 'You' : `${companion?.name || 'Companion'} (AI Recreation)`}</span>
-                    {entry.provider && <span>{entry.provider}</span>}
+                  <div className="mb-1 flex items-center justify-between gap-2 font-mono-data text-[11px] uppercase tracking-[0.12em] text-[#46D9C6]">
+                    <span>{entry.role === 'user' ? 'You' : `${companion?.name || 'Companion'} (AI Simulation)`}</span>
+                    {entry.provider && <span className="text-[#8B7CFF]">{entry.provider}</span>}
                   </div>
                   <p className="leading-relaxed">{entry.text}</p>
                 </div>
               ))}
 
               {partialText && (
-                <div className="rounded-sm border border-dashed border-brass/40 bg-midnight/60 p-3 text-xs italic text-brass-soft">
+                <div className="rounded-lg border border-dashed border-[#46D9C6]/45 bg-[#0D1220] p-3 text-xs italic text-[#A5F3E5]">
                   Hearing: {partialText}...
                 </div>
               )}
 
               {streamingReply && (
-                <div className="rounded-sm border border-olive/50 bg-deepforest/70 p-3.5 text-sm text-warmwhite">
-                  <p className="mb-1 font-sans text-[11px] uppercase tracking-[0.14em] text-brass-soft">
+                <div className="rounded-lg border border-[#8B7CFF]/45 bg-[#182235] p-3.5 text-sm text-[#F4F6FC]">
+                  <p className="mb-1 font-mono-data text-[11px] uppercase tracking-[0.12em] text-[#8B7CFF]">
                     {companion?.name} (Composing...)
                   </p>
                   <p className="leading-relaxed">{streamingReply}</p>
@@ -676,7 +694,7 @@ export function LiveCallPage() {
               )}
             </div>
 
-            <form onSubmit={handleSendTextTurn} className="flex gap-2 border-t border-brass/25 pt-3">
+            <form onSubmit={handleSendTextTurn} className="flex gap-2 border-t border-[#243047] pt-3">
               <input
                 type="text"
                 value={typedInput}
@@ -688,63 +706,62 @@ export function LiveCallPage() {
                 }}
                 aria-label="Send spoken prompt via text"
                 placeholder="Ask a follow-up question (e.g., Tell me about your childhood village)..."
-                className="min-h-[44px] flex-1 rounded-sm border border-brass/45 bg-midnight/85 px-3.5 py-2 font-sans text-sm text-warmwhite placeholder:text-ivory/60"
+                className="input-field flex-1"
               />
-              <button type="submit" className="btn-brass shrink-0 px-4">
+              <button type="submit" className="btn-primary shrink-0 px-4">
                 <Send className="h-4 w-4" aria-hidden="true" />
                 Send
               </button>
             </form>
           </div>
 
-          {/* Grounded Memories Retrieved & Real Measured Latency */}
-          <div className="rounded-md border border-brass/30 bg-midnight/75 p-5 space-y-4">
+          <div className="surface-card space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-sans text-xs font-semibold uppercase tracking-[0.16em] text-brass-soft">
+              <div className="flex items-center gap-2 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6]">
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
                 <span>Memories Grounding Current Turn ({citations.length})</span>
               </div>
               {lastMetrics && !lastMetrics.evidence_sufficient && (
-                <ArchiveLabel tone="burgundy">Low Match · Honest Uncertainty Guard Active</ArchiveLabel>
+                <ArchiveLabel tone="danger">Low Match · Uncertainty Guard Active</ArchiveLabel>
               )}
             </div>
             {citations.length === 0 ? (
-              <p className="font-sans text-xs text-ivory/75">
-                Relevant verified facts and original recordings from {companion?.name}&apos;s isolated archive will appear here as you talk.
+              <p className="text-xs text-[#9AA7BA]">
+                Verified facts and original recordings retrieved from {companion?.name}&apos;s isolated vault will appear here per turn.
               </p>
             ) : (
               <ul className="space-y-2 text-xs">
                 {citations.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-sm border border-brass/25 bg-walnut/65 px-3 py-2">
-                    <span className="font-semibold text-warmwhite">{c.title}</span>
-                    <span className="text-brass-soft">{c.provenance}</span>
+                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-2">
+                    <span className="font-medium text-[#F4F6FC]">{c.title}</span>
+                    <span className="font-mono-data text-[#8B7CFF]">{c.provenance}</span>
                   </li>
                 ))}
               </ul>
             )}
 
-            <div className="grid grid-cols-2 gap-2 border-t border-brass/20 pt-3 font-sans text-[11px] sm:grid-cols-4">
-              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
-                <p className="text-ivory/65">Memory RAG</p>
-                <p className="font-semibold tabular-nums text-warmwhite">
+            <div className="grid grid-cols-2 gap-2 border-t border-[#243047] pt-3 font-mono-data text-[11px] sm:grid-cols-4">
+              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
+                <p className="text-[#64748B]">Memory RAG</p>
+                <p className="font-semibold text-[#F4F6FC]">
                   {lastMetrics?.retrieval_ms != null ? `${lastMetrics.retrieval_ms} ms` : '—'}
                 </p>
               </div>
-              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
-                <p className="text-ivory/65">105B 1st Token</p>
-                <p className="font-semibold tabular-nums text-warmwhite">
+              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
+                <p className="text-[#64748B]">105B 1st Token</p>
+                <p className="font-semibold text-[#F4F6FC]">
                   {lastMetrics?.llm_first_token_ms != null ? `${lastMetrics.llm_first_token_ms} ms` : '—'}
                 </p>
               </div>
-              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
-                <p className="text-ivory/65">1st Audio Chunk</p>
-                <p className="font-semibold tabular-nums text-warmwhite">
+              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
+                <p className="text-[#64748B]">1st Audio Chunk</p>
+                <p className="font-semibold text-[#F4F6FC]">
                   {lastMetrics?.first_audio_ms != null ? `${lastMetrics.first_audio_ms} ms` : '—'}
                 </p>
               </div>
-              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
-                <p className="text-ivory/65">Total Turn</p>
-                <p className="font-semibold tabular-nums text-warmwhite">
+              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
+                <p className="text-[#64748B]">Total Turn</p>
+                <p className="font-semibold text-[#46D9C6]">
                   {lastMetrics?.total_turn_ms != null ? `${lastMetrics.total_turn_ms} ms` : '—'}
                 </p>
               </div>
