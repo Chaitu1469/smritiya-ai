@@ -22,12 +22,18 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <div className="archive-atmosphere min-h-screen bg-parchment text-ink flex flex-col">
+      <div className="min-h-screen bg-ivory text-ink flex flex-col">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-brass focus:px-4 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-midnight focus:shadow-exhibition"
+        >
+          Skip to main content
+        </a>
         <Header capabilities={capabilities} />
-        <main className="page-enter mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:py-10">
+        <main id="main-content" className="page-enter w-full flex-1" tabIndex={-1}>
           <Routes>
             <Route path="/" element={<HomePage capabilities={capabilities} />} />
-            <Route path="/record" element={<RecorderPage />} />
+            <Route path="/record" element={<RecorderPage capabilities={capabilities} />} />
             <Route path="/memories/:id" element={<MemoryDetailPage />} />
             <Route path="/voice-bridge/:id" element={<VoiceBridgePage />} />
             <Route path="/vault" element={<VaultPage />} />
@@ -35,13 +41,18 @@ export function App() {
             <Route path="/privacy" element={<PrivacyPage capabilities={capabilities} />} />
           </Routes>
         </main>
-        <footer className="border-t border-gold/35 bg-walnut py-7 text-center font-sans text-xs text-antique/85">
-          <div className="mx-auto max-w-4xl space-y-1.5 px-4">
-            <p className="font-serif text-base italic text-paper">
-              ✦ Preserve their stories. Understand their voices. Stay closer. ✦
-            </p>
-            <p className="tracking-wide text-antique/75">
-              Smritiya AI · Built for Sarvam AI Year-End Hackathon (Resolution 06: Call Family More) · Private-first family memory archive
+        <footer className="border-t border-brass/30 bg-midnight py-8 text-ivory">
+          <div className="archive-container flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
+            <div className="space-y-1">
+              <p className="font-serif text-lg italic text-warmwhite">
+                Preserve their stories. Understand their voices. Stay closer.
+              </p>
+              <p className="font-sans text-xs tracking-wide text-ivory/80">
+                Smritiya AI · The Living Family Archive · Resolution 06: Call Family More
+              </p>
+            </div>
+            <p className="font-sans text-[11px] uppercase tracking-[0.18em] text-brass-soft">
+              Private-first · Built for Sarvam AI Hackathon
             </p>
           </div>
         </footer>
