@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import json
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +19,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from sarvamai.types import RealtimeAudioInput, RealtimeEnd, RealtimeFlush, RealtimeSpeechEnd
 
 from ..config import get_settings
-from ..database import get_db
+from ..database import get_db, record_audit_event, sync_fts_indexes
 from ..models import (
     CompanionFactOut,
     ConversationCreateIn,
@@ -52,6 +53,7 @@ def _parse_ids(raw: str) -> list[str]:
 
 
 def _row_to_turn(row) -> ConversationTurnOut:
+    keys = set(row.keys())
     return ConversationTurnOut(
         id=row["id"],
         conversation_id=row["conversation_id"],
@@ -70,6 +72,13 @@ def _row_to_turn(row) -> ConversationTurnOut:
         retrieved_memory_ids=_parse_ids(row["retrieved_memory_ids_json"]),
         unknown_acknowledged=bool(row["unknown_acknowledged"]),
         promoted_fact_id=row["promoted_fact_id"],
+        stt_latency_ms=row["stt_latency_ms"] if "stt_latency_ms" in keys else None,
+        retrieval_ms=row["retrieval_ms"] if "retrieval_ms" in keys else None,
+        llm_first_token_ms=row["llm_first_token_ms"] if "llm_first_token_ms" in keys else None,
+        first_audio_ms=row["first_audio_ms"] if "first_audio_ms" in keys else None,
+        total_turn_ms=row["total_turn_ms"] if "total_turn_ms" in keys else None,
+        evidence_score=row["evidence_score"] if "evidence_score" in keys else None,
+        evidence_sufficient=bool(row["evidence_sufficient"]) if "evidence_sufficient" in keys else True,
         created_at=row["created_at"],
     )
 
@@ -237,6 +246,7 @@ async def send_text_turn(conversation_id: str, payload: ConversationTurnIn) -> d
             detected_language=lang,
             retain_audio=retain_audio,
             retain_transcript=retain_transcript,
+            response_length=payload.response_length,
         )
     except (SarvamConfigurationError, SarvamServiceError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
@@ -333,6 +343,8 @@ def promote_turn_to_memory(
             "UPDATE conversation_turns SET promoted_fact_id = ? WHERE id = ?",
             (fact_id, turn_id),
         )
+        sync_fts_indexes(conn)
+        record_audit_event(conn, "turn_promoted", "companion_fact", fact_id, detail=fact_title)
         row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
         return CompanionFactOut(
             id=row["id"],
@@ -415,9 +427,11 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
     conv_id = str(uuid.uuid4())
     started_at = now_iso()
     language_code = comp["preferred_language"] or "te-IN"
+    response_length = "balanced"
     retain_audio = True
     retain_transcript = True
     endpointing_mode = "vad"
+    last_speech_end_t0: Optional[float] = None
 
     with get_db() as conn:
         conn.execute(
@@ -447,7 +461,11 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 await active_turn_task
         active_turn_task = None
 
-    async def handle_final_utterance(text: str, lang: str) -> None:
+    async def handle_final_utterance(
+        text: str,
+        lang: str,
+        stt_latency_ms: Optional[float] = None,
+    ) -> None:
         nonlocal active_turn_task
         await cancel_active_turn()
 
@@ -460,6 +478,8 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                     detected_language=lang or language_code,
                     retain_audio=retain_audio,
                     retain_transcript=retain_transcript,
+                    response_length=response_length,
+                    stt_latency_ms=stt_latency_ms,
                     on_state=lambda st: safe_send({"type": "state", "state": st}),
                     on_memories=lambda mems: safe_send({"type": "memories.retrieved", "items": mems}),
                     on_text_delta=lambda d: safe_send({"type": "assistant.delta", "text": d}),
@@ -473,6 +493,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                         }
                     ),
                 )
+                await safe_send({"type": "turn.metrics", **res["metrics"]})
                 await safe_send({"type": "turn.complete", **res})
                 await safe_send({"type": "state", "state": "listening"})
             except asyncio.CancelledError:
@@ -486,6 +507,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
         active_turn_task = asyncio.create_task(_run())
 
     async def read_saaras_loop(ws_client) -> None:
+        nonlocal last_speech_end_t0
         try:
             while True:
                 msg = await ws_client.recv()
@@ -495,16 +517,23 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                     lang = getattr(msg, "language", None) or language_code
                     await safe_send({"type": "transcript.partial", "text": text, "language": lang})
                 elif ev == "vad.speech_start":
+                    last_speech_end_t0 = None
                     if active_turn_task and not active_turn_task.done():
                         await cancel_active_turn()
                         await safe_send({"type": "interrupted"})
                 elif ev == "transcript.final":
                     text = (getattr(msg, "text", "") or "").strip()
                     lang = getattr(msg, "language", None) or language_code
+                    stt_ms = (
+                        round((time.perf_counter() - last_speech_end_t0) * 1000, 1)
+                        if last_speech_end_t0 is not None
+                        else None
+                    )
+                    last_speech_end_t0 = None
                     if text:
-                        await safe_send({"type": "transcript.final", "text": text, "language": lang})
+                        await safe_send({"type": "transcript.final", "text": text, "language": lang, "stt_latency_ms": stt_ms})
                         await safe_send({"type": "state", "state": "understanding"})
-                        await handle_final_utterance(text, lang)
+                        await handle_final_utterance(text, lang, stt_latency_ms=stt_ms)
                 elif ev == "error":
                     err_msg = getattr(msg, "message", "Realtime STT error")
                     is_fatal = bool(getattr(msg, "is_fatal", False))
@@ -576,10 +605,11 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
             raw = await websocket.receive_json()
             msg_type = raw.get("type")
 
-            if msg_type == "start":
+            if msg_type in ("start", "config"):
                 language_code = raw.get("language_code") or language_code
-                retain_audio = bool(raw.get("retain_audio", True))
-                retain_transcript = bool(raw.get("retain_transcript", True))
+                response_length = raw.get("response_length") or response_length
+                retain_audio = bool(raw.get("retain_audio", retain_audio))
+                retain_transcript = bool(raw.get("retain_transcript", retain_transcript))
                 with get_db() as conn:
                     conn.execute(
                         "UPDATE conversations SET language_code = ?, retain_audio = ?, retain_transcript = ? WHERE id = ?",
@@ -590,6 +620,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 if audio_b64:
                     await stt_ws.send_realtime_audio_input(RealtimeAudioInput(audio=audio_b64))
             elif msg_type == "speech_end" and stt_ws is not None:
+                last_speech_end_t0 = time.perf_counter()
                 await safe_send({"type": "state", "state": "transcribing"})
                 with contextlib.suppress(Exception):
                     await stt_ws.send_realtime_speech_end(RealtimeSpeechEnd())
@@ -597,6 +628,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
             elif msg_type == "text_turn":
                 text = (raw.get("text") or "").strip()
                 lang = raw.get("language_code") or language_code
+                response_length = raw.get("response_length") or response_length
                 if not settings.has_api_key:
                     await safe_send(
                         {

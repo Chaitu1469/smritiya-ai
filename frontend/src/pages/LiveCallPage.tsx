@@ -54,6 +54,16 @@ interface RetrievedCitation {
   provenance: string
 }
 
+interface TurnMetrics {
+  stt_latency_ms: number | null
+  retrieval_ms: number | null
+  llm_first_token_ms: number | null
+  first_audio_ms: number | null
+  total_turn_ms: number | null
+  evidence_score: number | null
+  evidence_sufficient: boolean
+}
+
 const STATE_LABELS: Record<CallState, string> = {
   connecting: 'Connecting to Sarvam Voice Pipeline...',
   waiting_permission: 'Waiting for Microphone Permission',
@@ -78,17 +88,23 @@ export function LiveCallPage() {
   const [conversationId, setConversationId] = useState('')
   const [callState, setCallState] = useState<CallState>('connecting')
   const [selectedLang, setSelectedLang] = useState('te-IN')
+  const [responseLength, setResponseLength] = useState<'concise' | 'balanced' | 'detailed'>('balanced')
+  const [autoVadEnabled, setAutoVadEnabled] = useState(true)
+  const [autoBargeInEnabled, setAutoBargeInEnabled] = useState(true)
   const [micMuted, setMicMuted] = useState(false)
   const [speakerMuted, setSpeakerMuted] = useState(false)
   const [retainAudio, setRetainAudio] = useState(true)
   const [retainTranscript, setRetainTranscript] = useState(true)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [waveBars, setWaveBars] = useState<number[]>(Array(24).fill(0.18))
+  const [audioEngine, setAudioEngine] = useState<'audioworklet' | 'scriptprocessor' | 'none'>('none')
+  const [sessionSeed, setSessionSeed] = useState(0)
 
   const [partialText, setPartialText] = useState('')
   const [streamingReply, setStreamingReply] = useState('')
   const [feed, setFeed] = useState<LiveFeedEntry[]>([])
   const [citations, setCitations] = useState<RetrievedCitation[]>([])
+  const [lastMetrics, setLastMetrics] = useState<TurnMetrics | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [typedInput, setTypedInput] = useState('')
 
@@ -96,6 +112,21 @@ export function LiveCallPage() {
   const micRef = useRef<ActivePcmMicStreamer | null>(null)
   const playerRef = useRef<RealtimePcmPlayer | null>(null)
   const timerRef = useRef<number | null>(null)
+  const callStateRef = useRef<CallState>('connecting')
+  const autoVadRef = useRef(true)
+  const autoBargeInRef = useRef(true)
+
+  useEffect(() => {
+    callStateRef.current = callState
+  }, [callState])
+
+  useEffect(() => {
+    autoVadRef.current = autoVadEnabled
+  }, [autoVadEnabled])
+
+  useEffect(() => {
+    autoBargeInRef.current = autoBargeInEnabled
+  }, [autoBargeInEnabled])
 
   useEffect(() => {
     let active = true
@@ -157,6 +188,7 @@ export function LiveCallPage() {
         JSON.stringify({
           type: 'start',
           language_code: companion.preferred_language || 'te-IN',
+          response_length: responseLength,
           retain_audio: retainAudio,
           retain_transcript: retainTranscript,
         }),
@@ -167,21 +199,41 @@ export function LiveCallPage() {
 
       setCallState('waiting_permission')
       try {
-        const mic = await startPcmMicStreamer(
-          (pcmB64) => {
+        const mic = await startPcmMicStreamer({
+          onPcmBase64: (pcmB64) => {
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'audio_input', audio: pcmB64 }))
             }
           },
-          (lvl) => {
+          onLevel: (lvl) => {
             setWaveBars((prev) => [...prev.slice(1), Math.max(0.14, lvl)])
           },
-        )
+          onSpeechStart: () => {
+            if (
+              autoBargeInRef.current &&
+              callStateRef.current === 'playing_audio' &&
+              ws.readyState === WebSocket.OPEN
+            ) {
+              player.interrupt()
+              ws.send(JSON.stringify({ type: 'interrupt' }))
+            }
+          },
+          onSpeechEnd: () => {
+            if (
+              autoVadRef.current &&
+              callStateRef.current === 'listening' &&
+              ws.readyState === WebSocket.OPEN
+            ) {
+              ws.send(JSON.stringify({ type: 'speech_end' }))
+            }
+          },
+        })
         if (!mounted) {
           await mic.stop()
           return
         }
         micRef.current = mic
+        setAudioEngine(mic.engine)
       } catch (micErr) {
         setErrorMessage(
           micErr instanceof Error
@@ -234,6 +286,16 @@ export function LiveCallPage() {
           player.interrupt()
           setStreamingReply('')
           setCallState('interrupted')
+        } else if (t === 'turn.metrics') {
+          setLastMetrics({
+            stt_latency_ms: (payload.stt_latency_ms as number | null) ?? null,
+            retrieval_ms: (payload.retrieval_ms as number | null) ?? null,
+            llm_first_token_ms: (payload.llm_first_token_ms as number | null) ?? null,
+            first_audio_ms: (payload.first_audio_ms as number | null) ?? null,
+            total_turn_ms: (payload.total_turn_ms as number | null) ?? null,
+            evidence_score: (payload.evidence_score as number | null) ?? null,
+            evidence_sufficient: Boolean(payload.evidence_sufficient ?? true),
+          })
         } else if (t === 'turn.complete') {
           const turn = payload.assistant_turn as { id?: string; text?: string; audio_provider?: string } | undefined
           if (turn?.text) {
@@ -276,7 +338,7 @@ export function LiveCallPage() {
       mounted = false
       void cleanupMediaAndSocket()
     }
-  }, [companionId, companion?.id])
+  }, [companionId, companion?.id, sessionSeed])
 
   const handleToggleMic = () => {
     const next = !micMuted
@@ -313,9 +375,36 @@ export function LiveCallPage() {
     }
     setFeed((prev) => [...prev, { id: `${Date.now()}-tu`, role: 'user', text: clean }])
     wsRef.current.send(
-      JSON.stringify({ type: 'text_turn', text: clean, language_code: selectedLang }),
+      JSON.stringify({
+        type: 'text_turn',
+        text: clean,
+        language_code: selectedLang,
+        response_length: responseLength,
+      }),
     )
     setTypedInput('')
+  }
+
+  const handleLanguageOrLengthUpdate = (nextLang: string, nextLen: 'concise' | 'balanced' | 'detailed') => {
+    setSelectedLang(nextLang)
+    setResponseLength(nextLen)
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'config',
+          language_code: nextLang,
+          response_length: nextLen,
+          retain_audio: retainAudio,
+          retain_transcript: retainTranscript,
+        }),
+      )
+    }
+  }
+
+  const handleReconnect = async () => {
+    setCallState('reconnecting')
+    await cleanupMediaAndSocket()
+    setSessionSeed((n) => n + 1)
   }
 
   const handleEndCall = async () => {
@@ -360,7 +449,7 @@ export function LiveCallPage() {
             </span>
             <select
               value={selectedLang}
-              onChange={(e) => setSelectedLang(e.target.value)}
+              onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
               aria-label="Conversation language"
               className="min-h-[38px] rounded-sm border border-brass/45 bg-walnut px-2.5 py-1 text-xs text-warmwhite"
             >
@@ -370,6 +459,28 @@ export function LiveCallPage() {
                 </option>
               ))}
             </select>
+            <select
+              value={responseLength}
+              onChange={(e) =>
+                handleLanguageOrLengthUpdate(
+                  selectedLang,
+                  e.target.value as 'concise' | 'balanced' | 'detailed',
+                )
+              }
+              aria-label="Response length"
+              className="min-h-[38px] rounded-sm border border-brass/45 bg-walnut px-2.5 py-1 text-xs text-warmwhite"
+            >
+              <option value="concise">Concise Reply</option>
+              <option value="balanced">Balanced Warmth</option>
+              <option value="detailed">Detailed Story</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => void handleReconnect()}
+              className="min-h-[38px] rounded-sm border border-brass/45 bg-midnight px-3 py-1 text-xs text-brass-soft hover:border-brass hover:text-warmwhite"
+            >
+              Reconnect
+            </button>
           </div>
         </div>
       </div>
@@ -495,6 +606,14 @@ export function LiveCallPage() {
 
           <div className="flex flex-wrap justify-center gap-4 pt-1 font-sans text-[11px] text-ivory/80">
             <label className="inline-flex items-center gap-1.5">
+              <input type="checkbox" checked={autoVadEnabled} onChange={(e) => setAutoVadEnabled(e.target.checked)} />
+              Auto silence send (VAD)
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input type="checkbox" checked={autoBargeInEnabled} onChange={(e) => setAutoBargeInEnabled(e.target.checked)} />
+              Auto voice interrupt
+            </label>
+            <label className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={retainAudio} onChange={(e) => setRetainAudio(e.target.checked)} />
               Retain AI turn audio
             </label>
@@ -503,6 +622,11 @@ export function LiveCallPage() {
               Retain conversation transcript
             </label>
           </div>
+          {audioEngine !== 'none' && (
+            <p className="font-sans text-[10px] uppercase tracking-[0.16em] text-ivory/65">
+              Mic capture: {audioEngine === 'audioworklet' ? 'AudioWorklet 16kHz PCM' : 'ScriptProcessor Fallback'}
+            </p>
+          )}
         </div>
 
         {/* Right Stage: Live Transcript, Grounded Memory Citations, and Keyboard Fallback */}
@@ -557,6 +681,11 @@ export function LiveCallPage() {
                 type="text"
                 value={typedInput}
                 onChange={(e) => setTypedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                  }
+                }}
                 aria-label="Send spoken prompt via text"
                 placeholder="Ask a follow-up question (e.g., Tell me about your childhood village)..."
                 className="min-h-[44px] flex-1 rounded-sm border border-brass/45 bg-midnight/85 px-3.5 py-2 font-sans text-sm text-warmwhite placeholder:text-ivory/60"
@@ -568,11 +697,16 @@ export function LiveCallPage() {
             </form>
           </div>
 
-          {/* Grounded Memories Retrieved for Current Turn */}
-          <div className="rounded-md border border-brass/30 bg-midnight/75 p-5 space-y-3">
-            <div className="flex items-center gap-2 font-sans text-xs font-semibold uppercase tracking-[0.16em] text-brass-soft">
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
-              <span>Memories Grounding Current Turn ({citations.length})</span>
+          {/* Grounded Memories Retrieved & Real Measured Latency */}
+          <div className="rounded-md border border-brass/30 bg-midnight/75 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-sans text-xs font-semibold uppercase tracking-[0.16em] text-brass-soft">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+                <span>Memories Grounding Current Turn ({citations.length})</span>
+              </div>
+              {lastMetrics && !lastMetrics.evidence_sufficient && (
+                <ArchiveLabel tone="burgundy">Low Match · Honest Uncertainty Guard Active</ArchiveLabel>
+              )}
             </div>
             {citations.length === 0 ? (
               <p className="font-sans text-xs text-ivory/75">
@@ -588,6 +722,33 @@ export function LiveCallPage() {
                 ))}
               </ul>
             )}
+
+            <div className="grid grid-cols-2 gap-2 border-t border-brass/20 pt-3 font-sans text-[11px] sm:grid-cols-4">
+              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
+                <p className="text-ivory/65">Memory RAG</p>
+                <p className="font-semibold tabular-nums text-warmwhite">
+                  {lastMetrics?.retrieval_ms != null ? `${lastMetrics.retrieval_ms} ms` : '—'}
+                </p>
+              </div>
+              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
+                <p className="text-ivory/65">105B 1st Token</p>
+                <p className="font-semibold tabular-nums text-warmwhite">
+                  {lastMetrics?.llm_first_token_ms != null ? `${lastMetrics.llm_first_token_ms} ms` : '—'}
+                </p>
+              </div>
+              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
+                <p className="text-ivory/65">1st Audio Chunk</p>
+                <p className="font-semibold tabular-nums text-warmwhite">
+                  {lastMetrics?.first_audio_ms != null ? `${lastMetrics.first_audio_ms} ms` : '—'}
+                </p>
+              </div>
+              <div className="rounded-sm bg-walnut/50 px-2.5 py-2">
+                <p className="text-ivory/65">Total Turn</p>
+                <p className="font-semibold tabular-nums text-warmwhite">
+                  {lastMetrics?.total_turn_ms != null ? `${lastMetrics.total_turn_ms} ms` : '—'}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

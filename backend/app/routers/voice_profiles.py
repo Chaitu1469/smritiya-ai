@@ -7,10 +7,14 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
-from ..database import get_db
+from ..database import get_db, record_audit_event
 from ..models import VoiceProfileOut, VoiceTestPhraseIn
 from ..services.sarvam_client import SarvamServiceError
-from ..services.storage_service import safe_unlink, save_validated_audio_upload
+from ..services.storage_service import (
+    compute_file_sha256,
+    safe_unlink,
+    save_validated_audio_upload,
+)
 from ..services.voice_cloning_service import (
     create_sarvam_voice_profile,
     delete_sarvam_voice_profile,
@@ -104,6 +108,7 @@ async def create_voice_profile(
     saved_path, safe_name, _mime, _size, duration_seconds = await save_validated_audio_upload(
         file, settings.voice_samples_dir, profile_id
     )
+    file_hash = compute_file_sha256(saved_path)
 
     try:
         quality = validate_voice_sample_quality(saved_path)
@@ -127,6 +132,20 @@ async def create_voice_profile(
     status = "pending_registration"
     error_message = ""
 
+    cid_val = companion_id.strip() or None
+    if file_hash:
+        with get_db() as conn:
+            dup = conn.execute(
+                "SELECT id, family_member_name FROM voice_profiles WHERE file_hash = ? AND COALESCE(companion_id, '') = COALESCE(?, '') AND status != 'revoked' LIMIT 1",
+                (file_hash, cid_val),
+            ).fetchone()
+            if dup:
+                safe_unlink(str(saved_path))
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Duplicate voice sample clip already linked to '{dup['family_member_name']}'.",
+                )
+
     if register_with_sarvam and settings.has_api_key and settings.content_studio_enabled and settings.voice_cloning_enabled:
         try:
             res = create_sarvam_voice_profile(saved_path, family_member_name.strip(), language_code)
@@ -141,18 +160,16 @@ async def create_voice_profile(
         status = "pending_registration"
         error_message = "Saved consent locally; Sarvam voice registration awaits SARVAM_API_KEY in .env."
 
-    cid_val = companion_id.strip() or None
-
     with get_db() as conn:
         conn.execute(
             """
             INSERT INTO voice_profiles (
                 id, companion_id, family_member_name, relationship, language_code, sarvam_voice_id,
-                reference_audio_path, reference_filename, reference_text, provider_metadata_json,
+                reference_audio_path, reference_filename, file_hash, reference_text, provider_metadata_json,
                 sample_duration_seconds, sample_quality_note,
                 consent_granted, consent_speaker_name, consent_rights_confirmed,
                 consent_statement, consent_granted_at, status, error_message, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 profile_id,
@@ -163,6 +180,7 @@ async def create_voice_profile(
                 sarvam_voice_id,
                 str(saved_path),
                 safe_name,
+                file_hash,
                 reference_text,
                 provider_meta_json,
                 measured_duration,
@@ -182,6 +200,14 @@ async def create_voice_profile(
                 "UPDATE companions SET voice_profile_id = ?, updated_at = ? WHERE id = ?",
                 (profile_id, now, cid_val),
             )
+        record_audit_event(
+            conn,
+            "voice_consent_recorded",
+            "voice_profile",
+            profile_id,
+            actor=speaker_name,
+            detail=f"Consent logged for {family_member_name.strip()} ({status})",
+        )
         row = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (profile_id,)).fetchone()
     return _row_to_profile(row)
 
@@ -337,6 +363,13 @@ def revoke_and_delete_voice_profile(profile_id: str) -> dict[str, object]:
             (now, remote_error, profile_id),
         )
         conn.execute("DELETE FROM voice_profiles WHERE id = ?", (profile_id,))
+        record_audit_event(
+            conn,
+            "voice_profile_revoked",
+            "voice_profile",
+            profile_id,
+            detail=f"Revoked consent and deleted voice profile '{row['family_member_name']}'",
+        )
 
     return {
         "revoked": True,

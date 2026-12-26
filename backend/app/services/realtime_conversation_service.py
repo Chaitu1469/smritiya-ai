@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import re
+import time
 import uuid
 import wave
 from datetime import datetime, timezone
@@ -24,7 +25,7 @@ from ..config import get_settings
 from ..database import get_db
 from .memory_retrieval_service import (
     build_companion_system_prompt,
-    retrieve_companion_memories,
+    retrieve_companion_memories_scored,
 )
 from .sarvam_client import format_sarvam_api_error, get_async_sarvam_client
 from .voice_bridge_service import DEFAULT_BULBUL_SPEAKER_BY_LANG
@@ -34,9 +35,55 @@ SUPPORTED_SPEECH_LANGS = {
     "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
 }
 
+RESPONSE_LENGTH_TOKENS = {
+    "concise": 180,
+    "balanced": 360,
+    "detailed": 640,
+}
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _log_api_usage(
+    service_key: str,
+    model: str,
+    operation: str,
+    companion_id: str,
+    conversation_id: str,
+    tokens_used: int = 0,
+    chars_used: int = 0,
+    latency_ms: Optional[float] = None,
+    success: bool = True,
+    error_message: str = "",
+) -> None:
+    try:
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO api_usage_records (
+                    id, service_key, model, operation, companion_id, conversation_id,
+                    tokens_used, chars_used, latency_ms, success, error_message, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()),
+                    service_key,
+                    model,
+                    operation,
+                    companion_id,
+                    conversation_id,
+                    int(tokens_used),
+                    int(chars_used),
+                    latency_ms,
+                    1 if success else 0,
+                    error_message[:500],
+                    now_iso(),
+                ),
+            )
+    except Exception:
+        pass
 
 
 def pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 22050) -> bytes:
@@ -201,6 +248,8 @@ async def generate_companion_turn(
     detected_language: str,
     retain_audio: bool = True,
     retain_transcript: bool = True,
+    response_length: str = "balanced",
+    stt_latency_ms: Optional[float] = None,
     on_state: Optional[Callable[[str], Coroutine[Any, Any, None]]] = None,
     on_memories: Optional[Callable[[list[dict[str, Any]]], Coroutine[Any, Any, None]]] = None,
     on_text_delta: Optional[Callable[[str], Coroutine[Any, Any, None]]] = None,
@@ -209,11 +258,13 @@ async def generate_companion_turn(
     """
     Execute one faithful companion turn:
     1. Record user utterance in DB (if retain_transcript).
-    2. Retrieve memories strictly for `companion_id`.
+    2. Retrieve memories strictly for `companion_id` via FTS5 + lexical + provenance scoring.
     3. Stream reply from `sarvam-105b-conversations`.
     4. Synthesize speech via selected `voice_mode` (`cloned_voice` vs explicitly labeled `bulbul_preset`).
+    5. Persist genuine per-stage measured latencies and usage telemetry.
     """
     settings = get_settings()
+    turn_t0 = time.perf_counter()
     clean_user = (user_text or "").strip()
     if not clean_user:
         raise ValueError("Empty user utterance.")
@@ -222,7 +273,9 @@ async def generate_companion_turn(
         await on_state("retrieving_memories")
 
     with get_db() as conn:
-        companion, retrieved = retrieve_companion_memories(conn, companion_id, clean_user, limit=8)
+        companion, retrieved, ret_metrics = retrieve_companion_memories_scored(
+            conn, companion_id, clean_user, limit=8
+        )
         voice_profile = None
         if companion.get("voice_profile_id"):
             vp = conn.execute(
@@ -251,10 +304,21 @@ async def generate_companion_turn(
                 """
                 INSERT INTO conversation_turns (
                     id, conversation_id, companion_id, turn_index, speaker_role,
-                    text, detected_language, audio_path, audio_provider, is_ai_generated, created_at
-                ) VALUES (?, ?, ?, ?, 'user', ?, ?, '', 'user_mic', 0, ?)
+                    text, detected_language, audio_path, audio_provider, is_ai_generated,
+                    stt_latency_ms, retrieval_ms, created_at
+                ) VALUES (?, ?, ?, ?, 'user', ?, ?, '', 'user_mic', 0, ?, ?, ?)
                 """,
-                (user_turn_id, conversation_id, companion_id, next_idx, clean_user, detected_language, user_created_at),
+                (
+                    user_turn_id,
+                    conversation_id,
+                    companion_id,
+                    next_idx,
+                    clean_user,
+                    detected_language,
+                    stt_latency_ms,
+                    ret_metrics["retrieval_ms"],
+                    user_created_at,
+                ),
             )
 
     if on_memories:
@@ -278,7 +342,13 @@ async def generate_companion_turn(
     if target_lang not in SUPPORTED_SPEECH_LANGS:
         target_lang = "en-IN"
 
-    system_prompt = build_companion_system_prompt(companion, retrieved, target_lang)
+    system_prompt = build_companion_system_prompt(
+        companion,
+        retrieved,
+        target_lang,
+        response_length=response_length,
+        evidence_sufficient=bool(ret_metrics["evidence_sufficient"]),
+    )
     chat_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
     for r in reversed(recent_rows):
         role = "user" if r["speaker_role"] == "user" else "assistant"
@@ -290,13 +360,17 @@ async def generate_companion_turn(
 
     reply_chunks: list[str] = []
     usage_tokens = 0
+    llm_t0 = time.perf_counter()
+    llm_first_token_ms: Optional[float] = None
+    max_tok = RESPONSE_LENGTH_TOKENS.get(response_length, 360)
+    conv_model = settings.conversation_model or "sarvam-105b-conversations"
     try:
         async_client = get_async_sarvam_client()
         stream = await async_client.chat.completions_v2(
-            model=settings.conversation_model or "sarvam-105b-conversations",
+            model=conv_model,
             messages=chat_messages,
             temperature=0.55,
-            max_tokens=450,
+            max_tokens=max_tok,
             stream=True,
         )
         async for chunk in stream:
@@ -305,6 +379,8 @@ async def generate_companion_turn(
                 delta = getattr(choices[0], "delta", None)
                 piece = getattr(delta, "content", None) or ""
                 if piece:
+                    if llm_first_token_ms is None:
+                        llm_first_token_ms = round((time.perf_counter() - llm_t0) * 1000, 1)
                     reply_chunks.append(piece)
                     if on_text_delta:
                         await on_text_delta(piece)
@@ -312,7 +388,18 @@ async def generate_companion_turn(
             if usage and getattr(usage, "total_tokens", None):
                 usage_tokens = int(usage.total_tokens)
     except Exception as exc:
-        raise format_sarvam_api_error(exc, "Sarvam 105B Conversations") from exc
+        err = format_sarvam_api_error(exc, "Sarvam 105B Conversations")
+        _log_api_usage(
+            "sarvam_105b",
+            conv_model,
+            "chat.completions_v2",
+            companion_id,
+            conversation_id,
+            latency_ms=round((time.perf_counter() - llm_t0) * 1000, 1),
+            success=False,
+            error_message=str(err),
+        )
+        raise err from exc
 
     reply_text = "".join(reply_chunks).strip()
     if not reply_text:
@@ -321,10 +408,30 @@ async def generate_companion_turn(
     if not usage_tokens:
         usage_tokens = max(1, (len(system_prompt) + len(clean_user) + len(reply_text)) // 4)
 
+    _log_api_usage(
+        "sarvam_105b",
+        conv_model,
+        "chat.completions_v2",
+        companion_id,
+        conversation_id,
+        tokens_used=usage_tokens,
+        latency_ms=round((time.perf_counter() - llm_t0) * 1000, 1),
+        success=True,
+    )
+
     # Synthesize speech strictly following companion voice configuration
     voice_mode = companion.get("voice_mode") or "cloned_voice"
     audio_provider = "none"
     wav_bytes = b""
+    tts_t0 = time.perf_counter()
+    first_audio_ms: Optional[float] = None
+
+    async def _wrapped_audio_chunk(b64: str, sr: int, prov: str) -> None:
+        nonlocal first_audio_ms
+        if first_audio_ms is None:
+            first_audio_ms = round((time.perf_counter() - tts_t0) * 1000, 1)
+        if on_audio_chunk:
+            await on_audio_chunk(b64, sr, prov)
 
     if voice_mode == "cloned_voice":
         if not voice_profile or not (voice_profile.get("consent_granted") and voice_profile.get("consent_rights_confirmed")):
@@ -339,21 +446,69 @@ async def generate_companion_turn(
             )
         if on_state:
             await on_state("generating_cloned_speech")
-        wav_bytes, _sr = await _synthesize_cloned_ws_turn(
-            text=reply_text,
-            sarvam_voice_id=voice_profile["sarvam_voice_id"],
-            target_language=target_lang,
-            on_audio_chunk=on_audio_chunk,
-        )
+        try:
+            wav_bytes, _sr = await _synthesize_cloned_ws_turn(
+                text=reply_text,
+                sarvam_voice_id=voice_profile["sarvam_voice_id"],
+                target_language=target_lang,
+                on_audio_chunk=_wrapped_audio_chunk,
+            )
+        except Exception as tts_exc:
+            _log_api_usage(
+                "content_studio_ivc",
+                "voice-cloning-ws",
+                "voices/clone/ws",
+                companion_id,
+                conversation_id,
+                chars_used=len(reply_text),
+                latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
+                success=False,
+                error_message=str(tts_exc),
+            )
+            raise
         audio_provider = "content-studio-ivc"
+        _log_api_usage(
+            "content_studio_ivc",
+            "voice-cloning-ws",
+            "voices/clone/ws",
+            companion_id,
+            conversation_id,
+            chars_used=len(reply_text),
+            latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
+            success=True,
+        )
     elif voice_mode == "bulbul_preset":
         if on_state:
             await on_state("generating_cloned_speech")
-        wav_bytes, _sr, audio_provider = await _synthesize_bulbul_ws_turn(
-            text=reply_text,
-            target_language=target_lang,
-            speaker=companion.get("bulbul_speaker") or "",
-            on_audio_chunk=on_audio_chunk,
+        try:
+            wav_bytes, _sr, audio_provider = await _synthesize_bulbul_ws_turn(
+                text=reply_text,
+                target_language=target_lang,
+                speaker=companion.get("bulbul_speaker") or "",
+                on_audio_chunk=_wrapped_audio_chunk,
+            )
+        except Exception as tts_exc:
+            _log_api_usage(
+                "bulbul_tts",
+                "bulbul-ws",
+                "text-to-speech/ws",
+                companion_id,
+                conversation_id,
+                chars_used=len(reply_text),
+                latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
+                success=False,
+                error_message=str(tts_exc),
+            )
+            raise
+        _log_api_usage(
+            "bulbul_tts",
+            audio_provider,
+            "text-to-speech/ws",
+            companion_id,
+            conversation_id,
+            chars_used=len(reply_text),
+            latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
+            success=True,
         )
     else:
         audio_provider = "none"
@@ -367,6 +522,7 @@ async def generate_companion_turn(
         out_path.write_bytes(wav_bytes)
         saved_audio_path = str(out_path)
 
+    total_turn_ms = round((time.perf_counter() - turn_t0) * 1000, 1)
     mem_ids = [m["id"] for m in retrieved]
     unknown_ack = _detect_unknown_acknowledgment(reply_text)
     assistant_turn_idx = next_idx + (1 if retain_transcript else 0)
@@ -378,8 +534,10 @@ async def generate_companion_turn(
                 INSERT INTO conversation_turns (
                     id, conversation_id, companion_id, turn_index, speaker_role,
                     text, detected_language, audio_path, audio_provider, is_ai_generated,
-                    retrieved_memory_ids_json, unknown_acknowledged, created_at
-                ) VALUES (?, ?, ?, ?, 'companion', ?, ?, ?, ?, 1, ?, ?, ?)
+                    retrieved_memory_ids_json, unknown_acknowledged,
+                    stt_latency_ms, retrieval_ms, llm_first_token_ms, first_audio_ms,
+                    total_turn_ms, evidence_score, evidence_sufficient, created_at
+                ) VALUES (?, ?, ?, ?, 'companion', ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     assistant_turn_id,
@@ -392,6 +550,13 @@ async def generate_companion_turn(
                     audio_provider,
                     json.dumps(mem_ids),
                     1 if unknown_ack else 0,
+                    stt_latency_ms,
+                    ret_metrics["retrieval_ms"],
+                    llm_first_token_ms,
+                    first_audio_ms,
+                    total_turn_ms,
+                    ret_metrics["evidence_score"],
+                    1 if ret_metrics["evidence_sufficient"] else 0,
                     assistant_created_at,
                 ),
             )
@@ -408,8 +573,19 @@ async def generate_companion_turn(
             (assistant_created_at, assistant_created_at, companion_id),
         )
 
+    measured_metrics = {
+        "stt_latency_ms": stt_latency_ms,
+        "retrieval_ms": ret_metrics["retrieval_ms"],
+        "llm_first_token_ms": llm_first_token_ms,
+        "first_audio_ms": first_audio_ms,
+        "total_turn_ms": total_turn_ms,
+        "evidence_score": ret_metrics["evidence_score"],
+        "evidence_sufficient": ret_metrics["evidence_sufficient"],
+    }
+
     return {
         "user_turn_id": user_turn_id,
+        "metrics": measured_metrics,
         "assistant_turn": {
             "id": assistant_turn_id,
             "conversation_id": conversation_id,
@@ -428,6 +604,7 @@ async def generate_companion_turn(
             "retrieved_memory_ids": mem_ids,
             "unknown_acknowledged": unknown_ack,
             "promoted_fact_id": "",
+            **measured_metrics,
             "created_at": assistant_created_at,
         },
         "usage": {

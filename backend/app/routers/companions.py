@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
-from ..database import get_db
+from ..database import get_db, record_audit_event, sync_fts_indexes
 from ..models import (
     CompanionFactCreateIn,
     CompanionFactOut,
@@ -205,6 +205,14 @@ async def create_companion(
         )
         if vp_id:
             conn.execute("UPDATE voice_profiles SET companion_id = ? WHERE id = ?", (cid, vp_id))
+        record_audit_event(
+            conn,
+            "companion_created",
+            "companion",
+            cid,
+            actor=authorizer,
+            detail=f"Created companion '{clean_name}' (voice_mode={voice_mode}, deceased={is_deceased})",
+        )
         row = conn.execute("SELECT * FROM companions WHERE id = ?", (cid,)).fetchone()
         return _row_to_companion(conn, row)
 
@@ -308,6 +316,14 @@ def delete_companion(companion_id: str) -> dict[str, object]:
             (companion_id,),
         ).fetchall()
         conn.execute("DELETE FROM companions WHERE id = ?", (companion_id,))
+        sync_fts_indexes(conn)
+        record_audit_event(
+            conn,
+            "companion_deleted",
+            "companion",
+            companion_id,
+            detail=f"Permanently deleted companion '{row['name']}' and associated isolated records",
+        )
 
     safe_unlink(photo_path)
     for r in fact_media:
@@ -368,6 +384,7 @@ def create_companion_fact(companion_id: str, payload: CompanionFactCreateIn) -> 
                 now,
             ),
         )
+        sync_fts_indexes(conn)
         row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
     return _row_to_fact(row)
 
@@ -418,6 +435,7 @@ async def create_companion_fact_with_photo(
                 now,
             ),
         )
+        sync_fts_indexes(conn)
         row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
     return _row_to_fact(row)
 
@@ -467,6 +485,7 @@ def update_companion_fact(
             f"UPDATE companion_facts SET {', '.join(sets)} WHERE id = ? AND companion_id = ?",
             params,
         )
+        sync_fts_indexes(conn)
         updated = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
     return _row_to_fact(updated)
 
@@ -485,4 +504,5 @@ def delete_companion_fact(companion_id: str, fact_id: str) -> dict[str, object]:
             "DELETE FROM companion_facts WHERE id = ? AND companion_id = ?",
             (fact_id, companion_id),
         )
+        sync_fts_indexes(conn)
     return {"deleted": True, "fact_id": fact_id}

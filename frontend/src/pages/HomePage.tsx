@@ -17,9 +17,16 @@ import {
   fetchCompanions,
   fetchConversations,
   fetchMemories,
+  fetchWorkspaceSummary,
 } from '../lib/api'
 import { getLanguageLabel } from '../lib/languages'
-import type { CapabilitiesStatus, Companion, Conversation, Memory } from '../types'
+import type {
+  CapabilitiesStatus,
+  Companion,
+  Conversation,
+  Memory,
+  WorkspaceSummary,
+} from '../types'
 import { ErrorAlert, StatusBanner } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 import { EditorialDivider } from '../components/archive/EditorialDivider'
@@ -51,6 +58,7 @@ export function HomePage({ capabilities }: HomePageProps) {
   const [companions, setCompanions] = useState<Companion[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
   const [conversations, setConversations] = useState<Conversation[]>([])
+  const [summary, setSummary] = useState<WorkspaceSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -58,14 +66,16 @@ export function HomePage({ capabilities }: HomePageProps) {
     setLoading(true)
     setError('')
     try {
-      const [comps, mems, convs] = await Promise.all([
+      const [comps, mems, convs, sum] = await Promise.all([
         fetchCompanions(),
         fetchMemories(),
         fetchConversations(),
+        fetchWorkspaceSummary().catch(() => null),
       ])
       setCompanions(comps)
       setMemories(mems)
       setConversations(convs)
+      setSummary(sum && typeof sum === 'object' && 'storage' in sum ? sum : null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load family library.')
     } finally {
@@ -282,7 +292,7 @@ export function HomePage({ capabilities }: HomePageProps) {
               </div>
 
               <div className="space-y-4 text-center md:col-span-7 md:pl-4 md:text-left">
-                <ArchiveLabel tone="brass">Family Voice Library · Empty</ArchiveLabel>
+                <ArchiveLabel tone="brass">Your family memory archive starts here.</ArchiveLabel>
                 <div className="space-y-2">
                   <h3 className="font-serif text-3xl font-semibold text-ink sm:text-[2.1rem]">
                     No family voice companions created yet
@@ -476,6 +486,51 @@ export function HomePage({ capabilities }: HomePageProps) {
           </div>
         </div>
       </section>
+
+      {summary && (
+        <section className="band-ivory border-t border-warmborder py-8">
+          <div className="archive-container grid gap-6 md:grid-cols-3">
+            <div className="memoir-sheet p-5 space-y-1.5">
+              <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                Local Archive Storage
+              </p>
+              <p className="font-serif text-2xl font-semibold text-ink tabular-nums">
+                {summary.storage.total_bytes >= 1024 * 1024
+                  ? `${(summary.storage.total_bytes / (1024 * 1024)).toFixed(2)} MB`
+                  : `${(summary.storage.total_bytes / 1024).toFixed(1)} KB`}{' '}
+                ({summary.storage.total_files} files)
+              </p>
+              <Link to="/settings" className="inline-block font-sans text-xs font-semibold text-terracotta-dark hover:underline">
+                View storage &amp; API health →
+              </Link>
+            </div>
+
+            <div className="memoir-sheet p-5 space-y-1.5">
+              <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                Pending Family Contributions
+              </p>
+              <p className="font-serif text-2xl font-semibold text-ink tabular-nums">
+                {summary.counts.pending_contributions} awaiting review
+              </p>
+              <Link to="/family" className="inline-block font-sans text-xs font-semibold text-terracotta-dark hover:underline">
+                Review family submissions →
+              </Link>
+            </div>
+
+            <div className="memoir-sheet p-5 space-y-1.5">
+              <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                Pending Voice Registrations
+              </p>
+              <p className="font-serif text-2xl font-semibold text-ink tabular-nums">
+                {summary.counts.pending_voice_profiles} profile(s)
+              </p>
+              <Link to="/companions" className="inline-block font-sans text-xs font-semibold text-terracotta-dark hover:underline">
+                Manage Voice Library →
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

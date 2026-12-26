@@ -31,6 +31,19 @@
     accent-color: #26352B;
   }
 
+  /* Modern Web Guidance: modal top-layer scroll containment without locking html/body overflow */
+  dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(33, 26, 23, 0.78);
+    backdrop-filter: blur(4px);
+  }
+
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
@@ -223,7 +236,19 @@
   }
 
   .input-field {
-    @apply w-full min-h-[44px] rounded-md border border-inputborder bg-paper px-3.5 py-2.5 font-sans text-sm text-ink placeholder:text-ink-muted transition focus:border-terracotta-dark focus:bg-paper;
+    @apply w-full min-h-[44px] rounded-md border border-inputborder bg-paper px-3.5 py-2.5 font-sans text-base sm:text-sm text-ink placeholder:text-ink-muted transition focus:border-terracotta-dark focus:bg-paper;
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
   }
 }
 

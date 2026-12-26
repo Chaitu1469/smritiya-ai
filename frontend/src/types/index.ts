@@ -143,6 +143,13 @@ export interface ConversationTurn {
   retrieved_memory_ids: string[]
   unknown_acknowledged: boolean
   promoted_fact_id: string
+  stt_latency_ms?: number | null
+  retrieval_ms?: number | null
+  llm_first_token_ms?: number | null
+  first_audio_ms?: number | null
+  total_turn_ms?: number | null
+  evidence_score?: number | null
+  evidence_sufficient?: boolean
   created_at: string
 }
 
@@ -229,4 +236,210 @@ export interface CapabilitiesStatus {
       detail: string
     }
   >
+}
+
+export interface FamilyEvent {
+  id: string
+  companion_id: string | null
+  companion_name: string
+  memory_id: string | null
+  title: string
+  event_type: string
+  event_date: string
+  approximate_date: string
+  location: string
+  description: string
+  participants: string[]
+  source_reference: string
+  created_at: string
+  updated_at: string
+}
+
+export interface MemoryContribution {
+  id: string
+  companion_id: string
+  companion_name: string
+  contributor_name: string
+  contributor_relation: string
+  contribution_type: string
+  title: string
+  content: string
+  important_date: string
+  media_url: string | null
+  media_filename: string
+  consent_confirmed: boolean
+  status: 'pending' | 'approved' | 'rejected'
+  review_note: string
+  promoted_fact_id: string
+  created_at: string
+  updated_at: string
+}
+
+export interface FamilyRelationship {
+  id: string
+  companion_id: string | null
+  source_kind: string
+  source_id: string
+  source_label: string
+  relation_label: string
+  target_kind: string
+  target_id: string
+  target_label: string
+  notes: string
+  created_at: string
+}
+
+export interface GraphNode {
+  id: string
+  kind: string
+  label: string
+  subtitle: string
+}
+
+export interface GraphEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+}
+
+export interface FamilyGraphData {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  relationships: FamilyRelationship[]
+}
+
+export interface MemoryAsset {
+  id: string
+  companion_id: string | null
+  memory_id: string | null
+  fact_id: string | null
+  asset_kind: string
+  title: string
+  caption: string
+  person_tags: string[]
+  event_label: string
+  file_url: string
+  file_name: string
+  mime_type: string
+  file_size_bytes: number
+  width: number | null
+  height: number | null
+  captured_at: string
+  camera_model: string
+  created_at: string
+}
+
+export interface UserJournal {
+  id: string
+  companion_id: string | null
+  companion_name: string
+  title: string
+  audio_url: string | null
+  audio_filename: string
+  duration_seconds: number | null
+  spoken_language: string
+  transcript: string
+  reflection_notes: string
+  transcription_status: string
+  transcription_error: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AuditEvent {
+  id: string
+  event_type: string
+  entity_type: string
+  entity_id: string
+  actor: string
+  detail: string
+  created_at: string
+}
+
+export interface ServiceHealthCheck {
+  id: string
+  service_key: string
+  status: string
+  latency_ms: number | null
+  detail: string
+  checked_at: string
+}
+
+export interface ApiUsageRecord {
+  id: string
+  service_key: string
+  model: string
+  operation: string
+  companion_id: string
+  conversation_id: string
+  tokens_used: number
+  chars_used: number
+  latency_ms: number | null
+  success: boolean | number
+  error_message: string
+  created_at: string
+}
+
+export interface StorageSummary {
+  total_bytes: number
+  total_files: number
+  by_category: Record<string, { bytes: number; files: number }>
+}
+
+export interface WorkspaceSummary {
+  counts: {
+    companions: number
+    memories: number
+    companion_facts: number
+    family_events: number
+    pending_contributions: number
+    pending_voice_profiles: number
+    legacy_messages: number
+    journals: number
+  }
+  storage: StorageSummary
+  pending_contributions: Array<{
+    id: string
+    companion_id: string
+    companion_name: string
+    contributor_name: string
+    title: string
+    contribution_type: string
+    created_at: string
+  }>
+  recent_contributions: Array<{
+    id: string
+    companion_id: string
+    companion_name: string
+    contributor_name: string
+    title: string
+    status: string
+    created_at: string
+  }>
+  pending_voice_profiles: Array<{
+    id: string
+    family_member_name: string
+    status: string
+    error_message: string
+    created_at: string
+  }>
+  service_health: ServiceHealthCheck[]
+}
+
+export interface SettingsState {
+  sarvam_api_configured: boolean
+  masked_api_key: string
+  sarvam_base_url: string
+  models: { stt: string; conversation: string; story: string }
+  storage: StorageSummary
+  preferences: {
+    retain_conversation_audio: boolean
+    retain_conversation_transcripts: boolean
+    default_response_length: 'concise' | 'balanced' | 'detailed'
+    default_language: string
+    auto_vad_enabled: boolean
+  }
+  service_health: ServiceHealthCheck[]
+  recent_usage: ApiUsageRecord[]
 }

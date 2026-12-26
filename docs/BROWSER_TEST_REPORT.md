@@ -34,3 +34,18 @@ All 7 routes (`/`, `/record`, `/memories/:id`, `/voice-bridge/:id`, `/vault`, `/
   5. **Conversation History (`/conversations`)** — Verified logged test session rendered cleanly across desktop and mobile and deleted cleanly via confirm dialog.
   6. **Digital Legacy (`/legacy`)** — Verified sealing milestone keepsake (`"For Your 25th Birthday"`, `POST /api/legacy -> 201`) across desktop (`docs/screenshots/legacy.png`) and mobile (`380.8px <= 390px`), followed by clean deletion (`0` kept test rows).
   7. **Privacy & Stewardship (`/privacy`) & Clean Home (`/`)** — Verified voice profile and companion revocation/deletion returning `/` cleanly to `0` companions and `0` memories.
+
+
+## Run 4 — Production-Grade Platform Upgrade E2E Verification (Dec 26, 2026)
+
+- **Origin tested:** `http://localhost:5173` (host-verified via `BROWSER_HOST_FACTS`, `0` blocked origins).
+- **Viewports checked:** Desktop (`1440×900`, `body` width `1430.4px`) and Mobile (`390×844`, `body` width `380.8px`) with zero horizontal overflow across all checked screens.
+- **New & Upgraded Platform Workflows Verified Live:**
+  1. **Home (`/`) & Navigation (`docs/screenshots/home.png`):** Verified `"Your family memory archive starts here."`, Local Archive Storage meter, compact `"Archive & Care"` popover menu, and responsive mobile drawer (`390×844`).
+  2. **Voice Library (`/companions`) & Wizard (`/companions/new`):** Verified full companion lifecycle with real photo & `0:06` WAV upload, honest `"Consent Saved · Awaiting Key"`, and filterable directory.
+  3. **Family Memory Timeline (`/timeline`, `docs/screenshots/timeline.png`):** Created, verified, and cleanly deleted `"Kazipet Station Opening"` (`career`, `1968-07-01`, `"Kazipet"`).
+  4. **Family Connections & Graph (`/family`, `docs/screenshots/family-graph.png`):** Verified live SVG graph updates (`Thatha Rao -> worked_at -> Kazipet`, `3 nodes · 1 link`) and Contribution Steward Review (`Submit -> Approve into Archive -> Cleanup`).
+  5. **Memory Vault Photo-to-Memory EXIF & Voice Journal (`/vault`):** Uploaded PNG photo (`160×160px` extracted cleanly), saved Voice Journal with `0:06` WAV playback, confirmed honest Saaras `SARVAM_API_KEY` alert on Transcribe without fabricated output, and deleted test items cleanly.
+  6. **Call Hub (`/call`) & Live Call Studio (`/call/:companionId`):** Verified AudioWorklet + VAD controls (`Auto silence send`, `Auto voice interrupt`, `Balanced Warmth` response length, `Reconnect`, latency telemetry `—`), ended call, and deleted test session.
+  7. **Settings & Service Health Registry (`/settings`, `docs/screenshots/settings-health.png`):** Verified `"SARVAM_API_KEY: Not configured"`, real byte/file storage breakdown, and executed **`Verify Sarvam Connectivity`** confirming all 4 services report honest `not configured` rather than false Healthy status.
+  8. **Privacy Audit Trail & Data Export (`/privacy` -> `/`):** Verified `11` audit events logged cleanly, confirmed `/api/privacy/export` link, revoked test voice & companion profiles, and verified `/` returned to `0` companions and `0.0 KB (0 files)`.

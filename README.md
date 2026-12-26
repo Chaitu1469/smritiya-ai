@@ -11,14 +11,15 @@
 
 ## 1. Core Modules Built
 
-1. **Family Voice Library (`/`):** Manage unlimited independent family profiles with real uploaded photographs, relationship badges, language preferences, voice clone status, memory counts, conversation counts, and empty states without fabricated profiles.
-2. **Guided 6-Step Companion Creator (`/companions/new`):** Step-by-step workflow for Person Details (including memorial safeguard for loved ones who have passed), Voice Sample upload & duration/RMS validation, Sarvam Voice Creation (`POST /voices/create`) + Cloned Test Phrase (`POST /voices/clone`), Initial Memories, Documented Consent & Rights, and Profile Creation.
-3. **Full-Screen Real-Time AI Calling Experience (`/call/:companionId`):** Dedicated acoustic sanctuary streaming `16 kHz linear16` PCM audio via `Saaras Realtime WS` -> strictly isolated memory retrieval -> `sarvam-105b-conversations` streaming -> `wss://api.sarvam.ai/voices/clone/ws` gapless `22.05 kHz` audio playback with explicit live state tracking, barge-in interruption, accessible text input, memory provenance citations, and AI disclosures.
-4. **Individual Memory Intelligence (`/companions/:id`):** Strictly separated per-companion memory store (`WHERE companion_id = ?`) categorizing childhood stories, traditions/recipes, life lessons, favorite sayings, verified facts, authentic photographs, and original audio recordings.
-5. **Family Memory Vault & Audio Studio (`/vault`, `/record`, `/memories/:id`, `/voice-bridge/:id`):** Capture `16 kHz WAV` recordings directly, transcribe with `saaras:v4`, extract structured truths vs. AI interpretations vs. unknown details with `sarvam-105b`, bridge stories across 12 supported Indian languages + English, filter/search, and export Markdown/JSON.
-6. **Conversation History & Approval Gate (`/conversations`):** Review transcripts and retained audio turns per companion, export transcripts, delete logs, and require explicit human **Approve as Permanent Memory** consent before promoting conversation snippets into the archive.
-7. **Digital Legacy (`/legacy`):** Consent-locked future milestone letters and voice blessings (Birthdays, Weddings, Graduations, Anniversaries, Family Milestones) with delivery conditions and revocation controls.
-8. **Privacy & Governance (`/privacy`):** Local storage isolation (`originals/`, `voice_samples/`, `photos/`, `conversations/`, `legacy/`, `generated/`), server-side `SARVAM_API_KEY` handling, sample revocation (`DELETE /voices/delete/{id}`), and companion deletion cleanup.
+1. **Family Voice Library (`/` & `/companions`):** Manage independent family profiles with real uploaded photographs, lifecycle status filters (`Active`, `Consent Saved`, `Failed`, `Bulbul Preset`), voice test playback, storage breakdown, pending review widgets, and clean empty states without fabricated profiles.
+2. **Guided 6-Step Companion Creator (`/companions/new`):** Step-by-step workflow for Person Details (including memorial safeguard for loved ones who have passed), Voice Sample upload & duration/RMS/SHA-256 validation, Sarvam Voice Creation (`POST /voices/create`) + Cloned Test Phrase (`POST /voices/clone`), Initial Memories, Documented Consent & Rights, and Profile Creation.
+3. **Live Call Hub & Acoustic Calling Studio (`/call`, `/call/:companionId`):** AudioWorklet `16 kHz linear16` PCM capture (with ScriptProcessor fallback) + energy VAD silence detection & auto barge-in -> `Saaras Realtime WS` -> hybrid **SQLite FTS5** memory retrieval -> `sarvam-105b-conversations` streaming -> `wss://api.sarvam.ai/voices/clone/ws` gapless `22.05 kHz` audio playback with configurable response length, measured turn latencies (`—` when no live calls executed), reconnect recovery, and persistent AI disclosure.
+4. **Individual Memory Intelligence (`/companions/:id`):** Strictly separated per-companion memory store (`WHERE companion_id = ?`) backed by FTS5 full-text indexes and provenance-weighted evidence checks.
+5. **Family Memory Vault, Photo EXIF & Emotional Voice Journal (`/vault`, `/record`, `/memories/:id`, `/voice-bridge/:id`):** Record `16 kHz WAV` stories, extract truths vs. AI interpretations with `sarvam-105b`, bridge stories across 12 languages, upload photographs with genuine PNG/JPEG dimension & EXIF extraction, and save/transcribe personal reflection journals.
+6. **Family Memory Timeline (`/timeline`) & Connections Graph (`/family`):** Chronological milestone archive (`birthday`, `marriage`, `career`, `festival`, etc.) with inline edits, contributor review queue (`Approve into Archive` / `Decline`), and interactive SVG Family Memory Graph.
+7. **Conversation History & Approval Gate (`/conversations`):** Review transcripts and retained audio turns per companion, export transcripts, delete logs, and require explicit human **Approve as Permanent Memory** consent before promoting conversation snippets into the archive.
+8. **Digital Legacy (`/legacy`):** Consent-locked future milestone letters and voice blessings with delivery conditions and revocation controls.
+9. **Privacy, Audit Log & Service Health Settings (`/privacy`, `/settings`):** Local directory & SHA-256 isolation, full JSON archive export (`/api/privacy/export`), immutable consent/deletion audit trail, retention settings, masked backend key status, and live connectivity verification probes (never marking unprobed services Healthy).
 
 ---
 
@@ -28,7 +29,7 @@
 - [Sarvam API Integrations](docs/API_INTEGRATIONS.md)
 - [API Verification Record](docs/API_VERIFICATION.md)
 - [Capabilities Matrix](docs/CAPABILITIES.md)
-- [Privacy & Ethical Stewardship](docs/PRIVACY.md)
+- [Privacy, Consent & Ethical Stewardship](docs/PRIVACY_AND_CONSENT.md)
 - [Testing Report](docs/TESTING.md)
 - [Browser Test Report](docs/BROWSER_TEST_REPORT.md)
 - [Known Issues & Limitations](docs/KNOWN_ISSUES.md)

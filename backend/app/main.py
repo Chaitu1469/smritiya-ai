@@ -8,9 +8,11 @@ from .routers import (
     call_companion,
     companions,
     conversations,
+    journals,
     legacy,
     memories,
     system,
+    timeline_family,
     voice_bridge,
     voice_profiles,
 )
@@ -49,6 +51,8 @@ def create_app() -> FastAPI:
     app.include_router(call_companion.router)
     app.include_router(conversations.router)
     app.include_router(legacy.router)
+    app.include_router(timeline_family.router)
+    app.include_router(journals.router)
     return app
 
 

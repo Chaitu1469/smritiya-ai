@@ -208,6 +208,7 @@ class ConversationCreateIn(BaseModel):
 class ConversationTurnIn(BaseModel):
     text: str
     language_code: Optional[str] = None
+    response_length: str = "balanced"
 
 
 class PromoteTurnIn(BaseModel):
@@ -229,6 +230,13 @@ class ConversationTurnOut(BaseModel):
     retrieved_memory_ids: list[str] = Field(default_factory=list)
     unknown_acknowledged: bool = False
     promoted_fact_id: str = ""
+    stt_latency_ms: Optional[float] = None
+    retrieval_ms: Optional[float] = None
+    llm_first_token_ms: Optional[float] = None
+    first_audio_ms: Optional[float] = None
+    total_turn_ms: Optional[float] = None
+    evidence_score: Optional[float] = None
+    evidence_sufficient: bool = True
     created_at: str
 
 
@@ -330,4 +338,187 @@ class CallLogOut(BaseModel):
     notes: str
     next_call_reminder_at: str
     called_at: str
+    created_at: str
+
+
+# ---------- Family Timeline, Contributions, Graph, Photo Assets, Journals & System Health ----------
+
+class FamilyEventCreateIn(BaseModel):
+    companion_id: Optional[str] = None
+    memory_id: Optional[str] = None
+    title: str
+    event_type: str = "celebration"
+    event_date: str = ""
+    approximate_date: str = ""
+    location: str = ""
+    description: str = ""
+    participants: list[str] = Field(default_factory=list)
+    source_reference: str = ""
+
+
+class FamilyEventUpdateIn(BaseModel):
+    title: Optional[str] = None
+    event_type: Optional[str] = None
+    event_date: Optional[str] = None
+    approximate_date: Optional[str] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    participants: Optional[list[str]] = None
+    source_reference: Optional[str] = None
+
+
+class FamilyEventOut(BaseModel):
+    id: str
+    companion_id: Optional[str] = None
+    companion_name: str = ""
+    memory_id: Optional[str] = None
+    title: str
+    event_type: str
+    event_date: str
+    approximate_date: str
+    location: str
+    description: str
+    participants: list[str] = Field(default_factory=list)
+    source_reference: str
+    created_at: str
+    updated_at: str
+
+
+class MemoryContributionCreateIn(BaseModel):
+    companion_id: str
+    contributor_name: str
+    contributor_relation: str = ""
+    contribution_type: str = "story"
+    title: str
+    content: str
+    important_date: str = ""
+    consent_confirmed: bool = False
+
+
+class MemoryContributionReviewIn(BaseModel):
+    action: str  # "approve" | "reject"
+    review_note: str = ""
+
+
+class MemoryContributionOut(BaseModel):
+    id: str
+    companion_id: str
+    companion_name: str = ""
+    contributor_name: str
+    contributor_relation: str
+    contribution_type: str
+    title: str
+    content: str
+    important_date: str
+    media_url: Optional[str] = None
+    media_filename: str = ""
+    consent_confirmed: bool
+    status: str
+    review_note: str
+    promoted_fact_id: str
+    created_at: str
+    updated_at: str
+
+
+class FamilyRelationshipCreateIn(BaseModel):
+    companion_id: Optional[str] = None
+    source_kind: str = "person"
+    source_id: str = ""
+    source_label: str
+    relation_label: str
+    target_kind: str = "person"
+    target_id: str = ""
+    target_label: str
+    notes: str = ""
+
+
+class FamilyRelationshipOut(BaseModel):
+    id: str
+    companion_id: Optional[str] = None
+    source_kind: str
+    source_id: str
+    source_label: str
+    relation_label: str
+    target_kind: str
+    target_id: str
+    target_label: str
+    notes: str
+    created_at: str
+
+
+class MemoryAssetOut(BaseModel):
+    id: str
+    companion_id: Optional[str] = None
+    memory_id: Optional[str] = None
+    fact_id: Optional[str] = None
+    asset_kind: str
+    title: str
+    caption: str
+    person_tags: list[str] = Field(default_factory=list)
+    event_label: str
+    file_url: str
+    file_name: str
+    mime_type: str
+    file_size_bytes: int
+    width: Optional[int] = None
+    height: Optional[int] = None
+    captured_at: str
+    camera_model: str
+    created_at: str
+
+
+class UserJournalOut(BaseModel):
+    id: str
+    companion_id: Optional[str] = None
+    companion_name: str = ""
+    title: str
+    audio_url: Optional[str] = None
+    audio_filename: str
+    duration_seconds: Optional[float] = None
+    spoken_language: str
+    transcript: str
+    reflection_notes: str
+    transcription_status: str
+    transcription_error: str
+    created_at: str
+    updated_at: str
+
+
+class UserJournalUpdateIn(BaseModel):
+    title: Optional[str] = None
+    reflection_notes: Optional[str] = None
+    transcript: Optional[str] = None
+
+
+class AuditEventOut(BaseModel):
+    id: str
+    event_type: str
+    entity_type: str
+    entity_id: str
+    actor: str
+    detail: str
+    created_at: str
+
+
+class ServiceHealthOut(BaseModel):
+    id: str
+    service_key: str
+    status: str
+    latency_ms: Optional[float] = None
+    detail: str
+    checked_at: str
+
+
+class ApiUsageOut(BaseModel):
+    id: str
+    service_key: str
+    model: str
+    operation: str
+    companion_id: str
+    conversation_id: str
+    tokens_used: int
+    chars_used: int
+    latency_ms: Optional[float] = None
+    success: bool
+    error_message: str
     created_at: str

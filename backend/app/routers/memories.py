@@ -7,11 +7,15 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from ..config import get_settings
-from ..database import get_db
+from ..database import get_db, record_audit_event, sync_fts_indexes
 from ..models import MemoryOut, MemoryUpdateIn, StoryChapter
 from ..services.saaras_service import transcribe_audio_with_saaras
 from ..services.sarvam_client import SarvamServiceError
-from ..services.storage_service import safe_unlink, save_validated_audio_upload
+from ..services.storage_service import (
+    compute_file_sha256,
+    safe_unlink,
+    save_validated_audio_upload,
+)
 from ..services.story_service import analyze_story_with_105b
 
 router = APIRouter(prefix="/api/memories", tags=["memories"])
@@ -151,12 +155,24 @@ async def create_memory(
     saved_path, safe_name, mime_type, size_bytes, duration_seconds = await save_validated_audio_upload(
         file, settings.originals_dir, memory_id
     )
+    file_hash = compute_file_sha256(saved_path)
 
     now = _now_iso()
     clean_title = title.strip() or "Untitled Family Memory"
     cid_val = companion_id.strip() or None
 
     with get_db() as conn:
+        if file_hash:
+            dup = conn.execute(
+                "SELECT id, title FROM memories WHERE file_hash = ? AND COALESCE(companion_id, '') = COALESCE(?, '') LIMIT 1",
+                (file_hash, cid_val),
+            ).fetchone()
+            if dup:
+                safe_unlink(str(saved_path))
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Duplicate audio recording already preserved as '{dup['title']}' (ID: {dup['id'][:8]}).",
+                )
         if cid_val:
             comp = conn.execute("SELECT id FROM companions WHERE id = ?", (cid_val,)).fetchone()
             if not comp:
@@ -165,9 +181,9 @@ async def create_memory(
             """
             INSERT INTO memories (
                 id, companion_id, title, family_member_name, relationship, spoken_language, detected_language,
-                original_audio_path, original_filename, mime_type, file_size_bytes, duration_seconds,
+                original_audio_path, original_filename, mime_type, file_size_bytes, file_hash, duration_seconds,
                 recording_consent_confirmed, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 memory_id,
@@ -180,11 +196,20 @@ async def create_memory(
                 safe_name,
                 mime_type,
                 size_bytes,
+                file_hash,
                 duration_seconds,
                 1,
                 now,
                 now,
             ),
+        )
+        sync_fts_indexes(conn)
+        record_audit_event(
+            conn,
+            "memory_uploaded",
+            "memory",
+            memory_id,
+            detail=f"Preserved recording '{clean_title}' ({safe_name})",
         )
         row = _get_memory_row_or_404(conn, memory_id)
     return _row_to_memory(row)
@@ -244,6 +269,7 @@ def update_memory(memory_id: str, payload: MemoryUpdateIn) -> MemoryOut:
     with get_db() as conn:
         _get_memory_row_or_404(conn, memory_id)
         conn.execute(f"UPDATE memories SET {assignments} WHERE id = ?", values)
+        sync_fts_indexes(conn)
         row = _get_memory_row_or_404(conn, memory_id)
     return _row_to_memory(row)
 
@@ -258,6 +284,8 @@ def delete_memory(memory_id: str) -> dict[str, object]:
         ).fetchall()
         original_path = row["original_audio_path"]
         conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+        sync_fts_indexes(conn)
+        record_audit_event(conn, "memory_deleted", "memory", memory_id, detail=row["title"])
 
     safe_unlink(original_path)
     for g in generated_rows:
@@ -324,6 +352,8 @@ def transcribe_memory(
             """,
             (transcript_text, next_edited, detected_lang, now, memory_id),
         )
+        sync_fts_indexes(conn)
+        sync_fts_indexes(conn)
         row = _get_memory_row_or_404(conn, memory_id)
 
     return _row_to_memory(row)
@@ -432,6 +462,7 @@ def analyze_memory(memory_id: str) -> MemoryOut:
                     ),
                 )
 
+        sync_fts_indexes(conn)
         row = _get_memory_row_or_404(conn, memory_id)
 
     return _row_to_memory(row)

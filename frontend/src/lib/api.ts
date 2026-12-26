@@ -1,4 +1,5 @@
 import type {
+  AuditEvent,
   CallLog,
   CallPrompt,
   CapabilitiesStatus,
@@ -6,10 +7,19 @@ import type {
   CompanionFact,
   Conversation,
   ConversationDetail,
+  FamilyEvent,
+  FamilyGraphData,
+  FamilyRelationship,
   LegacyMessage,
   Memory,
+  MemoryAsset,
+  MemoryContribution,
+  ServiceHealthCheck,
+  SettingsState,
+  UserJournal,
   VoiceBridgeOutput,
   VoiceProfile,
+  WorkspaceSummary,
 } from '../types'
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -450,4 +460,206 @@ export async function createCallLog(payload: {
 
 export async function deleteCallLog(logId: string): Promise<void> {
   await handleResponse(await fetch(`/api/call-companion/logs/${logId}`, { method: 'DELETE' }))
+}
+
+// ---------- Workspace Summary, Settings, Health Probes & Audit ----------
+
+export async function fetchWorkspaceSummary(): Promise<WorkspaceSummary> {
+  return handleResponse<WorkspaceSummary>(await fetch('/api/system/workspace-summary'))
+}
+
+export async function fetchSettingsState(): Promise<SettingsState> {
+  return handleResponse<SettingsState>(await fetch('/api/settings'))
+}
+
+export async function updateSettingsState(
+  payload: Partial<SettingsState['preferences']>,
+): Promise<SettingsState> {
+  return handleResponse<SettingsState>(
+    await fetch('/api/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function runSarvamHealthProbe(): Promise<{
+  probed: boolean
+  reason?: string
+  checks: ServiceHealthCheck[]
+}> {
+  return handleResponse(await fetch('/api/settings/verify-sarvam', { method: 'POST' }))
+}
+
+export async function fetchPrivacyAudit(): Promise<AuditEvent[]> {
+  return handleResponse<AuditEvent[]>(await fetch('/api/privacy/audit'))
+}
+
+// ---------- Family Timeline, Contributions, Graph, Photo Assets & Voice Journal ----------
+
+export async function fetchFamilyEvents(params?: {
+  companion_id?: string
+  event_type?: string
+  q?: string
+}): Promise<FamilyEvent[]> {
+  const sp = new URLSearchParams()
+  if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
+  if (params?.event_type && params.event_type !== 'all') sp.set('event_type', params.event_type)
+  if (params?.q) sp.set('q', params.q)
+  const qs = sp.toString()
+  return handleResponse<FamilyEvent[]>(await fetch(`/api/events${qs ? `?${qs}` : ''}`))
+}
+
+export async function createFamilyEvent(payload: {
+  companion_id?: string | null
+  memory_id?: string | null
+  title: string
+  event_type: string
+  event_date?: string
+  approximate_date?: string
+  location?: string
+  description?: string
+  participants?: string[]
+  source_reference?: string
+}): Promise<FamilyEvent> {
+  return handleResponse<FamilyEvent>(
+    await fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function updateFamilyEvent(
+  eventId: string,
+  payload: Partial<FamilyEvent>,
+): Promise<FamilyEvent> {
+  return handleResponse<FamilyEvent>(
+    await fetch(`/api/events/${eventId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function deleteFamilyEvent(eventId: string): Promise<void> {
+  await handleResponse(await fetch(`/api/events/${eventId}`, { method: 'DELETE' }))
+}
+
+export async function fetchContributions(params?: {
+  companion_id?: string
+  status?: string
+}): Promise<MemoryContribution[]> {
+  const sp = new URLSearchParams()
+  if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
+  if (params?.status && params.status !== 'all') sp.set('status', params.status)
+  const qs = sp.toString()
+  return handleResponse<MemoryContribution[]>(await fetch(`/api/contributions${qs ? `?${qs}` : ''}`))
+}
+
+export async function createContribution(formData: FormData): Promise<MemoryContribution> {
+  return handleResponse<MemoryContribution>(
+    await fetch('/api/contributions', { method: 'POST', body: formData }),
+  )
+}
+
+export async function reviewContribution(
+  contribId: string,
+  payload: { action: 'approve' | 'reject'; review_note?: string },
+): Promise<MemoryContribution> {
+  return handleResponse<MemoryContribution>(
+    await fetch(`/api/contributions/${contribId}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function deleteContribution(contribId: string): Promise<void> {
+  await handleResponse(await fetch(`/api/contributions/${contribId}`, { method: 'DELETE' }))
+}
+
+export async function fetchFamilyGraph(params?: {
+  companion_id?: string
+  q?: string
+}): Promise<FamilyGraphData> {
+  const sp = new URLSearchParams()
+  if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
+  if (params?.q) sp.set('q', params.q)
+  const qs = sp.toString()
+  return handleResponse<FamilyGraphData>(await fetch(`/api/graph${qs ? `?${qs}` : ''}`))
+}
+
+export async function createFamilyRelationship(payload: {
+  companion_id?: string | null
+  source_kind: string
+  source_label: string
+  relation_label: string
+  target_kind: string
+  target_label: string
+  notes?: string
+}): Promise<FamilyRelationship> {
+  return handleResponse<FamilyRelationship>(
+    await fetch('/api/graph/relationships', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function deleteFamilyRelationship(relId: string): Promise<void> {
+  await handleResponse(await fetch(`/api/graph/relationships/${relId}`, { method: 'DELETE' }))
+}
+
+export async function fetchMemoryAssets(params?: {
+  companion_id?: string
+  q?: string
+}): Promise<MemoryAsset[]> {
+  const sp = new URLSearchParams()
+  if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
+  if (params?.q) sp.set('q', params.q)
+  const qs = sp.toString()
+  return handleResponse<MemoryAsset[]>(await fetch(`/api/assets${qs ? `?${qs}` : ''}`))
+}
+
+export async function uploadMemoryAsset(formData: FormData): Promise<MemoryAsset> {
+  return handleResponse<MemoryAsset>(
+    await fetch('/api/assets', { method: 'POST', body: formData }),
+  )
+}
+
+export async function deleteMemoryAsset(assetId: string): Promise<void> {
+  await handleResponse(await fetch(`/api/assets/${assetId}`, { method: 'DELETE' }))
+}
+
+export async function fetchJournals(params?: {
+  companion_id?: string
+  q?: string
+  date_prefix?: string
+}): Promise<UserJournal[]> {
+  const sp = new URLSearchParams()
+  if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
+  if (params?.q) sp.set('q', params.q)
+  if (params?.date_prefix) sp.set('date_prefix', params.date_prefix)
+  const qs = sp.toString()
+  return handleResponse<UserJournal[]>(await fetch(`/api/journals${qs ? `?${qs}` : ''}`))
+}
+
+export async function createJournal(formData: FormData): Promise<UserJournal> {
+  return handleResponse<UserJournal>(await fetch('/api/journals', { method: 'POST', body: formData }))
+}
+
+export async function transcribeJournal(journalId: string): Promise<UserJournal> {
+  return handleResponse<UserJournal>(
+    await fetch(`/api/journals/${journalId}/transcribe`, { method: 'POST' }),
+  )
+}
+
+export async function deleteJournal(journalId: string): Promise<void> {
+  await handleResponse(await fetch(`/api/journals/${journalId}`, { method: 'DELETE' }))
 }

@@ -1,10 +1,36 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Clock, Download, LayoutGrid, List, Mic, Search, Trash2 } from 'lucide-react'
-import { deleteMemory, fetchMemories } from '../lib/api'
+import {
+  BookOpen,
+  Camera,
+  Clock,
+  Download,
+  FileAudio,
+  HeartHandshake,
+  LayoutGrid,
+  List,
+  Mic,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import {
+  createJournal,
+  deleteJournal,
+  deleteMemory,
+  deleteMemoryAsset,
+  fetchCompanions,
+  fetchJournals,
+  fetchMemories,
+  fetchMemoryAssets,
+  transcribeJournal,
+  uploadMemoryAsset,
+} from '../lib/api'
 import { formatDuration } from '../lib/audioRecorder'
 import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
-import type { Memory } from '../types'
+import type { Companion, Memory, MemoryAsset, UserJournal } from '../types'
+import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 import { MemoryTimeline } from '../components/archive/MemoryTimeline'
@@ -12,7 +38,12 @@ import { PhotoFrame } from '../components/archive/PhotoFrame'
 import { StoryQuote } from '../components/archive/StoryQuote'
 
 export function VaultPage() {
+  const [vaultSection, setVaultSection] = useState<'stories' | 'photos' | 'journal'>('stories')
+  const [companions, setCompanions] = useState<Companion[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
+  const [assets, setAssets] = useState<MemoryAsset[]>([])
+  const [journals, setJournals] = useState<UserJournal[]>([])
+
   const [query, setQuery] = useState('')
   const [languageFilter, setLanguageFilter] = useState('all')
   const [topicFilter, setTopicFilter] = useState('all')
@@ -20,18 +51,49 @@ export function VaultPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadMemories = async () => {
+  // Photo-to-Memory upload fields
+  const photoTitleId = useId()
+  const [photoTitle, setPhotoTitle] = useState('')
+  const [photoCaption, setPhotoCaption] = useState('')
+  const [photoCompanion, setPhotoCompanion] = useState('')
+  const [photoTags, setPhotoTags] = useState('')
+  const [photoEvent, setPhotoEvent] = useState('')
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [savingPhoto, setSavingPhoto] = useState(false)
+
+  // Emotional Voice Journal fields
+  const journalTitleId = useId()
+  const [jTitle, setJTitle] = useState('')
+  const [jCompanion, setJCompanion] = useState('')
+  const [jLanguage, setJLanguage] = useState('unknown')
+  const [jNotes, setJNotes] = useState('')
+  const [jFile, setJFile] = useState<File | null>(null)
+  const [jDateFilter, setJDateFilter] = useState('')
+  const [savingJournal, setSavingJournal] = useState(false)
+
+  const loadVaultData = async () => {
     setLoading(true)
     setError('')
     try {
-      const data = await fetchMemories({
-        q: query.trim() || undefined,
-        language: languageFilter,
-        topic: topicFilter,
-      })
-      setMemories(data)
+      const [comps, mems, asList, jList] = await Promise.all([
+        fetchCompanions(),
+        fetchMemories({
+          q: query.trim() || undefined,
+          language: languageFilter,
+          topic: topicFilter,
+        }),
+        fetchMemoryAssets({ q: query.trim() || undefined }),
+        fetchJournals({
+          q: query.trim() || undefined,
+          date_prefix: jDateFilter.trim() || undefined,
+        }),
+      ])
+      setCompanions(comps)
+      setMemories(mems)
+      setAssets(asList)
+      setJournals(jList)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load family memories.')
+      setError(err instanceof Error ? err.message : 'Unable to load family vault.')
     } finally {
       setLoading(false)
     }
@@ -39,10 +101,67 @@ export function VaultPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadMemories()
+      void loadVaultData()
     }, 180)
     return () => window.clearTimeout(timer)
-  }, [query, languageFilter, topicFilter])
+  }, [query, languageFilter, topicFilter, jDateFilter])
+
+  const handleUploadPhotoAsset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    if (!photoFile || !photoTitle.trim()) {
+      setError('Select a photograph and enter a descriptive title.')
+      return
+    }
+    setSavingPhoto(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', photoFile)
+      fd.append('title', photoTitle.trim())
+      fd.append('caption', photoCaption.trim())
+      fd.append('companion_id', photoCompanion)
+      fd.append('person_tags', photoTags.trim())
+      fd.append('event_label', photoEvent.trim())
+      const created = await uploadMemoryAsset(fd)
+      setAssets((prev) => [created, ...prev])
+      setPhotoTitle('')
+      setPhotoCaption('')
+      setPhotoTags('')
+      setPhotoEvent('')
+      setPhotoFile(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not archive photograph.')
+    } finally {
+      setSavingPhoto(false)
+    }
+  }
+
+  const handleCreateJournal = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    if (!jTitle.trim() || (!jFile && !jNotes.trim())) {
+      setError('Enter a reflection title and attach an audio note or reflection text.')
+      return
+    }
+    setSavingJournal(true)
+    try {
+      const fd = new FormData()
+      fd.append('title', jTitle.trim())
+      fd.append('companion_id', jCompanion)
+      fd.append('spoken_language', jLanguage)
+      fd.append('reflection_notes', jNotes.trim())
+      if (jFile) fd.append('audio_file', jFile)
+      const created = await createJournal(fd)
+      setJournals((prev) => [created, ...prev])
+      setJTitle('')
+      setJNotes('')
+      setJFile(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save voice journal.')
+    } finally {
+      setSavingJournal(false)
+    }
+  }
 
   const availableTopics = useMemo(() => {
     const set = new Set<string>()
@@ -73,14 +192,35 @@ export function VaultPage() {
             <p className="max-w-2xl text-sm leading-relaxed text-ivory/90 sm:text-base">
               Browse preserved voices, stories, and family chapters organized like pages inside a living heirloom collection.
             </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <Link to="/record" className="btn-brass">
                 <Mic className="h-4 w-4" />
-                Add Memory
+                Add Audio Story
               </Link>
-              <span className="font-sans text-xs uppercase tracking-[0.18em] tabular-nums text-brass-soft/90">
-                {memories.length} {memories.length === 1 ? 'Saved Folio' : 'Saved Folios'}
-              </span>
+              <button
+                type="button"
+                onClick={() => setVaultSection('stories')}
+                className={vaultSection === 'stories' ? 'btn-outline-light border-brass text-brass-soft' : 'btn-outline-light'}
+              >
+                <FileAudio className="h-4 w-4" aria-hidden="true" />
+                Stories ({memories.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaultSection('photos')}
+                className={vaultSection === 'photos' ? 'btn-outline-light border-brass text-brass-soft' : 'btn-outline-light'}
+              >
+                <Camera className="h-4 w-4" aria-hidden="true" />
+                Photographs ({assets.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaultSection('journal')}
+                className={vaultSection === 'journal' ? 'btn-outline-light border-brass text-brass-soft' : 'btn-outline-light'}
+              >
+                <HeartHandshake className="h-4 w-4" aria-hidden="true" />
+                Voice Journal ({journals.length})
+              </button>
             </div>
           </div>
 
@@ -181,9 +321,231 @@ export function VaultPage() {
       {/* Band 3: Antique Ivory Exhibition Collection */}
       <section className="band-ivory py-12">
         <div className="archive-container space-y-6">
-          <ErrorAlert message={error} onRetry={() => void loadMemories()} />
+          <ErrorAlert message={error} onRetry={() => void loadVaultData()} />
 
-          {loading ? (
+          {vaultSection === 'photos' ? (
+            <div className="grid gap-8 lg:grid-cols-12">
+              <form onSubmit={handleUploadPhotoAsset} className="rounded-md border border-warmborder bg-linen p-6 shadow-soft space-y-4 lg:col-span-5">
+                <h2 className="border-b border-warmborder pb-3 font-serif text-2xl font-semibold text-ink">
+                  Photo-to-Memory Upload
+                </h2>
+                <p className="font-sans text-xs text-ink-muted">
+                  Extracts genuine image dimensions and EXIF capture metadata (when present) without inventing names or relationships.
+                </p>
+                <div>
+                  <label htmlFor={photoTitleId} className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    Photograph Title
+                  </label>
+                  <input id={photoTitleId} type="text" required value={photoTitle} onChange={(e) => setPhotoTitle(e.target.value)} placeholder="e.g., 1984 Verandah Family Portrait" className="input-field" />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Companion Link
+                    </label>
+                    <select value={photoCompanion} onChange={(e) => setPhotoCompanion(e.target.value)} className="input-field text-xs">
+                      <option value="">General Family Archive</option>
+                      {companions.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                      Event Label
+                    </label>
+                    <input type="text" value={photoEvent} onChange={(e) => setPhotoEvent(e.target.value)} placeholder="e.g., Sankranti" className="input-field text-xs" />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    People Confirmed in Photo
+                  </label>
+                  <input type="text" value={photoTags} onChange={(e) => setPhotoTags(e.target.value)} placeholder="Comma-separated names" className="input-field" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    Event Description / Story
+                  </label>
+                  <textarea rows={2} value={photoCaption} onChange={(e) => setPhotoCaption(e.target.value)} placeholder="What moment does this photograph capture?" className="input-field" />
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-sm border-2 border-dashed border-inputborder bg-paper p-3 text-xs">
+                  <Upload className="h-4 w-4 text-terracotta-dark" aria-hidden="true" />
+                  <span className="truncate">{photoFile ? photoFile.name : 'Choose JPG, PNG, or WEBP photograph...'}</span>
+                  <input type="file" accept="image/*" onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)} className="sr-only" />
+                </label>
+                <button type="submit" disabled={savingPhoto} className="btn-forest w-full">
+                  {savingPhoto ? 'Archiving Photo...' : 'Save Photograph & Metadata'}
+                </button>
+              </form>
+
+              <div className="space-y-4 lg:col-span-7">
+                <h2 className="font-serif text-3xl font-semibold text-ink">
+                  Archived Photographs ({assets.length})
+                </h2>
+                {assets.length === 0 ? (
+                  <div className="correspondence-paper p-8 text-center text-sm text-ink-muted">
+                    No photographs uploaded yet. Add an authentic family picture on the left with confirmed person tags.
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {assets.map((a) => (
+                      <article key={a.id} className="memoir-sheet overflow-hidden">
+                        <img src={a.file_url} alt={a.title} className="h-48 w-full object-cover" />
+                        <div className="p-4 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-serif text-xl font-semibold text-ink">{a.title}</h3>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await deleteMemoryAsset(a.id)
+                                setAssets((prev) => prev.filter((x) => x.id !== a.id))
+                              }}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-inputborder text-ink-muted hover:border-burgundy"
+                              aria-label={`Delete photograph ${a.title}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                          {a.caption && <p className="text-xs text-ink-muted">{a.caption}</p>}
+                          <div className="flex flex-wrap gap-1.5 font-sans text-[11px] text-walnut">
+                            {a.width && a.height && <span>{a.width}×{a.height}px</span>}
+                            {a.camera_model && <span>· {a.camera_model}</span>}
+                            {a.captured_at && <span>· EXIF {a.captured_at}</span>}
+                          </div>
+                          {a.person_tags.length > 0 && (
+                            <p className="font-sans text-xs text-deepforest">Tagged: {a.person_tags.join(', ')}</p>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : vaultSection === 'journal' ? (
+            <div className="grid gap-8 lg:grid-cols-12">
+              <form onSubmit={handleCreateJournal} className="rounded-md border border-warmborder bg-linen p-6 shadow-soft space-y-4 lg:col-span-5">
+                <h2 className="border-b border-warmborder pb-3 font-serif text-2xl font-semibold text-ink">
+                  Personal Voice Reflection Journal
+                </h2>
+                <div>
+                  <label htmlFor={journalTitleId} className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    Reflection Title
+                  </label>
+                  <input id={journalTitleId} type="text" required value={jTitle} onChange={(e) => setJTitle(e.target.value)} placeholder="e.g., After calling Amma tonight" className="input-field" />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Related Companion</label>
+                    <select value={jCompanion} onChange={(e) => setJCompanion(e.target.value)} className="input-field text-xs">
+                      <option value="">Personal Archive</option>
+                      {companions.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-sans text-xs font-semibold text-ink-muted">Language</label>
+                    <select value={jLanguage} onChange={(e) => setJLanguage(e.target.value)} className="input-field text-xs">
+                      <option value="unknown">Auto Detect</option>
+                      {SUPPORTED_LANGUAGES.map((l) => (
+                        <option key={l.code} value={l.code}>{l.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block font-sans text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                    Written Reflection
+                  </label>
+                  <textarea rows={3} value={jNotes} onChange={(e) => setJNotes(e.target.value)} placeholder="What stood out in your heart today..." className="input-field" />
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-sm border-2 border-dashed border-inputborder bg-paper p-3 text-xs">
+                  <Upload className="h-4 w-4 text-terracotta-dark" aria-hidden="true" />
+                  <span className="truncate">{jFile ? jFile.name : 'Attach personal voice recording (optional)'}</span>
+                  <input type="file" accept="audio/*" onChange={(e) => setJFile(e.target.files?.[0] ?? null)} className="sr-only" />
+                </label>
+                <button type="submit" disabled={savingJournal} className="btn-primary w-full">
+                  {savingJournal ? 'Saving Reflection...' : 'Save to Voice Journal'}
+                </button>
+              </form>
+
+              <div className="space-y-4 lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-3xl font-semibold text-ink">
+                    Saved Reflections ({journals.length})
+                  </h2>
+                  <input
+                    type="month"
+                    value={jDateFilter}
+                    onChange={(e) => setJDateFilter(e.target.value)}
+                    aria-label="Filter voice journals by month"
+                    className="input-field w-auto py-1.5 text-xs"
+                  />
+                </div>
+                {journals.length === 0 ? (
+                  <div className="correspondence-paper p-8 text-center text-sm text-ink-muted">
+                    No personal reflections recorded yet. Record or write how you felt connecting with a family member.
+                  </div>
+                ) : (
+                  journals.map((j) => (
+                    <article key={j.id} className="memoir-sheet p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warmborder pb-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ArchiveLabel tone="brass">{new Date(j.created_at).toLocaleDateString()}</ArchiveLabel>
+                          {j.companion_name && <ArchiveLabel tone="olive">{j.companion_name}</ArchiveLabel>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteJournal(j.id)
+                            setJournals((prev) => prev.filter((x) => x.id !== j.id))
+                          }}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-inputborder text-ink-muted hover:border-burgundy"
+                          aria-label={`Delete journal ${j.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <h3 className="font-serif text-2xl font-semibold text-ink">{j.title}</h3>
+                      {j.reflection_notes && <p className="text-sm text-ink-muted">{j.reflection_notes}</p>}
+                      {j.transcript && (
+                        <div className="rounded-sm border border-warmborder bg-ivory/75 p-3 text-xs">
+                          <strong>Saaras Transcript:</strong> {j.transcript}
+                        </div>
+                      )}
+                      {j.transcription_error && (
+                        <p className="font-sans text-xs text-burgundy-dark">{j.transcription_error}</p>
+                      )}
+                      {j.audio_url && (
+                        <div className="space-y-2">
+                          <AudioWaveformPlayer src={j.audio_url} title={j.audio_filename} isAiGenerated={false} />
+                          {j.transcription_status !== 'completed' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const upd = await transcribeJournal(j.id)
+                                  setJournals((prev) => prev.map((x) => (x.id === j.id ? upd : x)))
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Transcription unavailable.')
+                                }
+                              }}
+                              className="btn-outline px-3 py-1.5 text-xs"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                              Transcribe with Saaras
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : loading ? (
             <div className="grid gap-6 md:grid-cols-2" role="status" aria-label="Loading vault">
               {[0, 1].map((idx) => (
                 <div key={idx} className="memoir-sheet space-y-3 p-6">

@@ -1,0 +1,257 @@
+import io
+import os
+import struct
+import sys
+import wave
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+BACKEND_DIR = ROOT_DIR / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+
+def _make_wav_bytes(seconds: float = 1.5, tone: int = 750) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        frame = struct.pack("<h", tone)
+        wf.writeframes(frame * int(seconds * 16000))
+    return buf.getvalue()
+
+
+def _make_png_bytes() -> bytes:
+    return (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc`\xf8\xcf\xc0"
+        b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+
+def _fresh_client(tmp_path: Path) -> TestClient:
+    os.environ["DATABASE_URL"] = f"sqlite:///{tmp_path / 'advanced_test.db'}"
+    os.environ["STORAGE_DIR"] = str(tmp_path / "storage")
+    os.environ["SARVAM_API_KEY"] = ""
+
+    from app.config import get_settings
+    from app.database import init_db
+    from app.main import create_app
+
+    get_settings.cache_clear()
+    settings = get_settings()
+    settings.ensure_directories()
+    init_db(settings.db_path)
+    return TestClient(create_app())
+
+
+def test_fts5_hybrid_retrieval_evidence_and_duplicate_upload_guard(tmp_path: Path):
+    from app.database import get_db
+    from app.services.memory_retrieval_service import retrieve_companion_memories_scored
+
+    with _fresh_client(tmp_path) as client:
+        comp = client.post(
+            "/api/companions",
+            data={
+                "name": "Thatha Rao",
+                "relationship": "Grandfather",
+                "preferred_language": "te-IN",
+                "biography": "Railway stationmaster from Kazipet.",
+            },
+        ).json()
+        cid = comp["id"]
+
+        client.post(
+            f"/api/companions/{cid}/facts",
+            json={
+                "category": "career",
+                "provenance": "verified_fact",
+                "title": "Kazipet Brass Bell",
+                "content": "Every evening at 6 PM Thatha rang the platform brass bell before the Godavari Express departed.",
+            },
+        )
+
+        # Verify FTS5 hybrid scoring + sufficient evidence on specific match vs insufficient evidence on unrelated topic
+        with get_db() as conn:
+            _, items_hit, metrics_hit = retrieve_companion_memories_scored(
+                conn, cid, "Tell me about the Kazipet brass bell and Godavari Express"
+            )
+            assert metrics_hit["fts5_active"] is True
+            assert metrics_hit["evidence_sufficient"] is True
+            assert items_hit[0]["title"] == "Kazipet Brass Bell"
+
+            _, _, metrics_miss = retrieve_companion_memories_scored(
+                conn, cid, "What space rocket launch did you build in 2024?"
+            )
+            assert metrics_miss["evidence_sufficient"] is False
+
+        # Verify SHA-256 duplicate audio upload guard within same companion scope returns 409
+        wav = _make_wav_bytes(1.5, tone=900)
+        first = client.post(
+            "/api/memories",
+            files={"file": ("bell.wav", wav, "audio/wav")},
+            data={
+                "title": "Station Bell Story",
+                "companion_id": cid,
+                "recording_consent_confirmed": "true",
+            },
+        )
+        assert first.status_code == 201
+
+        dup = client.post(
+            "/api/memories",
+            files={"file": ("bell_copy.wav", wav, "audio/wav")},
+            data={
+                "title": "Duplicate Bell",
+                "companion_id": cid,
+                "recording_consent_confirmed": "true",
+            },
+        )
+        assert dup.status_code == 409
+        assert "Duplicate" in dup.json()["detail"]
+
+
+def test_timeline_contributions_graph_assets_and_journals(tmp_path: Path):
+    with _fresh_client(tmp_path) as client:
+        comp = client.post(
+            "/api/companions",
+            data={"name": "Ammamma", "relationship": "Grandmother", "preferred_language": "te-IN"},
+        ).json()
+        cid = comp["id"]
+
+        # 1. Family Timeline CRUD
+        ev = client.post(
+            "/api/events",
+            json={
+                "companion_id": cid,
+                "title": "Wedding in Tenali",
+                "event_type": "marriage",
+                "event_date": "1964-05-12",
+                "location": "Tenali",
+                "participants": ["Ammamma", "Thatha Rao"],
+                "description": "Celebrated under a jasmine mandapam.",
+                "source_reference": "Family photo album page 2",
+            },
+        )
+        assert ev.status_code == 201
+        ev_id = ev.json()["id"]
+        patched = client.patch(f"/api/events/{ev_id}", json={"location": "Tenali, Guntur"})
+        assert patched.status_code == 200 and patched.json()["location"] == "Tenali, Guntur"
+
+        # 2. Contributions consent gate & review approval promotion into companion archive
+        no_perm = client.post(
+            "/api/contributions",
+            data={
+                "companion_id": cid,
+                "contributor_name": "Sita",
+                "title": "No Consent",
+                "content": "Should fail",
+                "consent_confirmed": "false",
+            },
+        )
+        assert no_perm.status_code == 400
+
+        contrib = client.post(
+            "/api/contributions",
+            data={
+                "companion_id": cid,
+                "contributor_name": "Ravi Uncle",
+                "contributor_relation": "Son",
+                "contribution_type": "tradition",
+                "title": "Pootharekulu Recipe",
+                "content": "Made rice starch sheets on warm clay pots every Ugadi.",
+                "consent_confirmed": "true",
+            },
+        )
+        assert contrib.status_code == 201
+        c_id = contrib.json()["id"]
+
+        approved = client.post(f"/api/contributions/{c_id}/review", json={"action": "approve"})
+        assert approved.status_code == 200
+        assert approved.json()["status"] == "approved"
+        assert approved.json()["promoted_fact_id"] != ""
+
+        facts = client.get(f"/api/companions/{cid}/facts").json()
+        assert any(f["title"] == "Pootharekulu Recipe" and "Ravi Uncle" in f["content"] for f in facts)
+
+        # 3. Photo Asset with dimension extraction & graph links
+        asset = client.post(
+            "/api/assets",
+            files={"file": ("verandah.png", _make_png_bytes(), "image/png")},
+            data={
+                "title": "Verandah Portrait",
+                "companion_id": cid,
+                "person_tags": "Ammamma, Sita",
+                "event_label": "Ugadi",
+            },
+        )
+        assert asset.status_code == 201
+        assert asset.json()["width"] == 1 and asset.json()["height"] == 1
+
+        rel = client.post(
+            "/api/graph/relationships",
+            json={
+                "companion_id": cid,
+                "source_kind": "person",
+                "source_label": "Ammamma",
+                "relation_label": "resided_in",
+                "target_kind": "place",
+                "target_label": "Tenali",
+            },
+        )
+        assert rel.status_code == 201
+        graph = client.get("/api/graph", params={"companion_id": cid}).json()
+        assert any(n["label"] == "Tenali" for n in graph["nodes"])
+        assert any(e["label"] == "resided_in" for e in graph["edges"])
+
+        # 4. Emotional Voice Journal + honest missing-key transcription failure
+        journal = client.post(
+            "/api/journals",
+            data={
+                "title": "Evening Reflection",
+                "companion_id": cid,
+                "reflection_notes": "Missed her Ugadi songs today.",
+            },
+            files={"audio_file": ("reflection.wav", _make_wav_bytes(1.0, tone=500), "audio/wav")},
+        )
+        assert journal.status_code == 201
+        jid = journal.json()["id"]
+        tr_fail = client.post(f"/api/journals/{jid}/transcribe")
+        assert tr_fail.status_code == 502
+        assert "SARVAM_API_KEY" in tr_fail.json()["detail"]
+
+
+def test_settings_health_probe_and_privacy_audit_export(tmp_path: Path):
+    with _fresh_client(tmp_path) as client:
+        # Settings never exposes key; probe honestly marks services not_configured when key unset
+        s0 = client.get("/api/settings").json()
+        assert s0["sarvam_api_configured"] is False
+        assert s0["masked_api_key"] == "Not configured"
+
+        probe = client.post("/api/settings/verify-sarvam")
+        assert probe.status_code == 200
+        body = probe.json()
+        assert body["probed"] is False
+        assert all(chk["status"] == "not_configured" for chk in body["checks"])
+
+        updated_prefs = client.patch(
+            "/api/settings",
+            json={"default_response_length": "concise", "auto_vad_enabled": False},
+        ).json()
+        assert updated_prefs["preferences"]["default_response_length"] == "concise"
+        assert updated_prefs["preferences"]["auto_vad_enabled"] is False
+
+        # Workspace summary returns true storage breakdown + counts
+        ws = client.get("/api/system/workspace-summary").json()
+        assert "storage" in ws and "counts" in ws
+
+        # Privacy full JSON archive export & audit log recording
+        exp = client.get("/api/privacy/export")
+        assert exp.status_code == 200
+        assert exp.json()["product"] == "Smritiya AI — Living Family Archive"
+
+        audit = client.get("/api/privacy/audit").json()
+        assert any(a["event_type"] == "archive_exported" for a in audit)

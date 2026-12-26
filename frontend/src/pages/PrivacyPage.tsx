@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Lock, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { CheckCircle2, Download, History, Lock, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import {
   createVoiceProfile,
   deleteCompanion,
   deleteVoiceProfile,
   fetchCompanions,
+  fetchPrivacyAudit,
   fetchVoiceProfiles,
   registerVoiceProfile,
 } from '../lib/api'
 import { SUPPORTED_LANGUAGES, getLanguageLabel } from '../lib/languages'
-import type { CapabilitiesStatus, Companion, VoiceProfile } from '../types'
+import type { AuditEvent, CapabilitiesStatus, Companion, VoiceProfile } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ConsentModal } from '../components/ConsentModal'
 import { ErrorAlert } from '../components/StatusBanner'
@@ -22,6 +23,7 @@ interface PrivacyPageProps {
 export function PrivacyPage({ capabilities }: PrivacyPageProps) {
   const [profiles, setProfiles] = useState<VoiceProfile[]>([])
   const [companions, setCompanions] = useState<Companion[]>([])
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -35,9 +37,14 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
   const loadProfiles = async () => {
     setLoading(true)
     try {
-      const [profs, comps] = await Promise.all([fetchVoiceProfiles(), fetchCompanions()])
+      const [profs, comps, audit] = await Promise.all([
+        fetchVoiceProfiles(),
+        fetchCompanions(),
+        fetchPrivacyAudit().catch(() => []),
+      ])
       setProfiles(profs)
       setCompanions(comps)
+      setAuditEvents(audit)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load voice profiles.')
     } finally {
@@ -165,6 +172,12 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
                 </dd>
               </div>
             </dl>
+            <div className="mt-4 border-t border-brass/20 pt-3">
+              <a href="/api/privacy/export" className="btn-brass w-full text-xs">
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export All User Archive Data (JSON)
+              </a>
+            </div>
           </aside>
         </div>
       </section>
@@ -422,6 +435,36 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
                 ))}
               </div>
             )}
+
+            <div className="space-y-3 border-t border-warmborder pt-6">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-terracotta-dark" aria-hidden="true" />
+                <h3 className="font-serif text-2xl font-semibold text-ink">
+                  Consent &amp; Deletion Audit Trail ({auditEvents.length})
+                </h3>
+              </div>
+              {auditEvents.length === 0 ? (
+                <p className="text-xs text-ink-muted">
+                  No consent changes, data exports, or deletions logged yet.
+                </p>
+              ) : (
+                <ul className="memoir-sheet max-h-64 divide-y divide-warmborder overflow-y-auto px-4 text-xs">
+                  {auditEvents.map((ev) => (
+                    <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <div>
+                        <span className="font-semibold uppercase tracking-wider text-terracotta-dark">
+                          {ev.event_type.replace(/_/g, ' ')}
+                        </span>{' '}
+                        <span className="text-ink">— {ev.detail}</span>
+                      </div>
+                      <span className="tabular-nums text-ink-muted">
+                        {new Date(ev.created_at).toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
       </section>

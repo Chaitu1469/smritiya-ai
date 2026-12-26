@@ -1,12 +1,22 @@
 /**
- * Real-time Web Audio utilities for streaming 16 kHz linear16 PCM microphone input
- * to Saaras Realtime STT WS and playing back 22.05 kHz linear16 PCM chunks
- * streamed from Sarvam Cloned Voice WebSocket with instant barge-in cancellation.
+ * Real-time Web Audio utilities using AudioWorklet (with ScriptProcessor fallback)
+ * to capture 16 kHz linear16 PCM microphone input with energy-based VAD / silence detection,
+ * plus 22.05 kHz linear16 PCM playback scheduling with instant barge-in cancellation.
  */
 
 export interface ActivePcmMicStreamer {
   setMuted: (muted: boolean) => void
   stop: () => Promise<void>
+  engine: 'audioworklet' | 'scriptprocessor'
+}
+
+export interface PcmMicOptions {
+  onPcmBase64: (b64: string) => void
+  onLevel: (level: number) => void
+  onSpeechStart?: () => void
+  onSpeechEnd?: () => void
+  vadThreshold?: number
+  silenceMs?: number
 }
 
 function downsampleTo16kPcm(input: Float32Array, sourceRate: number): Int16Array {
@@ -50,9 +60,14 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 export async function startPcmMicStreamer(
-  onPcmBase64: (b64: string) => void,
-  onLevel: (level: number) => void,
+  onPcmBase64OrOptions: ((b64: string) => void) | PcmMicOptions,
+  onLevelLegacy?: (level: number) => void,
 ): Promise<ActivePcmMicStreamer> {
+  const opts: PcmMicOptions =
+    typeof onPcmBase64OrOptions === 'function'
+      ? { onPcmBase64: onPcmBase64OrOptions, onLevel: onLevelLegacy || (() => {}) }
+      : onPcmBase64OrOptions
+
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     throw new Error('This browser does not support microphone capture.')
   }
@@ -73,33 +88,99 @@ export async function startPcmMicStreamer(
   }
 
   const source = ctx.createMediaStreamSource(stream)
-  const processor = ctx.createScriptProcessor(2048, 1, 1)
   let muted = false
+  let speaking = false
+  let lastVoiceAt = 0
+  const threshold = opts.vadThreshold ?? 0.032
+  const silenceHoldMs = opts.silenceMs ?? 950
 
-  processor.onaudioprocess = (ev) => {
-    const input = ev.inputBuffer.getChannelData(0)
+  const handleSamples = (input: Float32Array) => {
+    let sumSq = 0
     let peak = 0
-    for (let i = 0; i < input.length; i += 8) {
-      const a = Math.abs(input[i])
+    for (let i = 0; i < input.length; i += 4) {
+      const v = input[i]
+      sumSq += v * v
+      const a = Math.abs(v)
       if (a > peak) peak = a
     }
-    onLevel(muted ? 0.08 : Math.min(1, peak * 2.5))
+    const rms = Math.sqrt(sumSq / Math.max(1, Math.floor(input.length / 4)))
+    opts.onLevel(muted ? 0.08 : Math.min(1, peak * 2.5))
     if (muted) return
+
+    const now = performance.now()
+    if (rms >= threshold) {
+      lastVoiceAt = now
+      if (!speaking) {
+        speaking = true
+        opts.onSpeechStart?.()
+      }
+    } else if (speaking && now - lastVoiceAt >= silenceHoldMs) {
+      speaking = false
+      opts.onSpeechEnd?.()
+    }
 
     const pcm16 = downsampleTo16kPcm(input, ctx.sampleRate)
     const raw = new Uint8Array(pcm16.buffer)
-    onPcmBase64(bytesToBase64(raw))
+    opts.onPcmBase64(bytesToBase64(raw))
+  }
+
+  // Prefer modern AudioWorklet; fall back gracefully when unavailable
+  if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+    try {
+      await ctx.audioWorklet.addModule('/pcm-capture-worklet.js')
+      const workletNode = new AudioWorkletNode(ctx, 'pcm-capture-worklet')
+      // Keep audio graph alive via silent GainNode to avoid echo
+      const sinkGain = ctx.createGain()
+      sinkGain.gain.value = 0
+      workletNode.port.onmessage = (ev) => {
+        if (ev.data instanceof Float32Array) {
+          handleSamples(ev.data)
+        }
+      }
+      source.connect(workletNode)
+      workletNode.connect(sinkGain)
+      sinkGain.connect(ctx.destination)
+
+      return {
+        engine: 'audioworklet',
+        setMuted: (m: boolean) => {
+          muted = m
+          if (m) speaking = false
+        },
+        stop: async () => {
+          workletNode.port.onmessage = null
+          workletNode.disconnect()
+          sinkGain.disconnect()
+          source.disconnect()
+          stream.getTracks().forEach((t) => t.stop())
+          if (ctx.state !== 'closed') await ctx.close()
+        },
+      }
+    } catch {
+      // Fall through cleanly to ScriptProcessorNode fallback
+    }
+  }
+
+  const processor = ctx.createScriptProcessor(2048, 1, 1)
+  const sinkGain = ctx.createGain()
+  sinkGain.gain.value = 0
+  processor.onaudioprocess = (ev) => {
+    handleSamples(ev.inputBuffer.getChannelData(0))
   }
 
   source.connect(processor)
-  processor.connect(ctx.destination)
+  processor.connect(sinkGain)
+  sinkGain.connect(ctx.destination)
 
   return {
+    engine: 'scriptprocessor',
     setMuted: (m: boolean) => {
       muted = m
+      if (m) speaking = false
     },
     stop: async () => {
       processor.disconnect()
+      sinkGain.disconnect()
       source.disconnect()
       stream.getTracks().forEach((t) => t.stop())
       if (ctx.state !== 'closed') await ctx.close()
