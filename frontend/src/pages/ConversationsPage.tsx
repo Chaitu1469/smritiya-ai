@@ -1,14 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import {
-  BookmarkPlus,
-  CheckCircle2,
-  Download,
-  History,
-  PhoneCall,
-  Search,
-  Trash2,
-} from 'lucide-react'
+import { BookmarkPlus, CheckCircle2, Download, PhoneCall, Trash2 } from 'lucide-react'
 import {
   deleteConversation,
   fetchCompanions,
@@ -19,6 +11,10 @@ import {
 import { getLanguageLabel } from '../lib/languages'
 import type { Companion, Conversation, ConversationDetail } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { PageHeader } from '../components/PageHeader'
+import { SearchField } from '../components/SearchField'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
@@ -34,6 +30,8 @@ export function ConversationsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [promotingTurnId, setPromotingTurnId] = useState('')
+  const [deleteId, setDeleteId] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   const loadList = async () => {
     setLoading(true)
@@ -89,81 +87,87 @@ export function ConversationsPage() {
           : null,
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save conversation insight as memory.')
+      setError(err instanceof Error ? err.message : 'Could not save conversation detail as memory.')
     } finally {
       setPromotingTurnId('')
     }
   }
 
-  const handleDelete = async (convId: string) => {
-    if (!window.confirm('Delete this conversation transcript and retained turn audio permanently?')) return
-    await deleteConversation(convId)
-    setConversations((prev) => prev.filter((c) => c.id !== convId))
-    if (selectedDetail?.conversation.id === convId) {
-      setSelectedDetail(null)
+  const handleConfirmDelete = async () => {
+    if (!deleteId) return
+    setDeleting(true)
+    try {
+      await deleteConversation(deleteId)
+      setConversations((prev) => prev.filter((c) => c.id !== deleteId))
+      if (selectedDetail?.conversation.id === deleteId) {
+        setSelectedDetail(null)
+      }
+      setDeleteId('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete conversation.')
+    } finally {
+      setDeleting(false)
     }
   }
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-8 sm:pb-11 sm:pt-10">
-        <div className="studio-container space-y-2.5">
-          <ArchiveLabel tone="accent">Session Replay · Audit &amp; Memory Promotion</ArchiveLabel>
-          <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-            Conversation History &amp; Replay
-          </h1>
-          <p className="max-w-3xl text-sm leading-relaxed text-[#9AA7BA]">
-            Review past voice conversations by companion. Synthesized responses remain clearly marked and require explicit confirmation before saving into permanent memories.
-          </p>
-        </div>
-      </section>
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-wide space-y-8">
+        <PageHeader
+          eyebrow="Recorded Sessions"
+          title="Conversations"
+          description="Revisit transcripts and audio from previous companion sessions. Only details you choose to promote enter permanent biographies."
+          actions={
+            <Link to="/call" className="btn-primary">
+              <PhoneCall className="h-4 w-4" aria-hidden="true" />
+              Start a conversation
+            </Link>
+          }
+        />
 
-      <section className="border-b border-[#243047] bg-[#0D1220] py-4">
-        <div className="studio-container grid gap-3 md:grid-cols-12" role="search">
-          <div className="relative md:col-span-7">
-            <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" aria-hidden="true" />
-            <input
-              type="search"
+        <div className="grid gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
+          <div className="md:col-span-7">
+            <SearchField
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search conversation transcripts"
+              onChange={setQuery}
               placeholder="Search conversation transcripts..."
-              className="input-field pl-10"
+              ariaLabel="Search conversation transcripts"
             />
           </div>
           <div className="md:col-span-5">
             <select
               value={companionFilter}
               onChange={(e) => setCompanionFilter(e.target.value)}
-              aria-label="Filter history by companion"
+              aria-label="Filter by family person"
               className="input-field"
             >
-              <option value="all">All Companions</option>
+              <option value="all">All family profiles</option>
               {companions.map((c) => (
-                <option key={c.id} value={c.id}>{c.name} ({c.relationship || 'Family'})</option>
+                <option key={c.id} value={c.id}>
+                  {c.name} {c.relationship ? `(${c.relationship})` : ''}
+                </option>
               ))}
             </select>
           </div>
         </div>
-      </section>
 
-      <div className="studio-container mt-8 space-y-6">
         <ErrorAlert message={error} />
 
         {loading ? (
-          <div className="surface-card p-8" role="status">
-            <div className="skeleton-dark h-6 w-1/3 rounded" />
-          </div>
+          <div className="skeleton-stone h-48" role="status" aria-label="Loading conversations" />
         ) : conversations.length === 0 ? (
-          <div className="surface-card p-9 text-center text-sm text-[#9AA7BA]">
-            <History className="mx-auto mb-2 h-6 w-6 text-[#8B7CFF]" aria-hidden="true" />
-            No conversations recorded yet. Open a companion in your{' '}
-            <Link to="/companions" className="font-semibold text-[#46D9C6] underline">Voice Library</Link>{' '}
-            to start a real-time call.
-          </div>
+          <EmptyState
+            title="No conversations recorded yet"
+            description="Open a family member profile to start your first spoken or written conversation."
+            action={
+              <Link to="/call" className="btn-primary">
+                Start a conversation
+              </Link>
+            }
+          />
         ) : (
           <div className="grid gap-8 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-4">
+            <div className="paper-sheet divide-y divide-[#D9D5CA] lg:col-span-4">
               {conversations.map((conv) => {
                 const selected = selectedDetail?.conversation.id === conv.id
                 return (
@@ -171,18 +175,21 @@ export function ConversationsPage() {
                     key={conv.id}
                     type="button"
                     onClick={() => void handleSelectConversation(conv.id)}
-                    className={`w-full rounded-xl border p-4 text-left transition ${
-                      selected
-                        ? 'border-[#8B7CFF] bg-[#182235]'
-                        : 'border-[#243047] bg-[#121A29] hover:border-[#8B7CFF]/55'
+                    className={`block w-full px-5 py-4 text-left transition ${
+                      selected ? 'bg-[#EAE6DC]/75' : 'hover:bg-[#F3F0E9]/70'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-lg font-semibold text-[#F4F6FC]">{conv.companion_name}</span>
-                      <span className="font-mono-data text-[11px] text-[#46D9C6]">{Math.round(conv.duration_seconds)}s</span>
+                      <span className="font-editorial text-xl text-[#292D28]">
+                        {conv.companion_name}
+                      </span>
+                      <span className="font-sans text-xs tabular-nums text-[#77786E]">
+                        {Math.round(conv.duration_seconds)}s
+                      </span>
                     </div>
-                    <p className="mt-1 font-mono-data text-[11px] text-[#9AA7BA]">
-                      {new Date(conv.started_at).toLocaleString()} · {conv.turn_count} turns · {getLanguageLabel(conv.language_code)}
+                    <p className="mt-0.5 font-sans text-xs text-[#77786E]">
+                      {new Date(conv.started_at).toLocaleDateString()} · {conv.turn_count} turns ·{' '}
+                      {getLanguageLabel(conv.language_code)}
                     </p>
                   </button>
                 )
@@ -191,74 +198,70 @@ export function ConversationsPage() {
 
             <div className="lg:col-span-8">
               {selectedDetail ? (
-                <div className="surface-card space-y-6 p-6 sm:p-7">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#243047] pb-4">
+                <div className="paper-sheet space-y-6 p-6 sm:p-8">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9D5CA] pb-4">
                     <div>
-                      <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
+                      <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
                         {selectedDetail.conversation.companion_name}
                       </h2>
-                      <p className="font-mono-data text-xs text-[#9AA7BA]">
+                      <p className="font-sans text-xs text-[#77786E]">
                         {new Date(selectedDetail.conversation.started_at).toLocaleString()} ·{' '}
-                        {selectedDetail.conversation.usage_tokens_llm} LLM tokens ·{' '}
-                        {selectedDetail.conversation.usage_chars_tts} synthesized chars
+                        {selectedDetail.conversation.turn_count} turns
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Link
                         to={`/call/${selectedDetail.conversation.companion_id}`}
-                        className="btn-voice px-3.5 text-xs"
+                        className="btn-primary px-3.5 py-1.5 text-xs"
                       >
                         <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                        New Call
+                        Resume call
                       </Link>
                       <a
                         href={`/api/conversations/${selectedDetail.conversation.id}/export`}
-                        className="btn-outline px-3 text-xs"
+                        className="btn-secondary px-3 py-1.5 text-xs"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         Export
                       </a>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(selectedDetail.conversation.id)}
-                        className="btn-danger px-3 text-xs"
+                        onClick={() => setDeleteId(selectedDetail.conversation.id)}
+                        className="btn-danger-outline px-3 py-1.5 text-xs"
                         aria-label="Delete conversation"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
                   {selectedDetail.turns.length === 0 ? (
-                    <p className="text-sm text-[#9AA7BA]">No turns saved in this session.</p>
+                    <p className="font-sans text-sm text-[#77786E]">No turns saved in this session.</p>
                   ) : (
                     <div className="space-y-4">
                       {selectedDetail.turns.map((turn) => (
                         <article
                           key={turn.id}
-                          className={`rounded-xl border p-4 space-y-3 ${
+                          className={`rounded-lg border p-4 space-y-3 ${
                             turn.speaker_role === 'user'
-                              ? 'border-[#243047] bg-[#0D1220]'
-                              : 'border-[#8B7CFF]/40 bg-[#182235]'
+                              ? 'border-[#D9D5CA] bg-[#F3F0E9]'
+                              : 'border-[#A4AD96]/60 bg-[#FAF9F5]'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <ArchiveLabel tone={turn.speaker_role === 'user' ? 'muted' : 'accent'}>
+                              <ArchiveLabel tone={turn.speaker_role === 'user' ? 'stone' : 'olive'}>
                                 {turn.speaker_role === 'user'
                                   ? 'You'
-                                  : `${selectedDetail.conversation.companion_name} (AI-Generated)`}
+                                  : `${selectedDetail.conversation.companion_name} (AI-generated)`}
                               </ArchiveLabel>
-                              {turn.is_ai_generated && turn.audio_provider !== 'none' && (
-                                <ArchiveLabel tone="voice">{turn.audio_provider}</ArchiveLabel>
-                              )}
                             </div>
 
-                            {turn.speaker_role === 'companion' && (
-                              turn.promoted_fact_id ? (
-                                <span className="inline-flex items-center gap-1 font-mono-data text-xs text-[#4DD4A5]">
+                            {turn.speaker_role === 'companion' &&
+                              (turn.promoted_fact_id ? (
+                                <span className="inline-flex items-center gap-1 font-sans text-xs text-[#35483A]">
                                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                  Saved in Memory Vault
+                                  Saved in biography
                                 </span>
                               ) : (
                                 <button
@@ -267,22 +270,21 @@ export function ConversationsPage() {
                                     void handlePromoteTurn(turn.id, selectedDetail.conversation.id)
                                   }
                                   disabled={promotingTurnId === turn.id}
-                                  className="btn-outline px-3 py-1.5 text-xs"
+                                  className="btn-secondary px-3 py-1 text-xs"
                                 >
-                                  <BookmarkPlus className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
-                                  Promote to Memory
+                                  <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Save to biography
                                 </button>
-                              )
-                            )}
+                              ))}
                           </div>
 
-                          <p className="text-sm leading-relaxed text-[#F4F6FC]">{turn.text}</p>
+                          <p className="font-sans text-sm leading-relaxed text-[#292D28]">{turn.text}</p>
 
                           {turn.audio_url && (
                             <AudioWaveformPlayer
                               src={turn.audio_url}
-                              title={`Saved Turn Audio (${turn.audio_provider})`}
-                              isAiGenerated={true}
+                              title="Conversation turn audio"
+                              isAiGenerated
                               providerLabel={turn.audio_provider}
                             />
                           )}
@@ -292,14 +294,24 @@ export function ConversationsPage() {
                   )}
                 </div>
               ) : (
-                <div className="surface-card p-8 text-sm text-[#9AA7BA]">
-                  Select a conversation on the left to inspect its transcript and audio turns.
+                <div className="paper-sheet p-8 font-sans text-sm text-[#77786E]">
+                  Select a session from the list to read its transcript and audio.
                 </div>
               )}
             </div>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        title="Delete conversation"
+        description="Permanently delete this conversation transcript and any retained session audio?"
+        confirmLabel="Delete"
+        busy={deleting}
+        onCancel={() => setDeleteId('')}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </div>
   )
 }

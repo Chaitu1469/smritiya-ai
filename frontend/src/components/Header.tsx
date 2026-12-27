@@ -1,22 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  AudioWaveform,
-  BookOpen,
-  CalendarClock,
+  Bell,
   ChevronDown,
-  History,
-  Home,
   Menu,
-  Network,
-  PhoneCall,
-  PlusCircle,
-  ScrollText,
+  Search,
   Settings,
-  ShieldCheck,
   X,
 } from 'lucide-react'
-import type { CapabilitiesStatus } from '../types'
+import { fetchWorkspaceSummary } from '../lib/api'
+import type { CapabilitiesStatus, WorkspaceSummary } from '../types'
 import { BrandMark } from './archive/BrandMark'
 
 interface HeaderProps {
@@ -24,51 +17,79 @@ interface HeaderProps {
 }
 
 const PRIMARY_ITEMS = [
-  { to: '/', label: 'Home', icon: Home },
-  { to: '/companions', label: 'Voice Library', icon: AudioWaveform },
-  { to: '/call', label: 'Live Call', icon: PhoneCall },
-  { to: '/vault', label: 'Memory Vault', icon: BookOpen },
-  { to: '/timeline', label: 'Timeline', icon: CalendarClock },
-  { to: '/family', label: 'Connections', icon: Network },
+  { to: '/', label: 'Home' },
+  { to: '/companions', label: 'People' },
+  { to: '/vault', label: 'Memories' },
+  { to: '/conversations', label: 'Conversations' },
 ]
 
-const SECONDARY_ITEMS = [
-  { to: '/legacy', label: 'Saved Messages', icon: ScrollText },
-  { to: '/conversations', label: 'Conversations', icon: History },
-  { to: '/privacy', label: 'Privacy & Consent', icon: ShieldCheck },
-  { to: '/settings', label: 'Settings & Health', icon: Settings },
-  { to: '/companions/new', label: 'Create Companion', icon: PlusCircle },
+const ARCHIVE_MENU_ITEMS = [
+  { to: '/call', label: 'Start a conversation' },
+  { to: '/timeline', label: 'Family timeline' },
+  { to: '/family', label: 'Family connections' },
+  { to: '/record', label: 'Record a story' },
+  { to: '/legacy', label: 'Saved messages' },
+  { to: '/call-companion', label: 'Call companion' },
+  { to: '/privacy', label: 'Privacy & consent' },
+  { to: '/companions/new', label: 'Add a family member' },
 ]
 
 export function Header({ capabilities }: HeaderProps) {
   const { pathname } = useLocation()
-  const [open, setOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
-  const toggleBtnRef = useRef<HTMLButtonElement | null>(null)
-  const moreContainerRef = useRef<HTMLDivElement | null>(null)
-  const morePanelId = useId()
+  const navigate = useNavigate()
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [summary, setSummary] = useState<WorkspaceSummary | null>(null)
 
-  const apiConfigured = capabilities?.sarvam_api_configured ?? false
+  const toggleBtnRef = useRef<HTMLButtonElement | null>(null)
+  const archiveContainerRef = useRef<HTMLDivElement | null>(null)
+  const notifContainerRef = useRef<HTMLDivElement | null>(null)
+  const archivePanelId = useId()
+  const notifPanelId = useId()
 
   useEffect(() => {
-    setOpen(false)
-    setMoreOpen(false)
+    setMobileOpen(false)
+    setArchiveOpen(false)
+    setNotifOpen(false)
   }, [pathname])
 
   useEffect(() => {
-    if (!open && !moreOpen) return
+    let active = true
+    fetchWorkspaceSummary()
+      .then((data) => {
+        if (active) setSummary(data)
+      })
+      .catch(() => {
+        if (active) setSummary(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [pathname])
+
+  useEffect(() => {
+    if (!mobileOpen && !archiveOpen && !notifOpen && !searchOpen) return
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (moreOpen) setMoreOpen(false)
-        if (open) {
-          setOpen(false)
+        setArchiveOpen(false)
+        setNotifOpen(false)
+        setSearchOpen(false)
+        if (mobileOpen) {
+          setMobileOpen(false)
           toggleBtnRef.current?.focus()
         }
       }
     }
     const handleOutside = (e: MouseEvent) => {
-      if (moreOpen && moreContainerRef.current && !moreContainerRef.current.contains(e.target as Node)) {
-        setMoreOpen(false)
+      const target = e.target as Node
+      if (archiveOpen && archiveContainerRef.current && !archiveContainerRef.current.contains(target)) {
+        setArchiveOpen(false)
+      }
+      if (notifOpen && notifContainerRef.current && !notifContainerRef.current.contains(target)) {
+        setNotifOpen(false)
       }
     }
     window.addEventListener('keydown', handleKey)
@@ -77,66 +98,72 @@ export function Header({ capabilities }: HeaderProps) {
       window.removeEventListener('keydown', handleKey)
       window.removeEventListener('mousedown', handleOutside)
     }
-  }, [open, moreOpen])
+  }, [mobileOpen, archiveOpen, notifOpen, searchOpen])
 
   const isNavActive = (to: string) => {
     if (to === '/') return pathname === '/'
     if (to === '/companions') return pathname === '/companions' || pathname.startsWith('/companions/')
-    if (to === '/call') return pathname === '/call' || pathname.startsWith('/call/')
+    if (to === '/conversations') return pathname === '/conversations' || pathname.startsWith('/call')
     if (to === '/vault') {
       return (
         pathname.startsWith('/vault') ||
-        pathname.startsWith('/record') ||
         pathname.startsWith('/memories') ||
-        pathname.startsWith('/voice-bridge') ||
-        pathname.startsWith('/call-companion')
+        pathname.startsWith('/voice-bridge')
       )
     }
     return pathname.startsWith(to)
   }
 
-  const secondaryActive = SECONDARY_ITEMS.some((i) => isNavActive(i.to) && i.to !== '/companions/new')
+  const archiveActive = ARCHIVE_MENU_ITEMS.some(
+    (item) => item.to !== '/companions/new' && pathname.startsWith(item.to),
+  )
+
+  const pendingContributions = summary?.pending_contributions ?? []
+  const pendingVoices = summary?.pending_voice_profiles ?? []
+  const notificationCount = pendingContributions.length + pendingVoices.length
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = searchQuery.trim()
+    setSearchOpen(false)
+    if (trimmed) {
+      navigate(`/vault?q=${encodeURIComponent(trimmed)}`)
+    } else {
+      navigate('/vault')
+    }
+  }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#243047] bg-[#080B12]/90 text-[#F4F6FC] backdrop-blur-md">
-      <div className="studio-container flex items-center justify-between gap-2 py-2.5 lg:gap-4">
+    <header className="sticky top-0 z-40 border-b border-[#D9D5CA] bg-[#FAF9F5]/95 text-[#292D28] backdrop-blur-sm">
+      <div className="archive-wide flex h-16 items-center justify-between gap-4">
         <Link
           to="/"
-          className="group flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg py-0.5 transition hover:opacity-95"
+          className="group flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg py-1 transition hover:opacity-85"
         >
-          <BrandMark size={36} />
-          <div>
-            <span className="font-display text-lg font-semibold tracking-tight text-[#F4F6FC] whitespace-nowrap">
-              Smritiya AI
-            </span>
-            <p className="hidden font-mono-data text-[10px] uppercase tracking-[0.18em] text-[#46D9C6] 2xl:block whitespace-nowrap">
-              Voice Memory Intelligence
-            </p>
-          </div>
+          <BrandMark size={30} />
+          <span className="font-editorial text-xl tracking-tight text-[#292D28] whitespace-nowrap">
+            Smritiya AI
+          </span>
         </Link>
 
-        <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Primary">
-          {PRIMARY_ITEMS.map(({ to, label, icon: Icon }) => {
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
+          {PRIMARY_ITEMS.map(({ to, label }) => {
             const active = isNavActive(to)
             return (
               <Link
                 key={to}
                 to={to}
                 aria-current={active ? 'page' : undefined}
-                className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 font-sans text-[13px] font-medium transition xl:px-3 ${
+                className={`relative inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-lg px-3.5 py-2 font-sans text-sm transition ${
                   active
-                    ? 'bg-[#121A29] text-[#F4F6FC]'
-                    : 'text-[#9AA7BA] hover:bg-[#121A29]/60 hover:text-[#F4F6FC]'
+                    ? 'font-medium text-[#292D28]'
+                    : 'text-[#77786E] hover:bg-[#EAE6DC]/60 hover:text-[#292D28]'
                 }`}
               >
-                <Icon
-                  className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#46D9C6]' : 'text-[#64748B]'}`}
-                  aria-hidden="true"
-                />
                 <span>{label}</span>
                 {active && (
                   <span
-                    className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-[#8B7CFF]"
+                    className="absolute bottom-0.5 left-3.5 right-3.5 h-[1.5px] rounded-full bg-[#35483A]"
                     aria-hidden="true"
                   />
                 )}
@@ -144,53 +171,54 @@ export function Header({ capabilities }: HeaderProps) {
             )
           })}
 
-          <div ref={moreContainerRef} className="relative">
+          <div ref={archiveContainerRef} className="relative">
             <button
               type="button"
-              onClick={() => setMoreOpen((v) => !v)}
-              aria-expanded={moreOpen}
-              aria-controls={morePanelId}
-              className={`relative inline-flex min-h-[42px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-2 font-sans text-[13px] font-medium transition xl:px-3 ${
-                secondaryActive || moreOpen
-                  ? 'bg-[#121A29] text-[#F4F6FC]'
-                  : 'text-[#9AA7BA] hover:bg-[#121A29]/60 hover:text-[#F4F6FC]'
+              onClick={() => setArchiveOpen((v) => !v)}
+              aria-expanded={archiveOpen}
+              aria-controls={archivePanelId}
+              className={`relative inline-flex min-h-[40px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3.5 py-2 font-sans text-sm transition ${
+                archiveActive || archiveOpen
+                  ? 'font-medium text-[#292D28]'
+                  : 'text-[#77786E] hover:bg-[#EAE6DC]/60 hover:text-[#292D28]'
               }`}
             >
-              <span>Workspace</span>
+              <span>Family Archive</span>
               <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180 text-[#46D9C6]' : 'text-[#64748B]'}`}
+                className={`h-3.5 w-3.5 transition-transform ${
+                  archiveOpen ? 'rotate-180 text-[#35483A]' : 'text-[#77786E]'
+                }`}
                 aria-hidden="true"
               />
-              {secondaryActive && (
-                <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-[#8B7CFF]" aria-hidden="true" />
+              {archiveActive && (
+                <span
+                  className="absolute bottom-0.5 left-3.5 right-3.5 h-[1.5px] rounded-full bg-[#35483A]"
+                  aria-hidden="true"
+                />
               )}
             </button>
 
-            {moreOpen && (
+            {archiveOpen && (
               <div
-                id={morePanelId}
-                className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-[#243047] bg-[#121A29] p-1.5 shadow-panel"
+                id={archivePanelId}
+                className="absolute left-0 top-full z-50 mt-2 w-56 rounded-xl border border-[#D9D5CA] bg-[#FAF9F5] p-1.5 shadow-editorial"
               >
                 <ul className="space-y-0.5">
-                  {SECONDARY_ITEMS.map(({ to, label, icon: Icon }) => {
+                  {ARCHIVE_MENU_ITEMS.map(({ to, label }) => {
                     const active = pathname === to
                     return (
                       <li key={to}>
                         <Link
                           to={to}
                           aria-current={active ? 'page' : undefined}
-                          onClick={() => setMoreOpen(false)}
-                          className={`flex min-h-[40px] items-center gap-2.5 rounded-lg px-3 py-2 font-sans text-xs font-medium transition ${
+                          onClick={() => setArchiveOpen(false)}
+                          className={`flex min-h-[38px] items-center rounded-lg px-3 py-1.5 font-sans text-[13px] transition ${
                             active
-                              ? 'bg-[#182235] text-[#F4F6FC]'
-                              : 'text-[#9AA7BA] hover:bg-[#182235]/70 hover:text-[#F4F6FC]'
+                              ? 'bg-[#EAE6DC] font-medium text-[#292D28]'
+                              : 'text-[#77786E] hover:bg-[#F3F0E9] hover:text-[#292D28]'
                           }`}
                         >
-                          <Icon
-                            className={`h-3.5 w-3.5 ${active ? 'text-[#46D9C6]' : 'text-[#8B7CFF]'}`}
-                            aria-hidden="true"
-                          />
-                          <span>{label}</span>
+                          {label}
                         </Link>
                       </li>
                     )
@@ -201,73 +229,164 @@ export function Header({ capabilities }: HeaderProps) {
           </div>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {searchOpen ? (
+            <form onSubmit={handleSearchSubmit} className="hidden items-center gap-1.5 sm:flex">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search memories..."
+                aria-label="Search memories"
+                autoFocus
+                className="h-9 w-48 rounded-lg border border-[#D9D5CA] bg-[#F3F0E9] px-3 font-sans text-xs text-[#292D28] placeholder-[#77786E] focus:border-[#414B3B] focus:bg-[#FAF9F5] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                aria-label="Close search"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#77786E] hover:bg-[#EAE6DC] hover:text-[#292D28]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search memories"
+              className="hidden h-9 w-9 items-center justify-center rounded-lg text-[#77786E] transition hover:bg-[#EAE6DC]/70 hover:text-[#292D28] sm:inline-flex"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+
+          {notificationCount > 0 && (
+            <div ref={notifContainerRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-expanded={notifOpen}
+                aria-controls={notifPanelId}
+                aria-label={`${notificationCount} archive updates needing review`}
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#292D28] transition hover:bg-[#EAE6DC]/70"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#A66D53]" />
+              </button>
+
+              {notifOpen && (
+                <div
+                  id={notifPanelId}
+                  className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-[#D9D5CA] bg-[#FAF9F5] p-3 shadow-editorial"
+                >
+                  <p className="border-b border-[#D9D5CA] pb-2 font-sans text-xs font-medium text-[#292D28]">
+                    Archive notifications
+                  </p>
+                  <ul className="mt-2 space-y-2">
+                    {pendingContributions.map((item) => (
+                      <li key={item.id}>
+                        <Link
+                          to="/family"
+                          onClick={() => setNotifOpen(false)}
+                          className="block rounded-lg px-2.5 py-2 text-xs transition hover:bg-[#F3F0E9]"
+                        >
+                          <span className="font-medium text-[#292D28]">{item.title}</span>
+                          <span className="mt-0.5 block text-[#77786E]">
+                            Contribution from {item.contributor_name} awaiting review
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                    {pendingVoices.map((vp) => (
+                      <li key={vp.id}>
+                        <Link
+                          to="/companions"
+                          onClick={() => setNotifOpen(false)}
+                          className="block rounded-lg px-2.5 py-2 text-xs transition hover:bg-[#F3F0E9]"
+                        >
+                          <span className="font-medium text-[#292D28]">{vp.family_member_name}</span>
+                          <span className="mt-0.5 block text-[#77786E]">
+                            Voice profile status: {vp.status.replace('_', ' ')}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
           <Link
             to="/settings"
-            className={`hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 font-mono-data text-[11px] font-medium uppercase tracking-[0.1em] transition sm:inline-flex ${
-              apiConfigured
-                ? 'border-[#4DD4A5]/40 bg-[#4DD4A5]/10 text-[#4DD4A5] hover:border-[#4DD4A5]/70'
-                : 'border-[#243047] bg-[#121A29] text-[#9AA7BA] hover:border-[#8B7CFF]/60'
-            }`}
+            aria-label="Settings"
             title={
-              apiConfigured
-                ? 'Open Settings to test live Sarvam connectivity'
-                : 'SARVAM_API_KEY not configured yet'
+              capabilities?.sarvam_api_configured
+                ? 'Settings and service health'
+                : 'Settings (Sarvam API key pending)'
             }
+            aria-current={pathname === '/settings' ? 'page' : undefined}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 font-sans text-sm transition ${
+              pathname === '/settings'
+                ? 'bg-[#EAE6DC] font-medium text-[#292D28]'
+                : 'text-[#77786E] hover:bg-[#EAE6DC]/70 hover:text-[#292D28]'
+            }`}
           >
-            <span
-              className={`h-2 w-2 rounded-full ${apiConfigured ? 'bg-[#4DD4A5]' : 'bg-[#64748B]'}`}
-              aria-hidden="true"
-            />
-            {apiConfigured ? 'Sarvam Ready' : 'Key Pending'}
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden xl:inline">Settings</span>
           </Link>
 
           <button
             ref={toggleBtnRef}
             type="button"
-            onClick={() => setOpen((prev) => !prev)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#243047] bg-[#121A29] text-[#F4F6FC] transition hover:border-[#8B7CFF]/60 lg:hidden"
-            aria-label={open ? 'Close menu' : 'Open menu'}
-            aria-expanded={open}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] text-[#292D28] transition hover:bg-[#EAE6DC] lg:hidden"
+            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
           >
-            {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+            {mobileOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
-      {open && (
+      {mobileOpen && (
         <nav
           id="mobile-nav-drawer"
-          className="border-t border-[#243047] bg-[#0D1220] px-4 py-3 lg:hidden"
+          className="border-t border-[#D9D5CA] bg-[#FAF9F5] px-4 py-4 lg:hidden"
           aria-label="Mobile navigation"
         >
-          <div className="studio-container flex flex-col gap-1 px-0">
-            <div className="mb-1 flex items-center justify-between border-b border-[#243047] px-3 py-2 font-mono-data text-xs text-[#9AA7BA] sm:hidden">
-              <span className="uppercase tracking-[0.14em]">Sarvam Backend</span>
-              <span className={apiConfigured ? 'text-[#4DD4A5]' : 'text-[#9AA7BA]'}>
-                {apiConfigured ? 'Sarvam Ready' : 'Key Pending'}
-              </span>
-            </div>
-            {[...PRIMARY_ITEMS, ...SECONDARY_ITEMS].map(({ to, label, icon: Icon }) => {
+          <div className="archive-wide flex flex-col gap-1 px-0">
+            <form onSubmit={handleSearchSubmit} className="mb-3 flex gap-2">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search memories..."
+                aria-label="Search memories"
+                className="input-field"
+              />
+              <button type="submit" className="btn-secondary shrink-0">
+                Search
+              </button>
+            </form>
+
+            {[...PRIMARY_ITEMS, ...ARCHIVE_MENU_ITEMS].map(({ to, label }) => {
               const active = pathname === to
               return (
                 <Link
                   key={to}
                   to={to}
-                  onClick={() => setOpen(false)}
+                  onClick={() => setMobileOpen(false)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3.5 py-2 font-sans text-sm font-medium transition ${
+                  className={`flex min-h-[44px] items-center rounded-lg px-3.5 py-2 font-sans text-sm transition ${
                     active
-                      ? 'border-l-2 border-[#8B7CFF] bg-[#182235] text-[#F4F6FC]'
-                      : 'text-[#9AA7BA] hover:bg-[#121A29] hover:text-[#F4F6FC]'
+                      ? 'bg-[#EAE6DC] font-medium text-[#292D28]'
+                      : 'text-[#77786E] hover:bg-[#F3F0E9] hover:text-[#292D28]'
                   }`}
                 >
-                  <Icon
-                    className={`h-4 w-4 ${active ? 'text-[#46D9C6]' : 'text-[#64748B]'}`}
-                    aria-hidden="true"
-                  />
-                  <span>{label}</span>
+                  {label}
                 </Link>
               )
             })}

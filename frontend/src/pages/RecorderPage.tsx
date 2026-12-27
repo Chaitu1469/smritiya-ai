@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, FileAudio, Loader2, Mic, Radio, Sparkles, Square, Upload } from 'lucide-react'
+import { CheckCircle2, FileAudio, Loader2, Mic, Square, Upload } from 'lucide-react'
 import { analyzeMemory, createMemory, fetchCompanions, transcribeMemory } from '../lib/api'
 import {
   formatBytes,
@@ -10,9 +10,11 @@ import {
 } from '../lib/audioRecorder'
 import { STT_LANGUAGE_OPTIONS } from '../lib/languages'
 import type { CapabilitiesStatus, Companion } from '../types'
+import { AudioLevelVisualizer } from '../components/AudioLevelVisualizer'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
+import { PageHeader } from '../components/PageHeader'
 import { ErrorAlert, StatusBanner } from '../components/StatusBanner'
-import { VoiceVisualizer } from '../components/VoiceVisualizer'
+import { UploadProgress } from '../components/UploadProgress'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 interface RecorderPageProps {
@@ -130,7 +132,7 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
 
     setSubmitting(true)
     setUploadProgress(0)
-    setStageMessage('Uploading and preserving original recording securely...')
+    setStageMessage('Preserving original audio file...')
     let savedMemoryId = ''
     try {
       const fd = new FormData()
@@ -146,10 +148,10 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
       savedMemoryId = created.id
 
       if (runAiAfterSave) {
-        setStageMessage('Transcribing spoken story with Sarvam Saaras...')
+        setStageMessage('Transcribing story with Sarvam Saaras...')
         try {
           await transcribeMemory(created.id, { language_code: spokenLanguage, mode: 'transcribe' })
-          setStageMessage('Structuring memory and call prompts with Sarvam 105B...')
+          setStageMessage('Organizing memory notes with Sarvam 105B...')
           await analyzeMemory(created.id)
         } catch (aiErr) {
           navigate(`/memories/${created.id}`, {
@@ -179,323 +181,256 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
   }
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-7 sm:pb-11 sm:pt-9">
-        <div className="studio-container space-y-6">
-          <StatusBanner capabilities={capabilities} />
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-shell space-y-8">
+        <PageHeader
+          eyebrow="Preserving Stories"
+          title="Record or upload a family story"
+          description="Record directly in a quiet room or upload an existing voice recording. The original audio is preserved intact alongside its transcript."
+        />
 
-          <div className="grid items-center gap-8 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-7">
-              <ArchiveLabel tone="voice">Acoustic Capture Studio</ArchiveLabel>
-              <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-                Record or Upload a Family Story
-              </h1>
-              <p className="max-w-2xl text-sm leading-relaxed text-[#9AA7BA]">
-                Capture clean 16 kHz PCM microphone audio directly in your browser or upload existing voice notes. Original recordings stay untouched inside local vault storage.
-              </p>
+        <StatusBanner capabilities={capabilities} />
 
-              <div
-                className="inline-flex rounded-xl border border-[#243047] bg-[#0D1220] p-1"
-                role="tablist"
-                aria-label="Audio input method"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={modeTab === 'record'}
-                  onClick={() => setModeTab('record')}
-                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 font-sans text-xs font-semibold transition ${
-                    modeTab === 'record'
-                      ? 'bg-[#46D9C6] text-[#080B12]'
-                      : 'text-[#9AA7BA] hover:text-[#F4F6FC]'
-                  }`}
-                >
-                  <Mic className="h-4 w-4" aria-hidden="true" />
-                  Microphone Recorder
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={modeTab === 'upload'}
-                  onClick={() => setModeTab('upload')}
-                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 font-sans text-xs font-semibold transition ${
-                    modeTab === 'upload'
-                      ? 'bg-[#46D9C6] text-[#080B12]'
-                      : 'text-[#9AA7BA] hover:text-[#F4F6FC]'
-                  }`}
-                >
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                  Upload Audio File
-                </button>
-              </div>
-            </div>
-
-            <div className="surface-card space-y-3 p-5 lg:col-span-5">
-              <div className="flex items-center justify-between border-b border-[#243047] pb-2.5">
-                <span className="inline-flex items-center gap-2 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6]">
-                  <Radio className="h-4 w-4" aria-hidden="true" />
-                  Pipeline Specs
-                </span>
-                <ArchiveLabel tone={isRecording ? 'danger' : 'muted'}>
-                  {isRecording ? 'Recording Active' : 'Standby'}
-                </ArchiveLabel>
-              </div>
-              <dl className="grid grid-cols-2 gap-2.5 font-mono-data text-xs">
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-2.5">
-                  <dt className="text-[#64748B]">Capture</dt>
-                  <dd className="mt-0.5 text-[#F4F6FC]">16 kHz Mono WAV</dd>
-                </div>
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-2.5">
-                  <dt className="text-[#64748B]">Max Upload</dt>
-                  <dd className="mt-0.5 text-[#F4F6FC]">25 MB / File</dd>
-                </div>
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-2.5">
-                  <dt className="text-[#64748B]">&lt; 30s Speech</dt>
-                  <dd className="mt-0.5 text-[#46D9C6]">Saaras REST</dd>
-                </div>
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-2.5">
-                  <dt className="text-[#64748B]">&gt; 30s Speech</dt>
-                  <dd className="mt-0.5 text-[#8B7CFF]">Saaras Batch Job</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
+        <div className="inline-flex rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] p-1" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modeTab === 'record'}
+            onClick={() => setModeTab('record')}
+            className={`inline-flex min-h-[38px] items-center gap-2 rounded-md px-4 py-1.5 font-sans text-xs transition ${
+              modeTab === 'record'
+                ? 'bg-[#35483A] font-medium text-[#FAF9F5]'
+                : 'text-[#77786E] hover:text-[#292D28]'
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+            Record microphone
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modeTab === 'upload'}
+            onClick={() => setModeTab('upload')}
+            className={`inline-flex min-h-[38px] items-center gap-2 rounded-md px-4 py-1.5 font-sans text-xs transition ${
+              modeTab === 'upload'
+                ? 'bg-[#35483A] font-medium text-[#FAF9F5]'
+                : 'text-[#77786E] hover:text-[#292D28]'
+            }`}
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Upload audio file
+          </button>
         </div>
-      </section>
 
-      <div className="studio-container mt-8 max-w-4xl">
-        <form onSubmit={handleSaveAndProcess} className="space-y-8">
+        <form onSubmit={(e) => void handleSaveAndProcess(e)} className="space-y-6">
           {modeTab === 'record' ? (
-            <div className="surface-elevated space-y-5 p-6 text-center sm:p-8">
+            <div className="paper-sheet space-y-5 p-6 text-center sm:p-8">
               <div className="flex justify-center">
-                <ArchiveLabel tone={isRecording ? 'danger' : 'muted'}>
-                  {isRecording ? `Live Capture · ${formatDuration(elapsedSeconds)}` : 'Idle · Ready to Capture'}
+                <ArchiveLabel tone={isRecording ? 'terracotta' : 'olive'}>
+                  {isRecording ? `Recording · ${formatDuration(elapsedSeconds)}` : 'Quiet microphone standby'}
                 </ArchiveLabel>
               </div>
 
-              <div className="rounded-xl border border-[#243047] bg-[#080B12] py-3">
-                <VoiceVisualizer
-                  mode={isRecording ? 'listening' : 'idle'}
-                  level={isRecording ? micLevel : 0}
-                  label="Live microphone capture meter"
-                />
-              </div>
+              <AudioLevelVisualizer
+                mode={isRecording ? 'listening' : 'idle'}
+                level={isRecording ? micLevel : 0}
+                label={isRecording ? 'Listening through microphone' : 'Press record when ready to speak'}
+              />
 
-              {!isRecording ? (
-                <button
-                  type="button"
-                  onClick={() => void handleStartRecording()}
-                  className="btn-voice px-7 py-3 text-sm"
-                >
-                  <Mic className="h-5 w-5" />
-                  {audioFile ? 'Record Again' : 'Start Recording'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleStopRecording()}
-                  className="recording-pulse btn-danger px-8 py-3 text-sm font-semibold"
-                >
-                  <Square className="h-4 w-4 fill-current" aria-hidden="true" />
-                  Stop Recording
-                </button>
-              )}
+              <div className="flex justify-center">
+                {!isRecording ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleStartRecording()}
+                    className="btn-primary px-6"
+                  >
+                    <Mic className="h-4 w-4" aria-hidden="true" />
+                    Start recording
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleStopRecording()}
+                    className="btn-terracotta px-6"
+                  >
+                    <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                    Stop recording
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
-            <label className="surface-card flex cursor-pointer flex-col items-center justify-center gap-3.5 border-2 border-dashed border-[#243047] p-10 text-center transition hover:border-[#46D9C6]">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#46D9C6]/35 bg-[#46D9C6]/10 text-[#46D9C6]">
-                <FileAudio className="h-6 w-6" aria-hidden="true" />
-              </div>
+            <div className="paper-sheet space-y-4 p-6 text-center sm:p-8">
+              <FileAudio className="mx-auto h-7 w-7 text-[#414B3B]" aria-hidden="true" />
               <div className="space-y-1">
-                <p className="font-display text-xl font-semibold text-[#F4F6FC]">
-                  Choose an audio file from your device
+                <p className="font-sans text-sm font-medium text-[#292D28]">
+                  Choose a voice recording (WAV, MP3, M4A, OGG, WebM — up to 25 MB)
                 </p>
-                <p className="font-mono-data text-xs text-[#9AA7BA]">
-                  Supports WAV, MP3, WebM, OGG, M4A, FLAC, OPUS · Maximum 25 MB per recording
+                <p className="font-sans text-xs text-[#77786E]">
+                  Stored locally alongside optional transcription and story notes.
                 </p>
               </div>
-              <input
-                type="file"
-                accept="audio/*,.wav,.mp3,.webm,.ogg,.m4a,.opus,.flac"
-                onChange={handleFileInput}
-                className="sr-only"
-              />
-            </label>
+              <label className="btn-secondary inline-flex cursor-pointer">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Select audio file
+                <input
+                  type="file"
+                  accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+                  onChange={handleFileInput}
+                  className="sr-only"
+                />
+              </label>
+            </div>
           )}
 
           {audioFile && previewUrl && (
-            <div className="surface-card space-y-3 p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono-data text-xs text-[#9AA7BA]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#4DD4A5]">
-                  <CheckCircle2 className="h-4 w-4" />
-                  {audioFile.name}
-                </span>
-                <span>
-                  {formatBytes(audioFile.size)}
-                  {measuredDuration ? ` · ${formatDuration(measuredDuration)}` : ''}
-                </span>
-              </div>
-              <AudioWaveformPlayer src={previewUrl} title="Recorded / Selected Audio Preview" />
+            <div className="stone-panel space-y-3 p-5">
+              <p className="font-sans text-xs font-medium text-[#292D28]">
+                Selected file: {audioFile.name} ({formatBytes(audioFile.size)}
+                {measuredDuration != null ? ` · ${formatDuration(measuredDuration)}` : ''})
+              </p>
+              <AudioWaveformPlayer src={previewUrl} title="Original recording preview" />
             </div>
           )}
 
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <div className="border-b border-[#243047] pb-3">
-              <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
-                Story Metadata &amp; Ingestion Settings
-              </h2>
-              <p className="mt-0.5 text-xs text-[#9AA7BA]">
-                Identify who spoke and choose the spoken language for Saaras v4 transcription.
-              </p>
-            </div>
+          <div className="paper-sheet space-y-5 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              Story details
+            </h2>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label htmlFor="rec-title" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Memory Title (Optional — Sarvam 105B can title it)
+              <div>
+                <label htmlFor="rec-title" className="field-label">
+                  Memory title
                 </label>
                 <input
                   id="rec-title"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., Monsoon Evening Railway Memory"
+                  placeholder="e.g., How Grandfather met Ammama"
                   className="input-field"
                 />
               </div>
 
               <div>
-                <label htmlFor="rec-member" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Speaker Name
+                <label htmlFor="rec-lang" className="field-label">
+                  Spoken language
+                </label>
+                <select
+                  id="rec-lang"
+                  value={spokenLanguage}
+                  onChange={(e) => setSpokenLanguage(e.target.value)}
+                  className="input-field"
+                >
+                  {STT_LANGUAGE_OPTIONS.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="rec-person" className="field-label">
+                  Attach to family person
+                </label>
+                <select
+                  id="rec-person"
+                  value={companionId}
+                  onChange={(e) => {
+                    const nextId = e.target.value
+                    setCompanionId(nextId)
+                    const match = companions.find((c) => c.id === nextId)
+                    if (match && !familyMemberName) setFamilyMemberName(match.name)
+                    if (match && !relationship) setRelationship(match.relationship)
+                  }}
+                  className="input-field"
+                >
+                  <option value="">Standalone archive item</option>
+                  {companions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="rec-member" className="field-label">
+                  Speaker name
                 </label>
                 <input
                   id="rec-member"
                   type="text"
                   value={familyMemberName}
                   onChange={(e) => setFamilyMemberName(e.target.value)}
-                  placeholder="e.g., Thatha, Amma"
+                  placeholder="e.g., Tatayya"
                   className="input-field"
                 />
               </div>
 
               <div>
-                <label htmlFor="rec-relationship" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                <label htmlFor="rec-rel" className="field-label">
                   Relationship
                 </label>
                 <input
-                  id="rec-relationship"
+                  id="rec-rel"
                   type="text"
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
-                  placeholder="e.g., Grandfather, Mother"
+                  placeholder="e.g., Grandfather"
                   className="input-field"
                 />
               </div>
-
-              <div>
-                <label htmlFor="rec-language" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Spoken Language
-                </label>
-                <select
-                  id="rec-language"
-                  value={spokenLanguage}
-                  onChange={(e) => setSpokenLanguage(e.target.value)}
-                  className="input-field"
-                >
-                  {STT_LANGUAGE_OPTIONS.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.label} ({lang.nativeName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="rec-companion" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Link to Companion Profile (Optional)
-                </label>
-                <select
-                  id="rec-companion"
-                  value={companionId}
-                  onChange={(e) => {
-                    const id = e.target.value
-                    setCompanionId(id)
-                    const match = companions.find((c) => c.id === id)
-                    if (match) {
-                      if (!familyMemberName) setFamilyMemberName(match.name)
-                      if (!relationship) setRelationship(match.relationship)
-                    }
-                  }}
-                  className="input-field"
-                >
-                  <option value="">Standalone Memory Vault Entry</option>
-                  {companions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.relationship || 'Family'})
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-[#243047] bg-[#0D1220] p-4 text-sm text-[#9AA7BA]">
-              <label className="flex items-start gap-3">
+            <div className="space-y-2.5 border-t border-[#D9D5CA] pt-4">
+              <label className="flex items-start gap-2.5 font-sans text-sm text-[#292D28]">
                 <input
                   type="checkbox"
                   checked={recordingConsent}
                   onChange={(e) => setRecordingConsent(e.target.checked)}
-                  className="mt-1 h-4 w-4"
+                  className="mt-1"
                 />
-                <span className="leading-relaxed">
-                  I confirm I have permission from the speaker to record, store, and transcribe this story privately.
+                <span>
+                  I confirm that the speaker or family gave permission to record and preserve this memory.
                 </span>
               </label>
-
-              <label className="flex items-start gap-3">
+              <label className="flex items-start gap-2.5 font-sans text-sm text-[#77786E]">
                 <input
                   type="checkbox"
                   checked={runAiAfterSave}
                   onChange={(e) => setRunAiAfterSave(e.target.checked)}
-                  className="mt-1 h-4 w-4"
+                  className="mt-1"
                 />
-                <span className="inline-flex flex-wrap items-center gap-1.5 leading-relaxed">
-                  <Sparkles className="h-4 w-4 shrink-0 text-[#8B7CFF]" />
-                  Immediately transcribe with <strong className="text-[#F4F6FC]">Saaras v4</strong> &amp; structure story with{' '}
-                  <strong className="text-[#F4F6FC]">Sarvam 105B</strong>
+                <span>
+                  Transcribe with Sarvam Saaras and organize story chapters &amp; call questions automatically.
                 </span>
               </label>
             </div>
+          </div>
 
-            <ErrorAlert message={error} />
+          <ErrorAlert message={error} />
 
-            {submitting && (
-              <div className="space-y-2 rounded-xl border border-[#8B7CFF]/40 bg-[#0D1220] p-4 text-xs">
-                <div className="flex items-center justify-between text-[#C4BCFF]">
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#46D9C6]" />
-                    {stageMessage || 'Saving recording...'}
-                  </span>
-                  {uploadProgress !== null && (
-                    <span className="font-mono-data text-[#46D9C6]">{uploadProgress}%</span>
-                  )}
-                </div>
-                {uploadProgress !== null && (
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#243047]">
-                    <div
-                      className="h-full bg-[#46D9C6] transition-all duration-150"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
+          {uploadProgress !== null && (
+            <UploadProgress percent={uploadProgress} label={stageMessage || 'Preserving recording'} />
+          )}
 
-            <div className="flex justify-end border-t border-[#243047] pt-4">
-              <button type="submit" disabled={submitting || isRecording} className="btn-primary px-6">
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {submitting ? 'Processing Memory...' : 'Save Memory & Continue'}
-              </button>
+          {stageMessage && uploadProgress === 100 && (
+            <div className="stone-panel flex items-center gap-2 p-3.5 font-sans text-xs text-[#292D28]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#35483A]" aria-hidden="true" />
+              <span>{stageMessage}</span>
             </div>
+          )}
+
+          <div className="flex justify-end">
+            <button type="submit" disabled={submitting} className="btn-primary">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {submitting ? 'Preserving...' : 'Save memory'}
+            </button>
           </div>
         </form>
       </div>

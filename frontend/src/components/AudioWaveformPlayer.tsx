@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Cpu, Download, Pause, Play, Radio } from 'lucide-react'
+import { Download, Pause, Play, Sparkles, Volume2 } from 'lucide-react'
 import { formatDuration } from '../lib/audioRecorder'
 
 interface AudioWaveformPlayerProps {
@@ -10,10 +10,7 @@ interface AudioWaveformPlayerProps {
   downloadFilename?: string
 }
 
-const DEFAULT_BARS = [
-  0.28, 0.45, 0.62, 0.4, 0.78, 0.55, 0.9, 0.48, 0.66, 0.35, 0.74, 0.58,
-  0.82, 0.42, 0.68, 0.5, 0.86, 0.6, 0.44, 0.72, 0.52, 0.64, 0.38, 0.48,
-]
+const NEUTRAL_BARS = Array(28).fill(0.22)
 
 export function AudioWaveformPlayer({
   src,
@@ -26,7 +23,7 @@ export function AudioWaveformPlayer({
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [bars, setBars] = useState<number[]>(DEFAULT_BARS)
+  const [bars, setBars] = useState<number[]>(NEUTRAL_BARS)
   const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
@@ -34,8 +31,9 @@ export function AudioWaveformPlayer({
     setLoadError('')
     setIsPlaying(false)
     setCurrentTime(0)
+    setBars(NEUTRAL_BARS)
 
-    async function computePeaks() {
+    async function computeRealPeaks() {
       try {
         const AudioCtx =
           window.AudioContext ||
@@ -47,7 +45,7 @@ export function AudioWaveformPlayer({
         const ctx = new AudioCtx()
         const decoded = await ctx.decodeAudioData(buf)
         const data = decoded.getChannelData(0)
-        const barCount = 24
+        const barCount = 28
         const blockSize = Math.max(1, Math.floor(data.length / barCount))
         const peaks: number[] = []
         for (let i = 0; i < barCount; i++) {
@@ -61,16 +59,16 @@ export function AudioWaveformPlayer({
             const amp = Math.abs(data[start + j])
             if (amp > maxVal) maxVal = amp
           }
-          peaks.push(Math.max(0.16, Math.min(1, maxVal * 1.35)))
+          peaks.push(Math.max(0.14, Math.min(1, maxVal * 1.35)))
         }
         if (!cancelled) setBars(peaks)
         void ctx.close()
       } catch {
-        // Keep neutral bar envelope if audio stream metadata isn't decodable yet
+        // Leave uniform neutral baseline when stream header isn't decodable
       }
     }
 
-    void computePeaks()
+    void computeRealPeaks()
     return () => {
       cancelled = true
     }
@@ -121,31 +119,25 @@ export function AudioWaveformPlayer({
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0
 
   return (
-    <div
-      className={`rounded-xl border p-4 ${
-        isAiGenerated
-          ? 'border-[#8B7CFF]/40 bg-[#121A29]'
-          : 'border-[#46D9C6]/35 bg-[#121A29]'
-      }`}
-    >
+    <div className="rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] p-4 shadow-subtle">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isAiGenerated ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#8B7CFF]/45 bg-[#8B7CFF]/15 px-2.5 py-0.5 font-mono-data text-[11px] font-medium uppercase tracking-[0.12em] text-[#C4BCFF]">
-              <Cpu className="h-3 w-3 text-[#8B7CFF]" aria-hidden="true" />
-              AI-Generated Audio
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#A66D53]/40 bg-[#A66D53]/10 px-2 py-0.5 text-xs font-medium text-[#7D4730]">
+              <Sparkles className="h-3 w-3 text-[#A66D53]" aria-hidden="true" />
+              AI-generated speech
             </span>
           ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#46D9C6]/45 bg-[#46D9C6]/15 px-2.5 py-0.5 font-mono-data text-[11px] font-medium uppercase tracking-[0.12em] text-[#A5F3E5]">
-              <Radio className="h-3 w-3 text-[#46D9C6]" aria-hidden="true" />
-              Original Recording
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#35483A]/30 bg-[#35483A]/10 px-2 py-0.5 text-xs font-medium text-[#35483A]">
+              <Volume2 className="h-3 w-3 text-[#35483A]" aria-hidden="true" />
+              Original recording
             </span>
           )}
-          <span className="min-w-0 break-words font-display text-base font-semibold text-[#F4F6FC]">
+          <span className="min-w-0 break-words text-sm font-semibold text-[#292D28]">
             {title}
           </span>
           {providerLabel && (
-            <span className="rounded-md border border-[#243047] bg-[#0D1220] px-2 py-0.5 font-mono-data text-[11px] text-[#9AA7BA]">
+            <span className="rounded border border-[#D9D5CA] bg-[#EAE6DC]/60 px-2 py-0.5 text-[11px] text-[#77786E]">
               {providerLabel}
             </span>
           )}
@@ -155,34 +147,34 @@ export function AudioWaveformPlayer({
           <a
             href={src}
             download={downloadFilename}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-1.5 font-sans text-xs font-medium text-[#F4F6FC] transition hover:border-[#46D9C6]/60 hover:bg-[#182235]"
+            className="btn-quiet min-h-[36px] px-3 py-1.5 text-xs"
           >
-            <Download className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 text-[#77786E]" aria-hidden="true" />
             Download
           </a>
         )}
       </div>
 
-      <div className="flex items-center gap-3 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-2 sm:px-3.5">
+      <div className="flex items-center gap-3 rounded-md border border-[#D9D5CA] bg-[#F3F0E9]/65 px-3 py-2">
         <button
           type="button"
           onClick={() => void togglePlay()}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#080B12] transition active:scale-95 ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#FAF9F5] transition active:scale-95 ${
             isAiGenerated
-              ? 'bg-[#8B7CFF] hover:bg-[#9E91FF]'
-              : 'bg-[#46D9C6] hover:bg-[#5FE5D4]'
+              ? 'bg-[#8E533B] hover:bg-[#7A442E]'
+              : 'bg-[#35483A] hover:bg-[#414B3B]'
           }`}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
         >
           {isPlaying ? (
-            <Pause className="h-5 w-5" aria-hidden="true" />
+            <Pause className="h-4 w-4" aria-hidden="true" />
           ) : (
-            <Play className="ml-0.5 h-5 w-5" aria-hidden="true" />
+            <Play className="ml-0.5 h-4 w-4" aria-hidden="true" />
           )}
         </button>
 
         <div
-          className="flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-[3px]"
+          className="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-[3px]"
           role="slider"
           aria-label="Audio playback progress"
           aria-valuemin={0}
@@ -206,9 +198,9 @@ export function AudioWaveformPlayer({
                 className={`min-w-[2px] flex-1 rounded-full transition-colors ${
                   passed
                     ? isAiGenerated
-                      ? 'bg-[#8B7CFF]'
-                      : 'bg-[#46D9C6]'
-                    : 'bg-[#243047]'
+                      ? 'bg-[#A66D53]'
+                      : 'bg-[#35483A]'
+                    : 'bg-[#D9D5CA]'
                 }`}
                 style={{ height: `${Math.round(amp * 100)}%` }}
               />
@@ -216,13 +208,13 @@ export function AudioWaveformPlayer({
           })}
         </div>
 
-        <span className="shrink-0 text-right font-mono-data text-[11px] font-medium text-[#9AA7BA] sm:w-24 sm:text-xs">
+        <span className="shrink-0 text-right font-sans text-xs tabular-nums text-[#77786E] sm:w-24">
           {formatDuration(currentTime)} / {formatDuration(duration)}
         </span>
       </div>
 
       {loadError && (
-        <p className="mt-2 font-sans text-xs font-medium text-[#FF9BA2]">{loadError}</p>
+        <p className="mt-2 text-xs font-medium text-[#7D4730]">{loadError}</p>
       )}
 
       <audio

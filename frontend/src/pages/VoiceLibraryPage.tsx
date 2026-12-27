@@ -3,13 +3,10 @@ import { Link } from 'react-router-dom'
 import {
   Archive,
   ArchiveRestore,
-  CheckCircle2,
   Pencil,
   PhoneCall,
-  PlusCircle,
   RefreshCw,
   Trash2,
-  UserCheck,
   Volume2,
   X,
 } from 'lucide-react'
@@ -25,8 +22,11 @@ import {
 import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
 import type { Companion, VoiceProfile } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { PageHeader } from '../components/PageHeader'
+import { PersonIdentity } from '../components/PersonIdentity'
 import { ErrorAlert } from '../components/StatusBanner'
-import { VoiceAvatar } from '../components/VoiceAvatar'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 export function VoiceLibraryPage() {
@@ -38,12 +38,18 @@ export function VoiceLibraryPage() {
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
 
-  // Inline Edit Modal State
   const [editingId, setEditingId] = useState('')
   const [editName, setEditName] = useState('')
   const [editRelationship, setEditRelationship] = useState('')
   const [editLanguage, setEditLanguage] = useState('te-IN')
   const [editBiography, setEditBiography] = useState('')
+
+  const [confirmState, setConfirmState] = useState<{
+    kind: 'companion' | 'voice'
+    companion?: Companion
+    voiceProfile?: VoiceProfile
+  } | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
 
   const loadData = async (includeArchived = showArchived) => {
     setLoading(true)
@@ -56,7 +62,7 @@ export function VoiceLibraryPage() {
       setCompanions(comps)
       setProfiles(profs)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load voice library.')
+      setError(err instanceof Error ? err.message : 'Unable to load family people directory.')
     } finally {
       setLoading(false)
     }
@@ -98,7 +104,7 @@ export function VoiceLibraryPage() {
       setEditingId('')
       await loadData(showArchived)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update companion profile.')
+      setError(err instanceof Error ? err.message : 'Failed to update family profile.')
     } finally {
       setBusyId('')
     }
@@ -147,323 +153,387 @@ export function VoiceLibraryPage() {
     }
   }
 
-  const handleRevokeVoice = async (vp: VoiceProfile) => {
-    if (!window.confirm(`Revoke voice consent and permanently delete ${vp.family_member_name}'s reference voice sample?`)) return
-    await deleteVoiceProfile(vp.id)
-    await loadData(showArchived)
-  }
-
-  const handleDeleteCompanion = async (c: Companion) => {
-    if (!window.confirm(`Delete "${c.name}" and all isolated memories and conversations permanently?`)) return
-    await deleteCompanion(c.id)
-    await loadData(showArchived)
+  const handleConfirmAction = async () => {
+    if (!confirmState) return
+    setConfirmBusy(true)
+    setError('')
+    try {
+      if (confirmState.kind === 'voice' && confirmState.voiceProfile) {
+        await deleteVoiceProfile(confirmState.voiceProfile.id)
+      } else if (confirmState.kind === 'companion' && confirmState.companion) {
+        await deleteCompanion(confirmState.companion.id)
+      }
+      setConfirmState(null)
+      await loadData(showArchived)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Action failed.')
+    } finally {
+      setConfirmBusy(false)
+    }
   }
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-8 sm:pb-11 sm:pt-10">
-        <div className="studio-container flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-2.5">
-            <ArchiveLabel tone="accent">Voice Registry · Multi-Person Profiles</ArchiveLabel>
-            <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-              Voice Library
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#9AA7BA]">
-              Manage individual family voice companions, monitor Sarvam Instant Voice Cloning status, test saved voices, edit metadata, or archive profiles.
-            </p>
-          </div>
-          <Link to="/companions/new" className="btn-primary">
-            <PlusCircle className="h-4 w-4" aria-hidden="true" />
-            Create Voice Companion
-          </Link>
-        </div>
-      </section>
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-wide space-y-8">
+        <PageHeader
+          eyebrow="Family Directory"
+          title="People"
+          description="Personal biographies, authorized voice profiles, saved stories, and conversation rooms for each member of your family."
+          actions={
+            <Link to="/companions/new" className="btn-primary">
+              Add a family member
+            </Link>
+          }
+        />
 
-      <section className="border-b border-[#243047] bg-[#0D1220] py-3.5">
-        <div className="studio-container flex flex-wrap items-center justify-between gap-3">
-          <p className="font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-            Showing {filteredCompanions.length} of {companions.length} profiles
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D9D5CA] pb-4">
+          <p className="font-sans text-xs text-[#77786E]">
+            Showing {filteredCompanions.length} of {companions.length} family profiles
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-2 font-sans text-xs text-[#9AA7BA]">
+            <label className="inline-flex items-center gap-2 font-sans text-xs text-[#77786E]">
               <input
                 type="checkbox"
                 checked={showArchived}
                 onChange={(e) => setShowArchived(e.target.checked)}
               />
-              Show Archived
+              Show archived
             </label>
             <div className="flex items-center gap-2">
-              <label htmlFor="vl-status-filter" className="font-sans text-xs font-medium text-[#9AA7BA]">
-                Voice Status:
+              <label htmlFor="vl-status-filter" className="font-sans text-xs font-medium text-[#77786E]">
+                Voice status
               </label>
               <select
                 id="vl-status-filter"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="input-field min-h-[38px] w-auto py-1 text-xs"
+                className="input-field w-auto py-1.5 text-xs"
               >
-                <option value="all">All Statuses</option>
-                <option value="active">Cloned Voice Ready (Active)</option>
-                <option value="pending_registration">Consent Saved · Register Pending</option>
-                <option value="failed">Registration Failed</option>
-                <option value="bulbul_preset">Bulbul Preset Narrator</option>
-                {showArchived && <option value="archived">Archived Only</option>}
+                <option value="all">All</option>
+                <option value="active">Cloned voice ready</option>
+                <option value="pending_registration">Consent pending</option>
+                <option value="failed">Registration failed</option>
+                <option value="bulbul_preset">Bulbul narrator</option>
+                <option value="archived">Archived</option>
               </select>
             </div>
           </div>
         </div>
-      </section>
 
-      <div className="studio-container mt-8 space-y-6">
-        <ErrorAlert message={error} onRetry={() => void loadData(showArchived)} />
+        <ErrorAlert message={error} />
 
         {loading ? (
-          <div className="surface-card p-8" role="status">
-            <div className="skeleton-dark h-6 w-1/3 rounded" />
+          <div className="grid gap-6 md:grid-cols-2" role="status" aria-label="Loading people">
+            <div className="skeleton-stone h-48" />
+            <div className="skeleton-stone h-48" />
           </div>
         ) : filteredCompanions.length === 0 ? (
-          <div className="surface-card p-9 text-center space-y-4">
-            <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
-              No matching voice profiles yet
-            </h2>
-            <p className="mx-auto max-w-xl text-sm text-[#9AA7BA]">
-              Create an authorized profile with a clean reference recording or select a clearly labeled Bulbul preset voice.
-            </p>
-            <Link to="/companions/new" className="btn-primary">
-              <PlusCircle className="h-4 w-4" aria-hidden="true" />
-              Create Voice Companion
-            </Link>
-          </div>
+          <EmptyState
+            title="No matching family profiles"
+            description="Add a family member with authorized voice consent to build their biography, memory collection, and voice space."
+            action={
+              <Link to="/companions/new" className="btn-primary">
+                Add a family member
+              </Link>
+            }
+          />
         ) : (
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-6">
             {filteredCompanions.map((comp) => {
               const vp = comp.voice_profile_id ? profileById.get(comp.voice_profile_id) : undefined
               const isEditing = editingId === comp.id
 
               return (
-                <article key={comp.id} className="surface-card flex flex-col justify-between p-6 space-y-5">
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-4 border-b border-[#243047] pb-4">
-                      <VoiceAvatar id={comp.id} name={comp.name} photoUrl={comp.photo_url} size="lg" />
-
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap gap-1.5">
-                          <ArchiveLabel
-                            tone={
-                              comp.voice_status === 'active'
-                                ? 'emerald'
-                                : comp.voice_status === 'failed'
-                                  ? 'danger'
-                                  : 'accent'
-                            }
-                          >
-                            {comp.voice_mode === 'bulbul_preset'
-                              ? 'Bulbul Preset Narrator'
-                              : comp.voice_status === 'active'
-                                ? 'Cloned Voice Ready'
-                                : comp.voice_status === 'failed'
-                                  ? 'Clone Failed'
-                                  : comp.voice_profile_id
-                                    ? 'Consent Verified · Unregistered'
-                                    : 'Draft Profile'}
-                          </ArchiveLabel>
-                          {comp.is_deceased && <ArchiveLabel tone="muted">Memorial</ArchiveLabel>}
-                          {comp.is_archived && <ArchiveLabel tone="danger">Archived</ArchiveLabel>}
-                        </div>
-
-                        <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">{comp.name}</h2>
-                        <p className="font-sans text-xs text-[#9AA7BA]">
-                          {[comp.relationship, getLanguageLabel(comp.preferred_language), `${comp.memory_count} memories`]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                        <p className="inline-flex items-center gap-1.5 font-sans text-[11px] text-[#4DD4A5]">
-                          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          {comp.consent_authorized_at
-                            ? `Authorized by ${comp.consent_authorizer_name || comp.name}`
-                            : 'Consent not yet verified'}
-                        </p>
+                <article key={comp.id} className="paper-sheet p-6 sm:p-8">
+                  {isEditing ? (
+                    <form onSubmit={(e) => void handleSaveEdit(e, comp.id)} className="space-y-4">
+                      <div className="flex items-center justify-between border-b border-[#D9D5CA] pb-3">
+                        <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                          Edit {comp.name}&apos;s details
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId('')}
+                          aria-label="Cancel editing"
+                          className="btn-quiet"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                          Cancel
+                        </button>
                       </div>
-                    </div>
 
-                    {isEditing && (
-                      <form
-                        onSubmit={(e) => void handleSaveEdit(e, comp.id)}
-                        className="space-y-3 rounded-lg border border-[#8B7CFF]/45 bg-[#0D1220] p-4"
-                      >
-                        <div className="flex items-center justify-between">
-                          <p className="font-mono-data text-xs uppercase tracking-[0.12em] text-[#8B7CFF]">
-                            Edit Companion Profile
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setEditingId('')}
-                            className="text-[#9AA7BA] hover:text-[#F4F6FC]"
-                            aria-label="Cancel editing"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                        <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div>
+                          <label className="field-label" htmlFor={`edit-name-${comp.id}`}>
+                            Name
+                          </label>
                           <input
+                            id={`edit-name-${comp.id}`}
                             type="text"
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
-                            placeholder="Display name"
+                            className="input-field"
                             required
-                            className="input-field min-h-[38px] py-1.5 text-xs"
                           />
+                        </div>
+                        <div>
+                          <label className="field-label" htmlFor={`edit-rel-${comp.id}`}>
+                            Relationship
+                          </label>
                           <input
+                            id={`edit-rel-${comp.id}`}
                             type="text"
                             value={editRelationship}
                             onChange={(e) => setEditRelationship(e.target.value)}
-                            placeholder="Relationship"
-                            className="input-field min-h-[38px] py-1.5 text-xs"
+                            className="input-field"
                           />
                         </div>
-                        <select
-                          value={editLanguage}
-                          onChange={(e) => setEditLanguage(e.target.value)}
-                          className="input-field min-h-[38px] py-1.5 text-xs"
-                        >
-                          {SUPPORTED_LANGUAGES.map((l) => (
-                            <option key={l.code} value={l.code}>
-                              {l.label} ({l.nativeName})
-                            </option>
-                          ))}
-                        </select>
+                        <div>
+                          <label className="field-label" htmlFor={`edit-lang-${comp.id}`}>
+                            Primary language
+                          </label>
+                          <select
+                            id={`edit-lang-${comp.id}`}
+                            value={editLanguage}
+                            onChange={(e) => setEditLanguage(e.target.value)}
+                            className="input-field"
+                          >
+                            {SUPPORTED_LANGUAGES.map((l) => (
+                              <option key={l.code} value={l.code}>
+                                {l.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="field-label" htmlFor={`edit-bio-${comp.id}`}>
+                          Biography
+                        </label>
                         <textarea
+                          id={`edit-bio-${comp.id}`}
                           rows={2}
                           value={editBiography}
                           onChange={(e) => setEditBiography(e.target.value)}
-                          placeholder="Biography"
-                          className="input-field min-h-[64px] py-1.5 text-xs"
+                          className="input-field"
                         />
-                        <div className="flex justify-end gap-2">
-                          <button type="button" onClick={() => setEditingId('')} className="btn-outline px-3 py-1.5 text-xs">
-                            Cancel
-                          </button>
-                          <button type="submit" disabled={busyId === comp.id} className="btn-primary px-3 py-1.5 text-xs">
-                            Save Changes
-                          </button>
-                        </div>
-                      </form>
-                    )}
+                      </div>
 
-                    {vp && (
-                      <div className="space-y-3 rounded-xl border border-[#243047] bg-[#0D1220] p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono-data text-xs">
-                          <span className="text-[#9AA7BA]">
-                            Sample ({vp.sample_duration_seconds ? `${vp.sample_duration_seconds}s` : vp.reference_filename})
-                          </span>
-                          {vp.sarvam_voice_id && (
-                            <span className="inline-flex items-center gap-1 text-[#4DD4A5]">
-                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              ID {vp.sarvam_voice_id.slice(0, 10)}…
-                            </span>
-                          )}
-                        </div>
-                        <AudioWaveformPlayer
-                          src={vp.reference_audio_url}
-                          title={`Original Sample (${vp.reference_filename})`}
-                          isAiGenerated={false}
-                        />
-                        {vp.test_phrase_audio_url && (
-                          <AudioWaveformPlayer
-                            src={vp.test_phrase_audio_url}
-                            title="AI Cloned Voice Test Phrase"
-                            isAiGenerated={true}
-                            providerLabel="Sarvam Instant Voice Cloning"
+                      <div className="flex justify-end gap-2">
+                        <button type="submit" disabled={busyId === comp.id} className="btn-primary">
+                          Save changes
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="space-y-6">
+                      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex items-start gap-4">
+                          <PersonIdentity
+                            name={comp.name}
+                            photoUrl={comp.photo_url}
+                            size="lg"
                           />
-                        )}
-                        {vp.error_message && (
-                          <p className="font-sans text-xs text-[#FF9BA2]">{vp.error_message}</p>
-                        )}
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="font-editorial text-2xl font-normal text-[#292D28] sm:text-3xl">
+                                <Link to={`/companions/${comp.id}`} className="hover:text-[#35483A]">
+                                  {comp.name}
+                                </Link>
+                              </h2>
+                              {comp.is_archived && <ArchiveLabel tone="muted">Archived</ArchiveLabel>}
+                              {comp.is_deceased && <ArchiveLabel tone="terracotta">Memorial</ArchiveLabel>}
+                            </div>
+                            <p className="font-sans text-xs text-[#77786E]">
+                              {[
+                                comp.relationship,
+                                getLanguageLabel(comp.preferred_language),
+                                comp.birth_year ? `Born ${comp.birth_year}` : '',
+                                `${comp.memory_count} preserved memories`,
+                                `${comp.conversation_count} conversations`,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <ArchiveLabel
+                                tone={
+                                  comp.voice_mode === 'bulbul_preset'
+                                    ? 'muted'
+                                    : comp.voice_status === 'active'
+                                      ? 'forest'
+                                      : comp.voice_status === 'failed'
+                                        ? 'terracotta'
+                                        : 'olive'
+                                }
+                              >
+                                {comp.voice_mode === 'bulbul_preset'
+                                  ? `Bulbul narrator (${comp.bulbul_speaker})`
+                                  : comp.voice_status === 'active'
+                                    ? 'Cloned voice ready'
+                                    : comp.voice_status === 'failed'
+                                      ? 'Registration failed'
+                                      : comp.voice_profile_id
+                                        ? 'Consent verified'
+                                        : 'No voice sample'}
+                              </ArchiveLabel>
+                              {comp.consent_authorizer_name && (
+                                <span className="font-sans text-xs text-[#77786E]">
+                                  Authorized by {comp.consent_authorizer_name}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
                         <div className="flex flex-wrap gap-2">
-                          {vp.status !== 'active' && (
-                            <button
-                              type="button"
-                              onClick={() => void handleRetryRegister(vp.id)}
-                              disabled={busyId === vp.id}
-                              className="btn-outline px-3 py-1.5 text-xs"
-                            >
-                              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                              {vp.status === 'failed' ? 'Retry Cloning' : 'Register with Sarvam'}
-                            </button>
-                          )}
+                          <Link to={`/call/${comp.id}`} className="btn-primary text-xs">
+                            <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+                            Start conversation
+                          </Link>
+                          <Link to={`/companions/${comp.id}`} className="btn-secondary text-xs">
+                            Open biography
+                          </Link>
                           <button
                             type="button"
-                            onClick={() => void handleTestPhrase(comp, vp)}
-                            disabled={vp.status !== 'active' || busyId === vp.id}
-                            className="btn-outline px-3 py-1.5 text-xs"
+                            onClick={() => handleStartEdit(comp)}
+                            className="btn-secondary text-xs"
                           >
-                            <Volume2 className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
-                            Test Voice
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            Edit
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleRevokeVoice(vp)}
-                            className="btn-danger px-3 py-1.5 text-xs"
+                            disabled={busyId === comp.id}
+                            onClick={() => void handleToggleArchive(comp)}
+                            className="btn-secondary text-xs"
                           >
-                            Revoke Voice
+                            {comp.is_archived ? (
+                              <>
+                                <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                                Restore
+                              </>
+                            ) : (
+                              <>
+                                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                                Archive
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
-                    )}
-                  </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#243047] pt-3">
-                    <div className="flex flex-wrap gap-2">
-                      <Link to={`/call/${comp.id}`} className="btn-voice px-3.5 text-xs">
-                        <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                        Start Conversation
-                      </Link>
-                      <Link to={`/companions/${comp.id}`} className="btn-outline px-3.5 text-xs">
-                        Open
-                      </Link>
+                      {comp.biography && (
+                        <p className="max-w-3xl font-sans text-sm leading-relaxed text-[#77786E]">
+                          {comp.biography}
+                        </p>
+                      )}
+
+                      {vp && (
+                        <div className="stone-panel space-y-4 p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-sans text-xs font-medium text-[#292D28]">
+                              Authorized voice profile · Status: {vp.status.replace('_', ' ')}
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                              {vp.status !== 'active' && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === vp.id}
+                                  onClick={() => void handleRetryRegister(vp.id)}
+                                  className="btn-secondary px-3 py-1.5 text-xs"
+                                >
+                                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                                  Register cloned voice
+                                </button>
+                              )}
+                              {vp.status === 'active' && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === vp.id}
+                                  onClick={() => void handleTestPhrase(comp, vp)}
+                                  className="btn-secondary px-3 py-1.5 text-xs"
+                                >
+                                  <Volume2 className="h-3 w-3" aria-hidden="true" />
+                                  Test saved voice
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setConfirmState({ kind: 'voice', voiceProfile: vp })}
+                                className="btn-danger-outline px-3 py-1.5 text-xs"
+                              >
+                                Revoke voice consent
+                              </button>
+                            </div>
+                          </div>
+
+                          {vp.error_message && (
+                            <p className="font-sans text-xs text-[#8E3F35]">{vp.error_message}</p>
+                          )}
+
+                          <div className="grid gap-4 lg:grid-cols-2">
+                            <AudioWaveformPlayer
+                              src={vp.reference_audio_url}
+                              title="Original uploaded voice sample"
+                              providerLabel={vp.reference_filename}
+                            />
+                            {vp.test_phrase_audio_url && (
+                              <AudioWaveformPlayer
+                                src={vp.test_phrase_audio_url}
+                                title="AI-synthesized voice preview"
+                                isAiGenerated
+                                providerLabel="Sarvam cloned voice preview"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9D5CA] pt-3">
+                        <span className="font-sans text-xs text-[#77786E]">
+                          Last conversation: {comp.last_conversation_at ? new Date(comp.last_conversation_at).toLocaleDateString() : 'None recorded yet'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmState({ kind: 'companion', companion: comp })}
+                          className="btn-danger-outline px-3 py-1.5 text-xs"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Delete profile
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleStartEdit(comp)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#8B7CFF]/60 hover:text-[#F4F6FC]"
-                        aria-label={`Edit ${comp.name}`}
-                        title="Edit profile"
-                      >
-                        <Pencil className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === comp.id}
-                        onClick={() => void handleToggleArchive(comp)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#46D9C6]/60 hover:text-[#A5F3E5]"
-                        aria-label={comp.is_archived ? `Restore ${comp.name}` : `Archive ${comp.name}`}
-                        title={comp.is_archived ? 'Restore profile' : 'Archive profile'}
-                      >
-                        {comp.is_archived ? (
-                          <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Archive className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteCompanion(comp)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#FF6B75]/60 hover:text-[#FF9BA2]"
-                        aria-label={`Delete companion ${comp.name}`}
-                        title="Delete permanently"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
+                  )}
                 </article>
               )
             })}
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={
+          confirmState?.kind === 'voice'
+            ? 'Revoke voice consent'
+            : confirmState?.companion
+              ? `Delete ${confirmState.companion.name}`
+              : 'Confirm deletion'
+        }
+        description={
+          confirmState?.kind === 'voice' && confirmState.voiceProfile
+            ? `Permanently delete ${confirmState.voiceProfile.family_member_name}'s reference voice sample and revoke voice synthesis consent?`
+            : confirmState?.companion
+              ? `Delete "${confirmState.companion.name}" and all isolated memories and conversations permanently?`
+              : ''
+        }
+        confirmLabel={confirmState?.kind === 'voice' ? 'Revoke voice' : 'Delete profile'}
+        busy={confirmBusy}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => void handleConfirmAction()}
+      />
     </div>
   )
 }

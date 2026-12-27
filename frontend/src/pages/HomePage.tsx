@@ -1,457 +1,464 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  ArrowRight,
-  AudioWaveform,
-  BookOpen,
-  History,
-  Mic,
-  PhoneCall,
-  PlusCircle,
-  Radio,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react'
+import { ArrowRight, Mic, PhoneCall, Trash2 } from 'lucide-react'
 import {
   deleteCompanion,
   fetchCompanions,
   fetchConversations,
+  fetchFamilyEvents,
   fetchMemories,
-  fetchWorkspaceSummary,
 } from '../lib/api'
-import { formatBytes } from '../lib/audioRecorder'
 import { getLanguageLabel } from '../lib/languages'
 import type {
   CapabilitiesStatus,
   Companion,
   Conversation,
+  FamilyEvent,
   Memory,
-  WorkspaceSummary,
 } from '../types'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { PersonIdentity } from '../components/PersonIdentity'
 import { ErrorAlert, StatusBanner } from '../components/StatusBanner'
-import { VoiceAvatar } from '../components/VoiceAvatar'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 import { EditorialDivider } from '../components/archive/EditorialDivider'
-import { MemoryTimeline } from '../components/archive/MemoryTimeline'
 
 interface HomePageProps {
   capabilities: CapabilitiesStatus | null
 }
 
-function getVoiceBadge(
-  companion: Companion,
-): { label: string; tone: 'emerald' | 'accent' | 'danger' | 'muted' } {
+function formatDate(iso: string): string {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
+  } catch {
+    return iso.slice(0, 10)
+  }
+}
+
+function getVoiceLabel(companion: Companion): {
+  label: string
+  tone: 'forest' | 'olive' | 'terracotta' | 'muted'
+} {
   if (companion.voice_mode === 'bulbul_preset') {
-    return { label: 'Bulbul Preset Narrator (Non-Cloned)', tone: 'muted' }
+    return { label: 'Bulbul narrator', tone: 'muted' }
   }
   if (companion.voice_status === 'active') {
-    return { label: 'Cloned Voice Ready (Sarvam)', tone: 'emerald' }
+    return { label: 'Cloned voice ready', tone: 'forest' }
   }
   if (companion.voice_status === 'failed') {
-    return { label: 'Voice Clone Failed · Retry', tone: 'danger' }
+    return { label: 'Voice registration needs retry', tone: 'terracotta' }
   }
   if (companion.voice_profile_id) {
-    return { label: 'Consent Verified · Register Voice', tone: 'accent' }
+    return { label: 'Consent recorded', tone: 'olive' }
   }
-  return { label: 'No Voice Sample Yet', tone: 'muted' }
+  return { label: 'Biography only', tone: 'muted' }
 }
 
 export function HomePage({ capabilities }: HomePageProps) {
   const [companions, setCompanions] = useState<Companion[]>([])
   const [memories, setMemories] = useState<Memory[]>([])
   const [conversations, setConversations] = useState<Conversation[]>([])
-  const [summary, setSummary] = useState<WorkspaceSummary | null>(null)
+  const [events, setEvents] = useState<FamilyEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
-  const loadWorkspace = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const [comps, mems, convs, sum] = await Promise.all([
-        fetchCompanions(),
-        fetchMemories(),
-        fetchConversations(),
-        fetchWorkspaceSummary().catch(() => null),
-      ])
-      setCompanions(comps)
-      setMemories(mems)
-      setConversations(convs)
-      setSummary(sum && typeof sum === 'object' && 'storage' in sum ? sum : null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load workspace.')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [deleteTarget, setDeleteTarget] = useState<Companion | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    void loadWorkspace()
+    let active = true
+    setLoading(true)
+    setError('')
+    Promise.all([
+      fetchCompanions(),
+      fetchMemories(),
+      fetchConversations(),
+      fetchFamilyEvents().catch(() => [] as FamilyEvent[]),
+    ])
+      .then(([comps, mems, convs, evts]) => {
+        if (!active) return
+        setCompanions(comps)
+        setMemories(mems)
+        setConversations(convs)
+        setEvents(evts)
+      })
+      .catch((err) => {
+        if (!active) return
+        setError(err instanceof Error ? err.message : 'Unable to load family archive.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
   }, [])
 
-  const handleDeleteCompanion = async (c: Companion) => {
-    if (!window.confirm(`Delete "${c.name}" and all isolated memories and conversations for this companion?`)) {
-      return
-    }
+  const confirmDeleteCompanion = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setError('')
     try {
-      await deleteCompanion(c.id)
-      setCompanions((prev) => prev.filter((item) => item.id !== c.id))
-      setConversations((prev) => prev.filter((conv) => conv.companion_id !== c.id))
+      await deleteCompanion(deleteTarget.id)
+      setCompanions((prev) => prev.filter((item) => item.id !== deleteTarget.id))
+      setConversations((prev) => prev.filter((conv) => conv.companion_id !== deleteTarget.id))
+      setDeleteTarget(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete companion profile.')
+      setError(err instanceof Error ? err.message : 'Failed to remove family profile.')
+    } finally {
+      setDeleting(false)
     }
   }
 
+  const hasContent =
+    companions.length > 0 || memories.length > 0 || conversations.length > 0 || events.length > 0
+
   return (
-    <div className="pb-16">
-      {/* Hero Section */}
-      <section className="relative border-b border-[#243047] bg-[#080B12] pb-12 pt-10 sm:pb-16 sm:pt-14">
-        <div className="voice-grid-overlay pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-        <div className="studio-container relative z-10 grid items-center gap-10 lg:grid-cols-12">
-          <div className="space-y-6 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2">
-              <ArchiveLabel tone="accent">Voice Memory Intelligence</ArchiveLabel>
-              <ArchiveLabel tone={capabilities?.sarvam_api_configured ? 'emerald' : 'muted'}>
-                {capabilities?.sarvam_api_configured ? 'Sarvam Engine Ready' : 'Sarvam Key Pending'}
-              </ArchiveLabel>
-            </div>
+    <div className="pb-20">
+      {/* Editorial Introduction */}
+      <section className="border-b border-[#D9D5CA] bg-[#FAF9F5] pb-14 pt-12 sm:pb-20 sm:pt-16">
+        <div className="archive-wide space-y-6">
+          <div className="max-w-2xl space-y-5">
+            <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-[#77786E]">
+              YOUR FAMILY ARCHIVE
+            </p>
+            <h1 className="font-editorial text-4xl font-normal tracking-tight text-[#292D28] sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]">
+              Some memories deserve to stay close.
+            </h1>
+            <p className="max-w-xl font-sans text-base leading-relaxed text-[#77786E] sm:text-[17px]">
+              Keep the voices, stories and moments of the people who matter within reach.
+            </p>
 
-            <div className="space-y-4">
-              <h1 className="font-display text-4xl font-bold tracking-tight text-[#F4F6FC] sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-                Keep their voices close.
-              </h1>
-              <p className="max-w-2xl text-base leading-relaxed text-[#9AA7BA] sm:text-lg">
-                Preserve the voices, stories and memories that matter. Revisit them through meaningful AI conversations.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link to="/companions/new" className="btn-primary">
-                <PlusCircle className="h-4 w-4" aria-hidden="true" />
-                Create Voice Companion
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <Link to="/call" className="btn-primary">
+                <PhoneCall className="h-4 w-4" aria-hidden="true" />
+                Start a conversation
               </Link>
-              <Link to="/companions" className="btn-secondary">
-                <AudioWaveform className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
-                Open Voice Library
+              <Link to="/vault" className="btn-secondary">
+                Explore memories
               </Link>
-              <Link to="/call" className="btn-outline">
-                <PhoneCall className="h-4 w-4 text-[#8B7CFF]" aria-hidden="true" />
-                Start a Conversation
-              </Link>
-              <Link to="/vault" className="btn-outline">
-                <BookOpen className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
-                Explore Memory Vault
+              <Link to="/companions/new" className="btn-quiet">
+                Add a family member
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
-
-            <StatusBanner capabilities={capabilities} />
           </div>
 
-          {/* Real Acoustic Signal Panel (Zero Mock Metrics / Zero Stock Images) */}
-          <div className="lg:col-span-5">
-            <div className="surface-elevated p-6 space-y-5">
-              <div className="flex items-center justify-between border-b border-[#243047] pb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#46D9C6]/35 bg-[#46D9C6]/10 text-[#46D9C6]">
-                    <Radio className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="font-mono-data text-[11px] uppercase tracking-[0.14em] text-[#46D9C6]">
-                      System Telemetry
-                    </p>
-                    <p className="font-display text-sm font-semibold text-[#F4F6FC]">
-                      Live Workspace State
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  to="/settings"
-                  className="font-mono-data text-[11px] uppercase tracking-[0.12em] text-[#8B7CFF] hover:text-[#A5F3E5]"
-                >
-                  Diagnostics
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-3.5">
-                  <p className="font-mono-data text-[11px] uppercase tracking-[0.1em] text-[#64748B]">
-                    Voice Profiles
-                  </p>
-                  <p className="mt-1 font-mono-data text-2xl font-semibold text-[#F4F6FC]">
-                    {companions.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-3.5">
-                  <p className="font-mono-data text-[11px] uppercase tracking-[0.1em] text-[#64748B]">
-                    Saved Memories
-                  </p>
-                  <p className="mt-1 font-mono-data text-2xl font-semibold text-[#F4F6FC]">
-                    {memories.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-3.5">
-                  <p className="font-mono-data text-[11px] uppercase tracking-[0.1em] text-[#64748B]">
-                    Call Sessions
-                  </p>
-                  <p className="mt-1 font-mono-data text-2xl font-semibold text-[#F4F6FC]">
-                    {conversations.length}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-3.5">
-                  <p className="font-mono-data text-[11px] uppercase tracking-[0.1em] text-[#64748B]">
-                    Vault Storage
-                  </p>
-                  <p className="mt-1 font-mono-data text-2xl font-semibold text-[#46D9C6]">
-                    {summary ? formatBytes(summary.storage.total_bytes) : '0 B'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-[#243047] bg-[#0D1220] p-3.5 text-xs leading-relaxed text-[#9AA7BA]">
-                <div className="mb-1.5 flex items-center gap-1.5 font-mono-data text-[11px] uppercase tracking-[0.12em] text-[#A5F3E5]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#4DD4A5]" aria-hidden="true" />
-                  Consent &amp; Grounding Policy
-                </div>
-                Every cloned voice identity requires documented rights, explicit AI disclosure, and isolated per-person memory retrieval via Sarvam 105B.
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Link to="/record" className="btn-outline flex-1 text-xs">
-                  <Mic className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
-                  Record Story
-                </Link>
-                <Link to="/call-companion" className="btn-outline flex-1 text-xs">
-                  Call Prompts
-                </Link>
-              </div>
-            </div>
-          </div>
+          <StatusBanner capabilities={capabilities} />
+          <ErrorAlert message={error} />
         </div>
       </section>
 
-      <div className="studio-container mt-10 space-y-12">
-        <ErrorAlert message={error} onRetry={() => void loadWorkspace()} />
-
-        {/* Section 1: Saved Voice Companions */}
-        <section className="space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="font-mono-data text-xs uppercase tracking-[0.16em] text-[#46D9C6]">
-                Multi-Person Registry
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-semibold text-[#F4F6FC] sm:text-3xl">
-                Saved Voice Companions
-              </h2>
+      <div className="archive-wide mt-12 space-y-14">
+        {loading ? (
+          <div className="space-y-4" role="status" aria-label="Loading archive">
+            <div className="skeleton-stone h-8 w-48" />
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="skeleton-stone h-36" />
+              <div className="skeleton-stone h-36" />
+              <div className="skeleton-stone h-36" />
             </div>
-            <Link to="/companions" className="btn-outline text-xs">
-              View Voice Library
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
           </div>
-
-          {loading ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading workspace">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="surface-card p-6 space-y-3">
-                  <div className="skeleton-dark h-12 w-12 rounded-xl" />
-                  <div className="skeleton-dark h-5 w-2/3 rounded" />
-                  <div className="skeleton-dark h-4 w-full rounded" />
-                </div>
-              ))}
-            </div>
-          ) : companions.length === 0 ? (
-            <div className="surface-card p-8 sm:p-10 text-center space-y-4">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8B7CFF]/35 bg-[#8B7CFF]/10 text-[#8B7CFF]">
-                <AudioWaveform className="h-7 w-7" aria-hidden="true" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="font-display text-2xl font-semibold text-[#F4F6FC]">
-                  Your family memory workspace is ready
-                </h3>
-                <p className="mx-auto max-w-xl text-sm leading-relaxed text-[#9AA7BA]">
-                  No companion profiles have been created yet. Create a verified voice identity with explicit consent or upload a genuine family story recording to begin.
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-3 pt-1">
-                <Link to="/companions/new" className="btn-primary">
-                  <PlusCircle className="h-4 w-4" aria-hidden="true" />
-                  Create First Companion
-                </Link>
-                <Link to="/record" className="btn-outline">
-                  <Mic className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
-                  Record / Upload Audio
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {companions.map((comp) => {
-                const badge = getVoiceBadge(comp)
-                return (
-                  <article key={comp.id} className="surface-card flex flex-col justify-between p-5 space-y-4">
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <VoiceAvatar id={comp.id} name={comp.name} photoUrl={comp.photo_url} size="md" />
-                          <div className="min-w-0">
-                            <h3 className="truncate font-display text-lg font-semibold text-[#F4F6FC]">
-                              {comp.name}
-                            </h3>
-                            <p className="truncate font-sans text-xs text-[#9AA7BA]">
-                              {[comp.relationship, getLanguageLabel(comp.preferred_language)]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteCompanion(comp)}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-[#64748B] transition hover:border-[#FF6B75]/40 hover:bg-[#FF6B75]/10 hover:text-[#FF9BA2]"
-                          aria-label={`Delete ${comp.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        <ArchiveLabel tone={badge.tone}>{badge.label}</ArchiveLabel>
-                        {comp.is_deceased && <ArchiveLabel tone="muted">Memorial Archive</ArchiveLabel>}
-                      </div>
-
-                      {comp.biography && (
-                        <p className="line-clamp-2 text-xs leading-relaxed text-[#9AA7BA]">
-                          {comp.biography}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-3 border-t border-[#243047] pt-3">
-                      <div className="flex items-center justify-between font-mono-data text-[11px] text-[#64748B]">
-                        <span>{comp.memory_count} memories</span>
-                        <span>{comp.conversation_count} calls</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <Link to={`/call/${comp.id}`} className="btn-voice flex-1 px-3 py-2 text-xs">
-                          <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                          Call
-                        </Link>
-                        <Link to={`/companions/${comp.id}`} className="btn-outline flex-1 px-3 py-2 text-xs">
-                          Workspace
-                        </Link>
-                      </div>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          )}
-        </section>
-
-        {summary &&
-          ((summary.pending_contributions?.length ?? 0) > 0 ||
-            (summary.pending_voice_profiles?.length ?? 0) > 0) && (
-            <section className="surface-abyss space-y-3 p-5">
-              <p className="font-mono-data text-xs uppercase tracking-[0.14em] text-[#8B7CFF]">
-                Pending Verification &amp; Review Tasks
-              </p>
-              <ul className="space-y-2 text-xs text-[#9AA7BA]">
-                {(summary.pending_voice_profiles || []).map((vp) => (
-                  <li
-                    key={vp.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-[#243047] bg-[#121A29] px-3.5 py-2.5"
-                  >
-                    <span>
-                      Voice clone profile for <strong className="text-[#F4F6FC]">{vp.family_member_name}</strong> ({vp.status})
-                    </span>
-                    <Link to="/companions" className="font-mono-data text-[#46D9C6] hover:underline">
-                      Resolve →
-                    </Link>
-                  </li>
-                ))}
-                {(summary.pending_contributions || []).map((contrib) => (
-                  <li
-                    key={contrib.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-[#243047] bg-[#121A29] px-3.5 py-2.5"
-                  >
-                    <span>
-                      Contribution &ldquo;{contrib.title}&rdquo; for <strong className="text-[#F4F6FC]">{contrib.companion_name}</strong> by {contrib.contributor_name}
-                    </span>
-                    <Link to="/family" className="font-mono-data text-[#46D9C6] hover:underline">
-                      Review →
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-        {/* Section 2: Recent Memories & Conversations */}
-        {(memories.length > 0 || conversations.length > 0) && (
+        ) : !hasContent ? (
+          <EmptyState
+            title="Your family's stories begin with a voice."
+            description="Create your first companion and preserve a memory."
+            action={
+              <Link to="/companions/new" className="btn-primary">
+                Add a family member
+              </Link>
+            }
+            secondaryAction={
+              <Link to="/record" className="btn-secondary">
+                <Mic className="h-4 w-4" aria-hidden="true" />
+                Record a story
+              </Link>
+            }
+          />
+        ) : (
           <>
-            <EditorialDivider label="Recent Activity" />
-            <div className="grid gap-8 lg:grid-cols-12">
-              <section className="space-y-4 lg:col-span-7">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
-                    Recent Recorded Memories
+            {/* Your people */}
+            <section aria-labelledby="your-people-heading" className="space-y-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <div>
+                  <h2 id="your-people-heading" className="font-editorial text-2xl font-normal text-[#292D28] sm:text-3xl">
+                    Your people
                   </h2>
-                  <Link to="/vault" className="font-mono-data text-xs text-[#8B7CFF] hover:text-[#A5F3E5]">
-                    All in Vault →
+                  <p className="mt-1 font-sans text-sm text-[#77786E]">
+                    Saved family biographies, voices, and conversation spaces.
+                  </p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <Link to="/companions" className="font-sans text-sm font-medium text-[#35483A] hover:underline">
+                    View directory
+                  </Link>
+                  <Link to="/companions/new" className="btn-secondary text-xs">
+                    Add someone
                   </Link>
                 </div>
-                {memories.length === 0 ? (
-                  <p className="surface-card p-5 text-xs text-[#9AA7BA]">
-                    No audio stories recorded yet. Record or upload audio to generate Saaras transcripts and 105B insights.
-                  </p>
-                ) : (
-                  <MemoryTimeline memories={memories} maxItems={4} />
-                )}
-              </section>
+              </div>
 
-              <section className="space-y-4 lg:col-span-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
-                    Recent Conversations
-                  </h2>
-                  <Link to="/conversations" className="font-mono-data text-xs text-[#8B7CFF] hover:text-[#A5F3E5]">
-                    Full History →
-                  </Link>
-                </div>
-                {conversations.length === 0 ? (
-                  <p className="surface-card p-5 text-xs text-[#9AA7BA]">
-                    No live conversation sessions recorded yet. Start a voice session from any companion profile.
+              {companions.length === 0 ? (
+                <div className="stone-panel px-6 py-8">
+                  <p className="font-sans text-sm text-[#77786E]">
+                    No family profiles have been created yet.{' '}
+                    <Link to="/companions/new" className="font-medium text-[#35483A] underline">
+                      Create the first profile
+                    </Link>
+                    .
                   </p>
-                ) : (
-                  <ul className="space-y-3">
-                    {conversations.slice(0, 5).map((conv) => (
-                      <li key={conv.id}>
-                        <Link
-                          to={`/conversations?selected=${conv.id}`}
-                          className="surface-card block p-4 transition hover:border-[#8B7CFF]/60 hover:bg-[#182235]"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 font-display text-sm font-semibold text-[#F4F6FC]">
-                              <History className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
-                              {conv.companion_name || 'Companion Call'}
-                            </span>
-                            <span className="font-mono-data text-[11px] text-[#64748B]">
-                              {conv.turn_count} turns · {Math.round(conv.duration_seconds)}s
-                            </span>
+                </div>
+              ) : (
+                <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {companions.map((comp) => {
+                    const status = getVoiceLabel(comp)
+                    return (
+                      <article
+                        key={comp.id}
+                        className="paper-sheet flex flex-col justify-between p-6 transition hover:border-[#A38B62]"
+                      >
+                        <div className="space-y-4">
+                          <div className="flex items-start gap-4">
+                            <PersonIdentity name={comp.name} photoUrl={comp.photo_url} size="md" />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <h3 className="truncate font-editorial text-2xl font-normal text-[#292D28]">
+                                <Link to={`/companions/${comp.id}`} className="hover:text-[#35483A]">
+                                  {comp.name}
+                                </Link>
+                              </h3>
+                              <p className="font-sans text-xs text-[#77786E]">
+                                {[comp.relationship, getLanguageLabel(comp.preferred_language)]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                              <ArchiveLabel tone={status.tone}>{status.label}</ArchiveLabel>
+                            </div>
                           </div>
-                          <p className="mt-1 font-mono-data text-[11px] text-[#9AA7BA]">
-                            {new Date(conv.started_at).toLocaleString()} · {getLanguageLabel(conv.language_code)}
+
+                          {comp.biography && (
+                            <p className="line-clamp-2 font-sans text-sm leading-relaxed text-[#77786E]">
+                              {comp.biography}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#D9D5CA] pt-4">
+                          <div className="flex items-center gap-2">
+                            <Link to={`/call/${comp.id}`} className="btn-primary px-3.5 py-2 text-xs">
+                              Start call
+                            </Link>
+                            <Link to={`/companions/${comp.id}`} className="btn-secondary px-3 py-2 text-xs">
+                              Biography
+                            </Link>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(comp)}
+                            aria-label={`Remove ${comp.name}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#77786E] transition hover:bg-[#EAE6DC] hover:text-[#8E3F35]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Recently preserved */}
+            {memories.length > 0 && (
+              <>
+                <EditorialDivider />
+                <section aria-labelledby="recently-preserved-heading" className="space-y-5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-3">
+                    <div>
+                      <h2
+                        id="recently-preserved-heading"
+                        className="font-editorial text-2xl font-normal text-[#292D28] sm:text-3xl"
+                      >
+                        Recently preserved
+                      </h2>
+                      <p className="mt-1 font-sans text-sm text-[#77786E]">
+                        Recorded family stories, transcripts, and translated keepsakes.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <Link to="/record" className="btn-secondary text-xs">
+                        Record a story
+                      </Link>
+                      <Link to="/vault" className="font-sans text-sm font-medium text-[#35483A] hover:underline">
+                        Open archive
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                    {memories.slice(0, 5).map((mem) => (
+                      <div
+                        key={mem.id}
+                        className="flex flex-col justify-between gap-3 px-6 py-4 sm:flex-row sm:items-center"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <Link
+                            to={`/memories/${mem.id}`}
+                            className="font-editorial text-xl text-[#292D28] hover:text-[#35483A]"
+                          >
+                            {mem.title}
+                          </Link>
+                          <p className="font-sans text-xs text-[#77786E]">
+                            {[
+                              mem.family_member_name || 'Family recording',
+                              getLanguageLabel(mem.detected_language || mem.spoken_language),
+                              formatDate(mem.created_at),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </p>
-                        </Link>
-                      </li>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-3">
+                          <ArchiveLabel
+                            tone={mem.transcription_status === 'completed' ? 'olive' : 'stone'}
+                          >
+                            Audio recording
+                          </ArchiveLabel>
+                          <Link
+                            to={`/memories/${mem.id}`}
+                            className="font-sans text-xs font-medium text-[#35483A] hover:underline"
+                          >
+                            Read story
+                          </Link>
+                        </div>
+                      </div>
                     ))}
-                  </ul>
-                )}
-              </section>
-            </div>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {/* Continue a conversation + Family timeline */}
+            {(conversations.length > 0 || events.length > 0) && (
+              <>
+                <EditorialDivider />
+                <div className="grid gap-10 lg:grid-cols-12">
+                  {conversations.length > 0 && (
+                    <section aria-labelledby="continue-convo-heading" className="space-y-4 lg:col-span-6">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h2
+                          id="continue-convo-heading"
+                          className="font-editorial text-2xl font-normal text-[#292D28]"
+                        >
+                          Continue a conversation
+                        </h2>
+                        <Link
+                          to="/conversations"
+                          className="font-sans text-sm font-medium text-[#35483A] hover:underline"
+                        >
+                          All conversations
+                        </Link>
+                      </div>
+                      <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                        {conversations.slice(0, 4).map((conv) => (
+                          <div
+                            key={conv.id}
+                            className="flex items-center justify-between gap-3 px-5 py-3.5"
+                          >
+                            <div className="min-w-0">
+                              <Link
+                                to={`/conversations?selected=${conv.id}`}
+                                className="block truncate font-sans text-sm font-medium text-[#292D28] hover:text-[#35483A]"
+                              >
+                                {conv.companion_name}
+                              </Link>
+                              <p className="font-sans text-xs text-[#77786E]">
+                                {[
+                                  conv.companion_relationship,
+                                  `${conv.turn_count} turns`,
+                                  formatDate(conv.started_at),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            </div>
+                            <Link
+                              to={`/conversations?selected=${conv.id}`}
+                              className="btn-secondary shrink-0 px-3 py-1.5 text-xs"
+                            >
+                              Revisit
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {events.length > 0 && (
+                    <section
+                      aria-labelledby="home-timeline-heading"
+                      className={`space-y-4 ${conversations.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'}`}
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h2
+                          id="home-timeline-heading"
+                          className="font-editorial text-2xl font-normal text-[#292D28]"
+                        >
+                          Family timeline
+                        </h2>
+                        <Link
+                          to="/timeline"
+                          className="font-sans text-sm font-medium text-[#35483A] hover:underline"
+                        >
+                          Full timeline
+                        </Link>
+                      </div>
+                      <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                        {events.slice(0, 4).map((evt) => (
+                          <div key={evt.id} className="px-5 py-3.5">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <p className="font-sans text-sm font-medium text-[#292D28]">
+                                {evt.title}
+                              </p>
+                              <span className="shrink-0 font-sans text-xs text-[#77786E]">
+                                {evt.event_date || evt.approximate_date || 'Undated'}
+                              </span>
+                            </div>
+                            {evt.companion_name && (
+                              <p className="mt-0.5 font-sans text-xs text-[#77786E]">
+                                {evt.companion_name}
+                                {evt.location ? ` · ${evt.location}` : ''}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? `Remove ${deleteTarget.name}` : 'Remove profile'}
+        description={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.name}" along with this profile's isolated memories, conversations, and voice profile?`
+            : ''
+        }
+        confirmLabel="Remove profile"
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDeleteCompanion()}
+      />
     </div>
   )
 }

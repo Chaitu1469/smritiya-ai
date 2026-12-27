@@ -66,7 +66,7 @@ export function VoiceBridgePage() {
     setError('')
     if (bridgeMode === 'cloned_voice' && !consentChecked) {
       setError(
-        'Confirm speaker consent for cloned voice output, or choose Standard AI Voice (Bulbul) / Text-Only.',
+        'Confirm speaker consent for cloned voice output, or choose Standard AI voice (Bulbul) / text translation.',
       )
       return
     }
@@ -80,7 +80,7 @@ export function VoiceBridgePage() {
       })
       setOutputs((prev) => [created, ...prev])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Voice Bridge generation failed.')
+      setError(err instanceof Error ? err.message : 'Translation & speech generation failed.')
     } finally {
       setGenerating(false)
     }
@@ -121,12 +121,10 @@ export function VoiceBridgePage() {
 
   if (loading) {
     return (
-      <div className="studio-container py-12">
-        <h1 className="sr-only">Loading Multilingual Voice Bridge</h1>
-        <div className="surface-card space-y-4 p-8" role="status" aria-label="Loading Voice Bridge">
-          <div className="skeleton-dark h-5 w-44 rounded" />
-          <div className="skeleton-dark h-9 w-2/3 rounded" />
-          <div className="skeleton-dark h-24 w-full rounded" />
+      <div className="archive-wide py-12">
+        <div className="paper-sheet space-y-4 p-8" role="status" aria-label="Loading Voice Bridge">
+          <div className="skeleton-stone h-5 w-44" />
+          <div className="skeleton-stone h-9 w-2/3" />
         </div>
       </div>
     )
@@ -134,86 +132,76 @@ export function VoiceBridgePage() {
 
   if (!memory) {
     return (
-      <div className="studio-container space-y-3 py-12">
-        <h1 className="font-display text-3xl font-semibold text-[#F4F6FC]">Voice Bridge Unavailable</h1>
+      <div className="archive-wide space-y-4 py-12">
         <ErrorAlert message={error || 'Memory not found.'} />
+        <Link to="/vault" className="btn-secondary">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Memories
+        </Link>
       </div>
     )
   }
 
-  const hasText = Boolean(
-    (memory.detailed_story || memory.edited_transcript || memory.transcript || memory.short_summary).trim(),
-  )
+  const sourceLangLabel = getLanguageLabel(memory.detected_language || memory.spoken_language)
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-10 pt-6 sm:pb-12 sm:pt-8">
-        <div className="studio-container space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              to={`/memories/${memory.id}`}
-              className="inline-flex min-h-[42px] min-w-0 items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6] hover:text-[#A5F3E5]"
-            >
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Back to {memory.title}
-            </Link>
-            <Link
-              to="/privacy"
-              className="inline-flex min-h-[42px] items-center font-mono-data text-xs uppercase tracking-[0.14em] text-[#8B7CFF] hover:text-[#A5F3E5]"
-            >
-              Manage Voice Consent →
-            </Link>
-          </div>
+    <div className="pb-20">
+      <section className="border-b border-[#D9D5CA] bg-[#FAF9F5] pb-10 pt-8 sm:pt-10">
+        <div className="archive-wide space-y-5">
+          <Link
+            to={`/memories/${memory.id}`}
+            className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-sm text-[#77786E] hover:text-[#292D28]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to memory
+          </Link>
 
-          <div className="space-y-2 border-t border-[#243047] pt-5">
-            <ArchiveLabel tone="accent">Multilingual Cross-Generation Bridge</ArchiveLabel>
-            <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-              Multilingual Voice Bridge
+          <div className="space-y-2 border-t border-[#D9D5CA] pt-5">
+            <ArchiveLabel tone="olive">Multilingual Voice Bridge</ArchiveLabel>
+            <h1 className="font-editorial text-3xl font-normal text-[#292D28] sm:text-4xl">
+              Share stories across generations
             </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#9AA7BA]">
-              Source Language:{' '}
-              <strong className="text-[#F4F6FC]">
-                {getLanguageLabel(memory.detected_language || memory.spoken_language)}
-              </strong>
-              . Original recordings remain separate from AI-translated speech across Sarvam&apos;s supported Indian languages.
+            <p className="max-w-2xl font-sans text-sm leading-relaxed text-[#77786E]">
+              Translate “{memory.title}” from {sourceLangLabel} into another language. Original recordings stay strictly separate from AI-generated audio.
             </p>
           </div>
-
-          <AudioWaveformPlayer
-            src={memory.original_audio_url}
-            title={`Original: ${memory.title}`}
-            downloadFilename={memory.original_filename}
-          />
         </div>
       </section>
 
-      <div className="studio-container mt-8 space-y-8">
-        <EditorialDivider label="Source Speech ↔ Translated Output" />
+      <div className="archive-wide mt-10 space-y-10">
+        <ErrorAlert message={error} />
 
-        {!hasText && (
-          <div className="surface-card border-[#8B7CFF]/45 p-4 text-sm text-[#9AA7BA]">
-            This memory has no transcript or story text yet.{' '}
-            <Link to={`/memories/${memory.id}`} className="font-semibold text-[#46D9C6] underline">
-              Transcribe or enter text on the memory page first
-            </Link>{' '}
-            before translating or synthesizing speech.
-          </div>
-        )}
-
+        {/* Original vs Target Language Controls */}
         <div className="grid gap-8 lg:grid-cols-12">
-          <form onSubmit={handleGenerate} className="surface-card space-y-5 p-6 lg:col-span-5 sm:p-7">
-            <div className="border-b border-[#243047] pb-3">
-              <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
-                Translate &amp; Speak Across Languages
+          <section className="paper-sheet space-y-4 p-6 lg:col-span-6">
+            <div className="flex items-center justify-between border-b border-[#D9D5CA] pb-2">
+              <h2 className="font-editorial text-xl font-normal text-[#292D28]">
+                Original voice ({sourceLangLabel})
               </h2>
-              <p className="mt-0.5 text-xs text-[#9AA7BA]">
-                Verified Sarvam 105B translation paired with consent-gated voice output.
+              <ArchiveLabel tone="forest">Authentic original</ArchiveLabel>
+            </div>
+            <AudioWaveformPlayer
+              src={memory.original_audio_url}
+              title={memory.title}
+              providerLabel={memory.family_member_name || memory.original_filename}
+            />
+            {(memory.edited_transcript || memory.transcript) && (
+              <p className="stone-panel max-h-56 overflow-y-auto p-4 font-sans text-sm leading-relaxed text-[#292D28]">
+                {memory.edited_transcript || memory.transcript}
               </p>
+            )}
+          </section>
+
+          <form onSubmit={(e) => void handleGenerate(e)} className="paper-sheet space-y-5 p-6 lg:col-span-6">
+            <div className="border-b border-[#D9D5CA] pb-2">
+              <h2 className="font-editorial text-xl font-normal text-[#292D28]">
+                Translate &amp; speak in another language
+              </h2>
             </div>
 
             <div>
-              <label htmlFor="vb-target-lang" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Target Language
+              <label htmlFor="vb-target-lang" className="field-label">
+                Target language
               </label>
               <select
                 id="vb-target-lang"
@@ -229,228 +217,153 @@ export function VoiceBridgePage() {
               </select>
             </div>
 
-            <fieldset className="space-y-2.5">
-              <legend className="block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Audio Synthesis Mode
-              </legend>
-
-              <label
-                className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-sm transition ${
-                  bridgeMode === 'cloned_voice'
-                    ? 'border-[#8B7CFF] bg-[#182235]'
-                    : 'border-[#243047] bg-[#0D1220] hover:border-[#8B7CFF]/45'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="bridgeMode"
-                  value="cloned_voice"
-                  checked={bridgeMode === 'cloned_voice'}
-                  onChange={() => setBridgeMode('cloned_voice')}
-                  className="mt-1"
-                />
-                <div>
-                  <p className="font-semibold text-[#F4F6FC]">
-                    Consented Voice Clone (Sarvam IVC)
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#9AA7BA]">
-                    Speaks translated text using a registered, consented voice profile.
-                  </p>
-                </div>
+            <div>
+              <label htmlFor="vb-mode" className="field-label">
+                Speech output option
               </label>
-
-              <label
-                className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-sm transition ${
-                  bridgeMode === 'bulbul_tts'
-                    ? 'border-[#46D9C6] bg-[#182235]'
-                    : 'border-[#243047] bg-[#0D1220] hover:border-[#46D9C6]/45'
-                }`}
+              <select
+                id="vb-mode"
+                value={bridgeMode}
+                onChange={(e) =>
+                  setBridgeMode(e.target.value as 'cloned_voice' | 'bulbul_tts' | 'text_only')
+                }
+                className="input-field"
               >
-                <input
-                  type="radio"
-                  name="bridgeMode"
-                  value="bulbul_tts"
-                  checked={bridgeMode === 'bulbul_tts'}
-                  onChange={() => setBridgeMode('bulbul_tts')}
-                  className="mt-1"
-                />
-                <div>
-                  <p className="font-semibold text-[#F4F6FC]">
-                    Standard AI Narrator (Bulbul Preset)
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#9AA7BA]">
-                    Natural narrator voice without cloning any family member&apos;s personal voice.
-                  </p>
-                </div>
-              </label>
-
-              <label
-                className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-sm transition ${
-                  bridgeMode === 'text_only'
-                    ? 'border-[#8B7CFF] bg-[#182235]'
-                    : 'border-[#243047] bg-[#0D1220] hover:border-[#8B7CFF]/45'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="bridgeMode"
-                  value="text_only"
-                  checked={bridgeMode === 'text_only'}
-                  onChange={() => setBridgeMode('text_only')}
-                  className="mt-1"
-                />
-                <div>
-                  <p className="font-semibold text-[#F4F6FC]">Translated Text Only</p>
-                  <p className="mt-0.5 text-xs text-[#9AA7BA]">
-                    Translate story cleanly with Sarvam 105B with zero synthesized audio.
-                  </p>
-                </div>
-              </label>
-            </fieldset>
+                <option value="cloned_voice">Authorized cloned family voice (Consent required)</option>
+                <option value="bulbul_tts">Standard AI narrator (Sarvam Bulbul)</option>
+                <option value="text_only">Written translation only</option>
+              </select>
+            </div>
 
             {bridgeMode === 'cloned_voice' && (
-              <div className="space-y-3 rounded-xl border border-[#4DD4A5]/35 bg-[#0D1220] p-4 text-sm">
-                <div>
-                  <label htmlFor="vb-profile-select" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#4DD4A5]">
-                    Consented Voice Profile
-                  </label>
-                  <select
-                    id="vb-profile-select"
-                    value={selectedProfileId}
-                    onChange={(e) => setSelectedProfileId(e.target.value)}
-                    className="input-field"
-                  >
-                    <option value="">Select a consented profile...</option>
-                    {profiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.family_member_name} ({p.status})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="stone-panel space-y-3 p-4">
+                <label htmlFor="vb-profile" className="field-label">
+                  Authorized voice profile
+                </label>
+                <select
+                  id="vb-profile"
+                  value={selectedProfileId}
+                  onChange={(e) => setSelectedProfileId(e.target.value)}
+                  className="input-field"
+                >
+                  <option value="">Select saved voice profile...</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.family_member_name} ({p.status.replace('_', ' ')})
+                    </option>
+                  ))}
+                </select>
 
-                <div className="space-y-2.5 rounded-lg border border-[#243047] bg-[#121A29] p-3 text-xs">
-                  <p className="font-semibold text-[#F4F6FC]">
-                    Register quick 10-15s sample for {memory.family_member_name || 'this speaker'}:
-                  </p>
-                  <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#243047] bg-[#0D1220] px-3 py-2.5 hover:border-[#8B7CFF]">
-                    <Upload className="h-4 w-4 shrink-0 text-[#46D9C6]" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate text-[#9AA7BA]">
-                      {newSampleFile ? newSampleFile.name : 'Choose reference clip...'}
-                    </span>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="font-sans text-xs text-[#77786E]">Need another voice sample?</span>
+                  <label className="btn-secondary cursor-pointer px-3 py-1.5 text-xs">
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    Register voice sample
                     <input
                       type="file"
-                      accept="audio/*"
-                      aria-label="Upload consented voice reference sample"
-                      onChange={(e) => setNewSampleFile(e.target.files?.[0] ?? null)}
+                      accept="audio/*,.wav,.mp3,.m4a"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null
+                        if (f) {
+                          setNewSampleFile(f)
+                          setConsentModalOpen(true)
+                        }
+                      }}
                       className="sr-only"
                     />
                   </label>
-                  {newSampleFile && (
-                    <button
-                      type="button"
-                      onClick={() => setConsentModalOpen(true)}
-                      className="btn-voice w-full px-3 py-2 text-xs"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      Grant Consent &amp; Register
-                    </button>
-                  )}
                 </div>
 
-                <label className="flex items-start gap-2 text-xs text-[#9AA7BA]">
+                <label className="flex items-start gap-2 pt-2 font-sans text-xs text-[#292D28]">
                   <input
                     type="checkbox"
                     checked={consentChecked}
                     onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-0.5 h-4 w-4"
+                    className="mt-0.5"
                   />
                   <span>
-                    I confirm explicit permission to generate this AI-labeled voice translation for private family use.
+                    I confirm explicit consent from the speaker to synthesize this translation in their voice, labeled clearly as AI-generated speech.
                   </span>
                 </label>
               </div>
             )}
 
-            <ErrorAlert message={error} />
-
-            <button type="submit" disabled={generating || !hasText} className="btn-primary w-full">
-              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Languages className="h-4 w-4" />}
-              {generating ? 'Generating Voice Bridge...' : 'Translate & Generate Bridge'}
+            <button
+              type="submit"
+              disabled={generating}
+              className="btn-primary w-full"
+            >
+              {generating ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Languages className="h-4 w-4" aria-hidden="true" />
+              )}
+              {generating ? 'Generating translation...' : 'Generate voice bridge'}
             </button>
           </form>
-
-          <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
-                Translated Output ({outputs.length})
-              </h2>
-              <span className="font-mono-data text-xs uppercase tracking-[0.14em] text-[#64748B]">
-                AI-Generated Separation
-              </span>
-            </div>
-
-            {outputs.length === 0 ? (
-              <div className="surface-card p-9 text-center text-sm text-[#9AA7BA]">
-                No Voice Bridge outputs generated yet. Pick a target language on the left to translate and speak this memory.
-              </div>
-            ) : (
-              outputs.map((out) => (
-                <article key={out.id} className="surface-card space-y-4 p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#243047] pb-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <ArchiveLabel tone="accent">
-                        <Languages className="h-3 w-3" aria-hidden="true" />
-                        {getLanguageLabel(out.source_language)} → {getLanguageLabel(out.target_language)}
-                      </ArchiveLabel>
-                      <ArchiveLabel tone="voice">
-                        {out.audio_provider === 'content-studio-ivc'
-                          ? 'Content Studio IVC'
-                          : out.audio_provider === 'bulbul:v4-flash'
-                            ? 'Bulbul AI Narrator'
-                            : 'Text Translation Only'}
-                      </ArchiveLabel>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteOutput(out.id)}
-                      className="btn-danger px-2.5 py-1.5 text-xs"
-                      aria-label="Delete generated output"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  {out.error_message && (
-                    <p className="rounded-lg border border-[#FF6B75]/40 bg-[#FF6B75]/10 px-3.5 py-2 text-xs text-[#FF9BA2]">
-                      {out.error_message}
-                    </p>
-                  )}
-
-                  <p className="break-words whitespace-pre-wrap py-1 text-base leading-[1.8] text-[#F4F6FC]">
-                    {out.translated_text}
-                  </p>
-
-                  {out.generated_audio_url && (
-                    <AudioWaveformPlayer
-                      src={out.generated_audio_url}
-                      title={`Translated (${getLanguageLabel(out.target_language)})`}
-                      isAiGenerated={true}
-                      providerLabel={out.audio_provider}
-                      downloadFilename={`smritiya-${out.target_language}-${out.id.slice(0, 8)}.wav`}
-                    />
-                  )}
-                </article>
-              ))
-            )}
-          </div>
         </div>
+
+        <EditorialDivider label="Saved translations" />
+
+        {outputs.length === 0 ? (
+          <div className="stone-panel p-6 font-sans text-sm text-[#77786E]">
+            No translated editions created for this recording yet.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {outputs.map((out) => (
+              <article key={out.id} className="paper-sheet space-y-4 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ArchiveLabel tone="olive">
+                      {getLanguageLabel(out.source_language)} → {getLanguageLabel(out.target_language)}
+                    </ArchiveLabel>
+                    {out.is_ai_generated && (
+                      <ArchiveLabel tone="terracotta">
+                        <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                        AI-generated translation
+                      </ArchiveLabel>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteOutput(out.id)}
+                    aria-label="Delete translated output"
+                    className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {out.error_message && (
+                  <p className="font-sans text-xs text-[#8E3F35]">{out.error_message}</p>
+                )}
+
+                {out.translated_text && (
+                  <p className="font-sans text-sm leading-relaxed text-[#292D28]">{out.translated_text}</p>
+                )}
+
+                {out.generated_audio_url && (
+                  <AudioWaveformPlayer
+                    src={out.generated_audio_url}
+                    title={`Translated audio (${getLanguageLabel(out.target_language)})`}
+                    isAiGenerated
+                    providerLabel={out.audio_provider || 'Sarvam speech synthesis'}
+                  />
+                )}
+              </article>
+            ))}
+          </div>
+        )}
       </div>
 
       <ConsentModal
         open={consentModalOpen}
-        speakerName={memory.family_member_name}
-        onClose={() => setConsentModalOpen(false)}
+        speakerName={memory.family_member_name || 'Speaker'}
+        onClose={() => {
+          setConsentModalOpen(false)
+          setNewSampleFile(null)
+        }}
         onConfirm={(details) => void handleQuickProfileCreate(details)}
       />
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { CalendarClock, Edit3, MapPin, Plus, Search, Trash2, Users } from 'lucide-react'
+import { Edit3, Plus, Trash2 } from 'lucide-react'
 import {
   createFamilyEvent,
   deleteFamilyEvent,
@@ -8,6 +8,10 @@ import {
   updateFamilyEvent,
 } from '../lib/api'
 import type { Companion, FamilyEvent } from '../types'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
+import { PageHeader } from '../components/PageHeader'
+import { SearchField } from '../components/SearchField'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
@@ -18,8 +22,8 @@ const EVENT_TYPES = [
   { value: 'career', label: 'Career' },
   { value: 'festival', label: 'Festival' },
   { value: 'travel', label: 'Travel' },
-  { value: 'celebration', label: 'Family Celebration' },
-  { value: 'milestone', label: 'Important Life Event' },
+  { value: 'celebration', label: 'Family celebration' },
+  { value: 'milestone', label: 'Life milestone' },
 ]
 
 export function TimelinePage() {
@@ -56,6 +60,9 @@ export function TimelinePage() {
   const [editDate, setEditDate] = useState('')
   const [editDesc, setEditDesc] = useState('')
 
+  const [deleteTarget, setDeleteTarget] = useState<FamilyEvent | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
   const loadTimeline = async () => {
     setLoading(true)
     setError('')
@@ -86,7 +93,7 @@ export function TimelinePage() {
     e.preventDefault()
     setError('')
     if (!title.trim()) {
-      setError('Enter an event title to record it on the family timeline.')
+      setError('Enter an event title to add it to the timeline.')
       return
     }
     setSaving(true)
@@ -99,7 +106,10 @@ export function TimelinePage() {
         approximate_date: approximateDate.trim(),
         location: location.trim(),
         description: description.trim(),
-        participants: participantsText.split(',').map((s) => s.trim()).filter(Boolean),
+        participants: participantsText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
         source_reference: sourceReference.trim(),
       })
       setEvents((prev) => [...prev, created])
@@ -130,48 +140,89 @@ export function TimelinePage() {
     }
   }
 
-  const handleDelete = async (ev: FamilyEvent) => {
-    if (!window.confirm(`Remove "${ev.title}" from the Family Timeline?`)) return
-    await deleteFamilyEvent(ev.id)
-    setEvents((prev) => prev.filter((item) => item.id !== ev.id))
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await deleteFamilyEvent(deleteTarget.id)
+      setEvents((prev) => prev.filter((item) => item.id !== deleteTarget.id))
+      setDeleteTarget(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete event.')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-8 sm:pb-11 sm:pt-10">
-        <div className="studio-container space-y-2.5">
-          <ArchiveLabel tone="accent">Chronological Index · Real Events Only</ArchiveLabel>
-          <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-            Family Timeline
-          </h1>
-          <p className="max-w-3xl text-sm leading-relaxed text-[#9AA7BA]">
-            Track verified family milestones across dates, places, relationships, and attached source notes without stock filler.
-          </p>
-        </div>
-      </section>
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-wide space-y-8">
+        <PageHeader
+          eyebrow="Chronology"
+          title="Family timeline"
+          description="Chronological family milestones anchored by real dates, places, participants, and source references."
+        />
 
-      <section className="border-b border-[#243047] bg-[#0D1220] py-4">
-        <div className="studio-container">
-          <div role="search" className="grid gap-3 md:grid-cols-12">
-            <div className="relative md:col-span-5">
-              <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#64748B]" aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search timeline events"
-                placeholder="Search milestones, cities, or people..."
-                className="input-field pl-10"
-              />
-            </div>
-            <div className="md:col-span-4">
+        <div className="grid gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
+          <div className="md:col-span-5">
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder="Search milestones, places, or people..."
+              ariaLabel="Search timeline events"
+            />
+          </div>
+          <div className="md:col-span-4">
+            <select
+              value={filterCompanion}
+              onChange={(e) => setFilterCompanion(e.target.value)}
+              aria-label="Filter timeline by family person"
+              className="input-field"
+            >
+              <option value="all">All family members</option>
+              {companions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-3">
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              aria-label="Filter timeline by category"
+              className="input-field"
+            >
+              <option value="all">All categories</option>
+              {EVENT_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <ErrorAlert message={error} />
+
+        <div className="grid gap-10 lg:grid-cols-12">
+          <form onSubmit={(e) => void handleCreate(e)} className="paper-sheet space-y-4 p-6 lg:col-span-4">
+            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              Record milestone
+            </h2>
+
+            <div>
+              <label htmlFor={companionInputId} className="field-label">
+                Family member
+              </label>
               <select
-                value={filterCompanion}
-                onChange={(e) => setFilterCompanion(e.target.value)}
-                aria-label="Filter timeline by companion"
+                id={companionInputId}
+                value={companionId}
+                onChange={(e) => setCompanionId(e.target.value)}
                 className="input-field"
               >
-                <option value="all">All Family Members</option>
+                <option value="">General family event</option>
                 {companions.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -179,219 +230,246 @@ export function TimelinePage() {
                 ))}
               </select>
             </div>
-            <div className="md:col-span-3">
-              <select
-                value={filterType}
-                onChange={(e) => setFilterType(e.target.value)}
-                aria-label="Filter timeline by event category"
+
+            <div>
+              <label htmlFor={titleId} className="field-label">
+                Milestone title *
+              </label>
+              <input
+                id={titleId}
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Moving to Vijayawada"
                 className="input-field"
-              >
-                <option value="all">All Event Types</option>
-                {EVENT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
-          </div>
-        </div>
-      </section>
 
-      <div className="studio-container mt-8 grid gap-8 lg:grid-cols-12">
-        <form onSubmit={handleCreate} className="surface-card space-y-4 p-6 lg:col-span-5 sm:p-7">
-          <h2 className="border-b border-[#243047] pb-3 font-display text-xl font-semibold text-[#F4F6FC]">
-            Record Family Milestone
-          </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor={typeId} className="field-label">
+                  Category
+                </label>
+                <select
+                  id={typeId}
+                  value={eventType}
+                  onChange={(e) => setEventType(e.target.value)}
+                  className="input-field"
+                >
+                  {EVENT_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={dateId} className="field-label">
+                  Exact date
+                </label>
+                <input
+                  id={dateId}
+                  type="date"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="input-field"
+                />
+              </div>
+            </div>
 
-          <div>
-            <label htmlFor={titleId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-              Event Title
-            </label>
-            <input id={titleId} type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., First Day as Stationmaster in Warangal" className="input-field" />
-          </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor={approxId} className="field-label">
+                  Approximate date
+                </label>
+                <input
+                  id={approxId}
+                  type="text"
+                  value={approximateDate}
+                  onChange={(e) => setApproximateDate(e.target.value)}
+                  placeholder="e.g., Monsoon 1978"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label htmlFor={locId} className="field-label">
+                  Place
+                </label>
+                <input
+                  id={locId}
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="City or village"
+                  className="input-field"
+                />
+              </div>
+            </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor={typeId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Event Category
+              <label htmlFor={partId} className="field-label">
+                People present
               </label>
-              <select id={typeId} value={eventType} onChange={(e) => setEventType(e.target.value)} className="input-field">
-                {EVENT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
+              <input
+                id={partId}
+                type="text"
+                value={participantsText}
+                onChange={(e) => setParticipantsText(e.target.value)}
+                placeholder="Names separated by commas"
+                className="input-field"
+              />
             </div>
+
             <div>
-              <label htmlFor={companionInputId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Family Member
+              <label htmlFor={srcId} className="field-label">
+                Source reference
               </label>
-              <select id={companionInputId} value={companionId} onChange={(e) => setCompanionId(e.target.value)} className="input-field">
-                <option value="">General Family Archive</option>
-                {companions.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
+              <input
+                id={srcId}
+                type="text"
+                value={sourceReference}
+                onChange={(e) => setSourceReference(e.target.value)}
+                placeholder="e.g., Family album inscription"
+                className="input-field"
+              />
             </div>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor={dateId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Exact Date
+              <label htmlFor={descId} className="field-label">
+                Notes
               </label>
-              <input id={dateId} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="input-field" />
+              <textarea
+                id={descId}
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="input-field"
+              />
             </div>
-            <div>
-              <label htmlFor={approxId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Or Approximate Era
-              </label>
-              <input id={approxId} type="text" value={approximateDate} onChange={(e) => setApproximateDate(e.target.value)} placeholder="e.g., Summer 1971" className="input-field" />
-            </div>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor={locId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Location
-              </label>
-              <input id={locId} type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g., Rajahmundry" className="input-field" />
-            </div>
-            <div>
-              <label htmlFor={partId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Participants
-              </label>
-              <input id={partId} type="text" value={participantsText} onChange={(e) => setParticipantsText(e.target.value)} placeholder="Comma-separated names" className="input-field" />
-            </div>
-          </div>
+            <button type="submit" disabled={saving} className="btn-primary w-full">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {saving ? 'Saving...' : 'Add to timeline'}
+            </button>
+          </form>
 
-          <div>
-            <label htmlFor={srcId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-              Source Reference
-            </label>
-            <input id={srcId} type="text" value={sourceReference} onChange={(e) => setSourceReference(e.target.value)} placeholder="e.g., Family recording / handwritten note" className="input-field" />
-          </div>
+          <div className="lg:col-span-8">
+            {loading ? (
+              <div className="space-y-4" role="status" aria-label="Loading timeline">
+                <div className="skeleton-stone h-28" />
+                <div className="skeleton-stone h-28" />
+              </div>
+            ) : events.length === 0 ? (
+              <EmptyState
+                title="No timeline milestones recorded yet"
+                description="Add verified birthdays, anniversaries, homes, and family turning points on the left."
+              />
+            ) : (
+              <ol className="relative space-y-6 border-l border-[#D9D5CA] pl-6">
+                {events.map((ev) => (
+                  <li key={ev.id} className="relative">
+                    <span
+                      className="absolute -left-[29px] top-6 h-2.5 w-2.5 rounded-full border border-[#FAF9F5] bg-[#35483A]"
+                      aria-hidden="true"
+                    />
+                    <article className="paper-sheet space-y-3 p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ArchiveLabel tone="olive">
+                              {ev.event_date || ev.approximate_date || 'Undated'}
+                            </ArchiveLabel>
+                            <ArchiveLabel tone="stone">{ev.event_type}</ArchiveLabel>
+                            {ev.companion_name && (
+                              <span className="font-sans text-xs text-[#77786E]">{ev.companion_name}</span>
+                            )}
+                          </div>
+                          <h3 className="font-editorial text-2xl font-normal text-[#292D28]">{ev.title}</h3>
+                        </div>
 
-          <div>
-            <label htmlFor={descId} className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-              Details
-            </label>
-            <textarea id={descId} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe what happened..." className="input-field" />
-          </div>
-
-          <ErrorAlert message={error} />
-
-          <button type="submit" disabled={saving} className="btn-primary w-full">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {saving ? 'Adding Milestone...' : 'Add Event to Timeline'}
-          </button>
-        </form>
-
-        <div className="space-y-5 lg:col-span-7">
-          <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
-            Chronological Events ({events.length})
-          </h2>
-
-          {loading ? (
-            <div className="surface-card p-6" role="status">
-              <div className="skeleton-dark h-6 w-1/3 rounded" />
-            </div>
-          ) : events.length === 0 ? (
-            <div className="surface-card p-9 text-center text-sm text-[#9AA7BA]">
-              <CalendarClock className="mx-auto mb-2 h-6 w-6 text-[#8B7CFF]" aria-hidden="true" />
-              No timeline events recorded yet. Add your first verified milestone on the left.
-            </div>
-          ) : (
-            <ol className="relative space-y-4 border-l border-[#243047] pl-6">
-              {events.map((ev) => (
-                <li key={ev.id} className="relative">
-                  <span className="absolute -left-[31px] top-5 h-3 w-3 rounded-full border-2 border-[#080B12] bg-[#46D9C6]" aria-hidden="true" />
-                  <article className="surface-card space-y-3 p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#243047] pb-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ArchiveLabel tone="accent">
-                          {ev.event_date || ev.approximate_date || 'Date Unspecified'}
-                        </ArchiveLabel>
-                        <ArchiveLabel tone="voice">{ev.event_type}</ArchiveLabel>
-                        {ev.companion_name && <ArchiveLabel tone="muted">{ev.companion_name}</ArchiveLabel>}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(ev.id)
-                            setEditDate(ev.event_date)
-                            setEditDesc(ev.description)
-                          }}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#8B7CFF]"
-                          aria-label={`Edit ${ev.title}`}
-                        >
-                          <Edit3 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(ev)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#243047] bg-[#0D1220] text-[#9AA7BA] hover:border-[#FF6B75]/60 hover:text-[#FF9BA2]"
-                          aria-label={`Delete ${ev.title}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">{ev.title}</h3>
-
-                    {editingId === ev.id ? (
-                      <div className="space-y-2 rounded-lg border border-[#243047] bg-[#0D1220] p-3">
-                        <input
-                          type="date"
-                          value={editDate}
-                          onChange={(e) => setEditDate(e.target.value)}
-                          aria-label="Updated event date"
-                          className="input-field text-xs"
-                        />
-                        <textarea
-                          rows={2}
-                          value={editDesc}
-                          onChange={(e) => setEditDesc(e.target.value)}
-                          aria-label="Updated event description"
-                          className="input-field text-xs"
-                        />
-                        <div className="flex gap-2">
-                          <button type="button" onClick={() => void handleSaveEdit(ev)} className="btn-primary px-3 py-1.5 text-xs">
-                            Save Changes
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(editingId === ev.id ? null : ev.id)
+                              setEditDate(ev.event_date)
+                              setEditDesc(ev.description)
+                            }}
+                            aria-label={`Edit ${ev.title}`}
+                            className="rounded p-1.5 text-[#77786E] hover:text-[#292D28]"
+                          >
+                            <Edit3 className="h-4 w-4" aria-hidden="true" />
                           </button>
-                          <button type="button" onClick={() => setEditingId(null)} className="btn-outline px-3 py-1.5 text-xs">
-                            Cancel
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(ev)}
+                            aria-label={`Delete ${ev.title}`}
+                            className="rounded p-1.5 text-[#77786E] hover:text-[#8E3F35]"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
-                    ) : (
-                      ev.description && <p className="text-sm leading-relaxed text-[#9AA7BA]">{ev.description}</p>
-                    )}
 
-                    <div className="flex flex-wrap gap-4 font-sans text-xs text-[#9AA7BA]">
-                      {ev.location && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 text-[#46D9C6]" aria-hidden="true" />
-                          {ev.location}
-                        </span>
+                      {editingId === ev.id ? (
+                        <div className="stone-panel space-y-3 p-4">
+                          <input
+                            type="date"
+                            value={editDate}
+                            onChange={(e) => setEditDate(e.target.value)}
+                            className="input-field"
+                          />
+                          <textarea
+                            rows={2}
+                            value={editDesc}
+                            onChange={(e) => setEditDesc(e.target.value)}
+                            className="input-field"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => setEditingId(null)} className="btn-secondary text-xs">
+                              Cancel
+                            </button>
+                            <button type="button" onClick={() => void handleSaveEdit(ev)} className="btn-primary text-xs">
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {ev.description && (
+                            <p className="font-sans text-sm leading-relaxed text-[#292D28]">{ev.description}</p>
+                          )}
+                          {(ev.location || ev.participants.length > 0 || ev.source_reference) && (
+                            <p className="font-sans text-xs text-[#77786E]">
+                              {[
+                                ev.location,
+                                ev.participants.length > 0 ? ev.participants.join(', ') : '',
+                                ev.source_reference ? `Source: ${ev.source_reference}` : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
+                        </>
                       )}
-                      {ev.participants.length > 0 && (
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="h-3.5 w-3.5 text-[#8B7CFF]" aria-hidden="true" />
-                          {ev.participants.join(', ')}
-                        </span>
-                      )}
-                      {ev.source_reference && <span className="text-[#64748B]">Source: {ev.source_reference}</span>}
-                    </div>
-                  </article>
-                </li>
-              ))}
-            </ol>
-          )}
+                    </article>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? `Remove "${deleteTarget.title}"` : 'Remove milestone'}
+        description="Remove this event from the family timeline permanently?"
+        confirmLabel="Remove"
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   )
 }

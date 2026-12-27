@@ -1,24 +1,16 @@
 interface EditorialDividerProps {
   label?: string
-  dark?: boolean
   className?: string
 }
 
-export function EditorialDivider({ label, dark: _dark = false, className = '' }: EditorialDividerProps) {
+export function EditorialDivider({ label, className = '' }: EditorialDividerProps) {
   if (!label) {
-    return (
-      <div
-        className={`h-px w-full bg-gradient-to-r from-transparent via-[#243047] to-transparent ${className}`}
-        aria-hidden="true"
-      />
-    )
+    return <hr className={`border-0 border-t border-[#D9D5CA] ${className}`} />
   }
 
   return (
-    <div className={`signal-divider ${className}`}>
-      <span className="shrink-0 font-mono-data text-[11px] font-medium uppercase tracking-[0.2em] text-[#9AA7BA]">
-        {label}
-      </span>
+    <div className={`hairline-rule ${className}`}>
+      <span className="shrink-0 text-xs font-medium text-[#77786E]">{label}</span>
     </div>
   )
 }

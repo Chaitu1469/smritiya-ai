@@ -35,17 +35,18 @@ npm.cmd run test
 npm.cmd run build
 ```
 
-Frontend coverage (**5 passed** Vitest tests + `tsc -b && vite build` green):
-- `HomePage` dark Voice Memory Intelligence headline (`"Keep their voices close."`), 4 primary CTAs, and clean empty state
+Frontend coverage (**6 passed** Vitest tests + `tsc -b && vite build` green):
+- `HomePage` editorial Living Family Archive copy (`"Some memories deserve to stay close."`), `"Start a conversation"` / `"Explore memories"`, and empty state (`"Your family's stories begin with a voice."`)
+- `Header` restrained 5-item navigation and hiding of notifications bell when zero pending items exist
 - `ConsentModal` native `<dialog>` checkbox enforcement
-- `CreateCompanionPage` 8-step builder & deceased memorial disclosure
-- `TimelinePage` and `FamilyHubPage` empty-state rendering
-- `SettingsPage` honest unprobed vs. probed key status display
+- `CreateCompanionPage` 8-step builder & deceased memorial authorization disclosure
+- `TimelinePage` and `FamilyHubPage` clean empty-state rendering
+- `SettingsPage` honest backend credential and service health state display
 
 ## 2. Live Sarvam API Connectivity Verification (`backend/.env` Configured)
 
-- Executed via Settings UI (`POST /api/settings/verify-sarvam`) + live WebSocket call test on Dec 26, 2026:
-  - `sarvam_105b` (`sarvam-105b-conversations`): **healthy** (`836.6 ms` probe; streamed live grounded replies)
+- Executed via Settings UI (`POST /api/settings/verify-sarvam`) + live WebSocket call test on Dec 26, 2026 (state verified in Settings UI on Dec 27, 2026):
+  - `sarvam_105b` (`sarvam-105b-conversations`): **healthy** (`836.6 ms` probe)
   - `saaras` (`saaras:v4`): **healthy** (`832.7 ms` roundtrip STT probe -> `'Namaste.'`)
   - `content_studio_ivc` (`voice_cloning.list_voices`): **healthy** (`611.1 ms` authenticated API call)
-  - `bulbul_tts` (`bulbul:v4-flash` REST + WS): **healthy** (`521.3 ms` REST WAV `31796B`; live WS streaming produced `22s` playable turn WAV)
+  - `bulbul_tts` (`bulbul:v4-flash` REST + WS): **healthy** (`521.3 ms` REST WAV `31796B`)

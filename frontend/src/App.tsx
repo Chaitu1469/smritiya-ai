@@ -25,26 +25,26 @@ function PageTitleUpdater() {
   const { pathname } = useLocation()
   useEffect(() => {
     const map: Array<[string, string]> = [
-      ['/companions/new', 'Create Voice Companion'],
-      ['/companions/', 'Voice Profile'],
-      ['/companions', 'Voice Library'],
-      ['/call/', 'Live Voice Call'],
-      ['/call-companion', 'Family Call Companion'],
-      ['/call', 'Live Conversations'],
-      ['/vault', 'Memory Vault'],
-      ['/timeline', 'Family Timeline'],
-      ['/family', 'Family Memory Graph'],
-      ['/conversations', 'Conversation History'],
-      ['/legacy', 'Saved Messages'],
-      ['/privacy', 'Privacy & Consent'],
-      ['/settings', 'API Health & Settings'],
-      ['/record', 'Record & Upload Memory'],
-      ['/memories/', 'Memory Analysis'],
-      ['/voice-bridge/', 'Multilingual Voice Bridge'],
+      ['/companions/new', 'Add a family member'],
+      ['/companions/', 'Family biography'],
+      ['/companions', 'People'],
+      ['/call/', 'Listening room'],
+      ['/call-companion', 'Call companion'],
+      ['/call', 'Start a conversation'],
+      ['/vault', 'Memories'],
+      ['/timeline', 'Family timeline'],
+      ['/family', 'Family connections'],
+      ['/conversations', 'Conversations'],
+      ['/legacy', 'Saved messages'],
+      ['/privacy', 'Privacy & consent'],
+      ['/settings', 'Settings'],
+      ['/record', 'Record a story'],
+      ['/memories/', 'Memory'],
+      ['/voice-bridge/', 'Voice bridge'],
     ]
     const match = map.find(([prefix]) => pathname.startsWith(prefix))
     document.title = match
-      ? `${match[1]} | Smritiya AI`
+      ? `${match[1]} — Smritiya AI`
       : 'Smritiya AI — Every Voice Holds a Memory'
   }, [pathname])
   return null
@@ -62,10 +62,10 @@ export function App() {
   return (
     <BrowserRouter>
       <PageTitleUpdater />
-      <div className="min-h-screen voice-ambient-bg text-[#F4F6FC] flex flex-col">
+      <div className="flex min-h-screen flex-col bg-[#F3F0E9] text-[#292D28]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#46D9C6] focus:px-4 focus:py-2 focus:font-sans focus:text-sm focus:font-semibold focus:text-[#080B12] focus:shadow-voice"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#35483A] focus:px-4 focus:py-2 focus:font-sans focus:text-sm focus:font-medium focus:text-[#FAF9F5] focus:shadow-editorial"
         >
           Skip to main content
         </a>
@@ -91,18 +91,18 @@ export function App() {
             <Route path="/privacy" element={<PrivacyPage capabilities={capabilities} />} />
           </Routes>
         </main>
-        <footer className="border-t border-[#243047] bg-[#080B12] py-8 text-[#9AA7BA]">
-          <div className="studio-container flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
-            <div className="space-y-1">
-              <p className="font-display text-sm font-medium text-[#F4F6FC]">
-                Keep their voices close.
+        <footer className="border-t border-[#D9D5CA] bg-[#EAE6DC] py-8 text-[#77786E]">
+          <div className="archive-wide flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="space-y-0.5">
+              <p className="font-editorial text-base text-[#292D28]">
+                Smritiya AI — Every Voice Holds a Memory.
               </p>
-              <p className="font-sans text-xs text-[#64748B]">
-                Smritiya AI · Voice Memory Intelligence · Powered by Sarvam AI
+              <p className="font-sans text-xs text-[#77786E]">
+                A living family archive for preserving voices, stories, and conversations across generations.
               </p>
             </div>
-            <p className="font-mono-data text-[11px] uppercase tracking-[0.16em] text-[#46D9C6]">
-              Server-Side Keys · Consent-Gated Voice · Local Vault
+            <p className="font-sans text-xs text-[#77786E]">
+              Server-side credentials · Authorized voice consent
             </p>
           </div>
         </footer>

@@ -9,8 +9,6 @@ import {
   ImagePlus,
   Loader2,
   Plus,
-  ShieldCheck,
-  Sparkles,
   Trash2,
 } from 'lucide-react'
 import {
@@ -21,11 +19,12 @@ import {
   synthesizeVoiceTestPhrase,
 } from '../lib/api'
 import { formatBytes } from '../lib/audioRecorder'
-import { SUPPORTED_LANGUAGES } from '../lib/languages'
+import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
 import type { VoiceProfile } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
+import { PageHeader } from '../components/PageHeader'
+import { PersonIdentity } from '../components/PersonIdentity'
 import { ErrorAlert } from '../components/StatusBanner'
-import { VoiceAvatar } from '../components/VoiceAvatar'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 interface DraftFact {
@@ -64,7 +63,6 @@ export function CreateCompanionPage() {
   const [step, setStep] = useState(0)
   const [error, setError] = useState('')
 
-  // Step 1: Person details
   const [name, setName] = useState('')
   const [relationship, setRelationship] = useState('')
   const [preferredLanguage, setPreferredLanguage] = useState('te-IN')
@@ -76,14 +74,12 @@ export function CreateCompanionPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('')
 
-  // Step 2 & 3: Voice sample & genuine audio quality check
   const [voiceMode, setVoiceMode] = useState<'cloned_voice' | 'bulbul_preset'>('cloned_voice')
   const [sampleFile, setSampleFile] = useState<File | null>(null)
   const [samplePreviewUrl, setSamplePreviewUrl] = useState('')
   const [quality, setQuality] = useState<QualityMetrics | null>(null)
   const [validatingAudio, setValidatingAudio] = useState(false)
 
-  // Step 4: Consent verification
   const [sampleConsentChecked, setSampleConsentChecked] = useState(false)
   const [authorizerName, setAuthorizerName] = useState('')
   const [authorizerRelation, setAuthorizerRelation] = useState('')
@@ -92,7 +88,6 @@ export function CreateCompanionPage() {
   const [finalConsentConfirmed, setFinalConsentConfirmed] = useState(false)
   const [accessRule, setAccessRule] = useState('private_owner')
 
-  // Step 5 & 6: Real Sarvam cloning & test preview
   const [voiceProfile, setVoiceProfile] = useState<VoiceProfile | null>(null)
   const [cloningBusy, setCloningBusy] = useState(false)
   const [testPhraseInput, setTestPhraseInput] = useState(
@@ -100,14 +95,12 @@ export function CreateCompanionPage() {
   )
   const [testingPhrase, setTestingPhrase] = useState(false)
 
-  // Step 7: Memory setup
   const [draftFacts, setDraftFacts] = useState<DraftFact[]>([])
   const [factTitle, setFactTitle] = useState('')
   const [factCategory, setFactCategory] = useState('childhood')
   const [factProvenance, setFactProvenance] = useState('family_provided')
   const [factContent, setFactContent] = useState('')
 
-  // Step 8: Save
   const [savingCompanion, setSavingCompanion] = useState(false)
 
   useEffect(() => {
@@ -365,370 +358,402 @@ export function CreateCompanionPage() {
   }
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-8 sm:pb-11 sm:pt-10">
-        <div className="studio-container space-y-5">
-          <ArchiveLabel tone="accent">8-Step Guided Builder</ArchiveLabel>
-          <div className="space-y-2">
-            <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-              Create Voice Companion
-            </h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-[#9AA7BA]">
-              Build a dedicated, consent-verified voice identity with real audio validation, Sarvam cloning verification, and isolated memory grounding.
-            </p>
-          </div>
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-shell space-y-8">
+        <PageHeader
+          eyebrow="New Family Profile"
+          title="Add a family member"
+          description="Set up an isolated family biography, verify voice consent, validate a reference voice sample, and prepare memories."
+        />
 
-          <nav aria-label="Creation steps" className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-4 lg:grid-cols-8">
-            {STEPS.map((label, idx) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => {
-                  setError('')
-                  setStep(idx)
-                }}
-                aria-current={step === idx ? 'step' : undefined}
-                className={`min-h-[44px] rounded-lg border px-2.5 py-2 text-left font-mono-data text-[11px] font-medium transition ${
-                  step === idx
-                    ? 'border-[#46D9C6] bg-[#182235] text-[#A5F3E5]'
-                    : idx < step
-                      ? 'border-[#4DD4A5]/45 bg-[#121A29] text-[#4DD4A5]'
-                      : 'border-[#243047] bg-[#0D1220] text-[#64748B] hover:border-[#8B7CFF]/50 hover:text-[#9AA7BA]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </section>
+        <nav aria-label="Creation steps" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          {STEPS.map((label, idx) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                setError('')
+                setStep(idx)
+              }}
+              aria-current={step === idx ? 'step' : undefined}
+              className={`min-h-[42px] rounded-lg border px-2.5 py-2 text-left font-sans text-xs transition ${
+                step === idx
+                  ? 'border-[#35483A] bg-[#35483A] font-medium text-[#FAF9F5]'
+                  : idx < step
+                    ? 'border-[#A4AD96] bg-[#FAF9F5] text-[#292D28]'
+                    : 'border-[#D9D5CA] bg-[#EAE6DC]/60 text-[#77786E] hover:bg-[#FAF9F5] hover:text-[#292D28]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
 
-      <div className="studio-container mt-8 max-w-4xl space-y-6">
         <ErrorAlert message={error} />
 
-        {/* STEP 0: Person details */}
+        {/* Step 1: Person details */}
         {step === 0 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 1 · Person Details &amp; Identity
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              1. Person details
             </h2>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <PersonIdentity name={name || 'Family Member'} photoUrl={photoPreviewUrl || null} size="xl" />
+              <div className="space-y-2">
+                <label htmlFor="comp-photo" className="field-label">
+                  Personal photograph (optional)
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="btn-secondary cursor-pointer text-xs">
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                    Choose photograph
+                    <input
+                      id="comp-photo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => handlePhotoPick(e.target.files?.[0] || null)}
+                      className="sr-only"
+                    />
+                  </label>
+                  {photoFile && (
+                    <span className="font-sans text-xs text-[#77786E]">{photoFile.name}</span>
+                  )}
+                </div>
+                <p className="font-sans text-xs text-[#77786E]">
+                  Use a real photograph you own. Otherwise, a quiet typographic monogram is shown.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="c-name" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Full Name *
+                <label htmlFor="comp-name" className="field-label">
+                  Full or family name *
                 </label>
                 <input
-                  id="c-name"
+                  id="comp-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Thatha Narayana Rao"
+                  placeholder="e.g., Thatha Narayana"
                   className="input-field"
                 />
               </div>
 
               <div>
-                <label htmlFor="c-rel" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
+                <label htmlFor="comp-rel" className="field-label">
                   Relationship
                 </label>
                 <input
-                  id="c-rel"
+                  id="comp-rel"
                   type="text"
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
-                  placeholder="e.g., Grandfather, Mother, Uncle"
+                  placeholder="e.g., Maternal Grandfather"
                   className="input-field"
                 />
               </div>
+            </div>
 
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="c-lang" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Preferred Spoken Language
+                <label htmlFor="comp-lang" className="field-label">
+                  Primary language
                 </label>
                 <select
-                  id="c-lang"
+                  id="comp-lang"
                   value={preferredLanguage}
                   onChange={(e) => setPreferredLanguage(e.target.value)}
                   className="input-field"
                 >
                   {SUPPORTED_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {l.label} ({l.nativeName})
+                      {l.label}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label htmlFor="c-birth" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Birth Year / Generation (Optional)
+                <label htmlFor="comp-birth" className="field-label">
+                  Birth year (optional)
                 </label>
                 <input
-                  id="c-birth"
+                  id="comp-birth"
                   type="text"
                   value={birthYear}
                   onChange={(e) => setBirthYear(e.target.value)}
-                  placeholder="e.g., 1945"
+                  placeholder="e.g., 1942"
                   className="input-field"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="c-bio" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Biography &amp; Key Facts
+              <label htmlFor="comp-bio" className="field-label">
+                Biography &amp; life background
               </label>
               <textarea
-                id="c-bio"
+                id="comp-bio"
                 rows={3}
                 value={biography}
                 onChange={(e) => setBiography(e.target.value)}
-                placeholder="Write only factual details shared by them or family (hometown, career, values)..."
+                placeholder="Where they grew up, work, cherished routines, and warm memories..."
                 className="input-field"
               />
             </div>
 
             <div>
-              <label htmlFor="c-notes" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Personality &amp; Conversation Style Notes
+              <label htmlFor="comp-notes" className="field-label">
+                Tone &amp; conversation notes
               </label>
-              <textarea
-                id="c-notes"
-                rows={2}
+              <input
+                id="comp-notes"
+                type="text"
                 value={lifeNotes}
                 onChange={(e) => setLifeNotes(e.target.value)}
-                placeholder="e.g., Gentle storyteller, fond of proverbs and gardening..."
+                placeholder="e.g., Gentle, enjoys reminiscing about village harvests"
                 className="input-field"
               />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex items-start gap-3 rounded-lg border border-[#243047] bg-[#0D1220] p-3.5 text-sm">
-                <input type="checkbox" checked={isDeceased} onChange={(e) => setIsDeceased(e.target.checked)} className="mt-1" />
+              <label className="stone-panel flex items-start gap-2.5 p-3.5 text-sm text-[#292D28]">
+                <input
+                  type="checkbox"
+                  checked={isDeceased}
+                  onChange={(e) => setIsDeceased(e.target.checked)}
+                  className="mt-0.5"
+                />
                 <span>
-                  <strong className="block text-[#F4F6FC]">Deceased Loved One Memorial</strong>
-                  <span className="text-xs text-[#9AA7BA]">Requires lawful authorization and strict grounded memory guard.</span>
+                  Memorial archive for someone who has passed away{' '}
+                  <span className="block font-sans text-xs text-[#77786E]">
+                    Requires explicit family authorization documentation
+                  </span>
                 </span>
               </label>
-
-              <label className="flex items-start gap-3 rounded-lg border border-[#243047] bg-[#0D1220] p-3.5 text-sm">
-                <input type="checkbox" checked={isLegacySelf} onChange={(e) => setIsLegacySelf(e.target.checked)} className="mt-1" />
+              <label className="stone-panel flex items-start gap-2.5 p-3.5 text-sm text-[#292D28]">
+                <input
+                  type="checkbox"
+                  checked={isLegacySelf}
+                  onChange={(e) => setIsLegacySelf(e.target.checked)}
+                  className="mt-0.5"
+                />
                 <span>
-                  <strong className="block text-[#F4F6FC]">Living Family / Future Legacy Profile</strong>
-                  <span className="text-xs text-[#9AA7BA]">Preserve stories and personal wisdom for relatives across distance.</span>
+                  Recording for my own future family archive{' '}
+                  <span className="block font-sans text-xs text-[#77786E]">
+                    Preserves personal messages and stories for loved ones
+                  </span>
                 </span>
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#243047] bg-[#0D1220] p-4">
-              <VoiceAvatar id={name || 'new'} name={name || 'Companion'} photoUrl={photoPreviewUrl || null} size="lg" />
-              <div className="space-y-1.5">
-                <label className="btn-outline cursor-pointer text-xs">
-                  <ImagePlus className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
-                  {photoFile ? `Change Photo (${photoFile.name})` : 'Upload Genuine Photo (Optional)'}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => handlePhotoPick(e.target.files?.[0] ?? null)}
-                    className="sr-only"
-                  />
-                </label>
-                <p className="text-xs text-[#64748B]">
-                  When omitted, a unique abstract acoustic wave emblem represents this profile.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <button type="button" onClick={() => setStep(1)} className="btn-primary">
-                Next: Voice Sample <ArrowRight className="h-4 w-4" />
+            <div className="flex justify-end border-t border-[#D9D5CA] pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!name.trim()) {
+                    setError('Please enter the person name to continue.')
+                    return
+                  }
+                  setError('')
+                  setStep(1)
+                }}
+                className="btn-primary"
+              >
+                Next: Voice sample
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 1: Voice sample upload */}
+        {/* Step 2: Voice sample */}
         {step === 1 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 2 · Voice Mode &amp; Sample Upload
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              2. Voice sample &amp; mode
             </h2>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setVoiceMode('cloned_voice')}
-                className={`rounded-xl border p-4 text-left transition ${
+                className={`rounded-lg border p-4 text-left transition ${
                   voiceMode === 'cloned_voice'
-                    ? 'border-[#8B7CFF] bg-[#182235]'
-                    : 'border-[#243047] bg-[#0D1220] hover:border-[#8B7CFF]/45'
+                    ? 'border-[#35483A] bg-[#35483A]/5'
+                    : 'border-[#D9D5CA] bg-[#FAF9F5] hover:bg-[#EAE6DC]/40'
                 }`}
               >
-                <ArchiveLabel tone="accent">Sarvam Instant Voice Cloning</ArchiveLabel>
-                <p className="mt-2 font-display text-base font-semibold text-[#F4F6FC]">
-                  Authorized Cloned Voice (Recommended)
+                <p className="font-sans text-sm font-semibold text-[#292D28]">
+                  Sarvam Instant Voice Cloning
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#9AA7BA]">
-                  Upload an authorized 10-15s clip. Reusable sarvam_voice_id created after quality check &amp; consent.
+                <p className="mt-1 font-sans text-xs leading-relaxed text-[#77786E]">
+                  Upload a clean 10-15 second authorized speaking sample to create a reusable cloned voice profile.
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setVoiceMode('bulbul_preset')}
-                className={`rounded-xl border p-4 text-left transition ${
+                className={`rounded-lg border p-4 text-left transition ${
                   voiceMode === 'bulbul_preset'
-                    ? 'border-[#46D9C6] bg-[#182235]'
-                    : 'border-[#243047] bg-[#0D1220] hover:border-[#46D9C6]/45'
+                    ? 'border-[#35483A] bg-[#35483A]/5'
+                    : 'border-[#D9D5CA] bg-[#FAF9F5] hover:bg-[#EAE6DC]/40'
                 }`}
               >
-                <ArchiveLabel tone="muted">Preset Alternative (Non-Cloned)</ArchiveLabel>
-                <p className="mt-2 font-display text-base font-semibold text-[#F4F6FC]">
-                  Bulbul AI Narrator Voice
+                <p className="font-sans text-sm font-semibold text-[#292D28]">
+                  Bulbul preset narrator
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#9AA7BA]">
-                  Use a separately labeled Bulbul preset speaker when no reference voice sample is uploaded.
+                <p className="mt-1 font-sans text-xs leading-relaxed text-[#77786E]">
+                  No personal voice sample needed. Uses an explicitly labeled AI narrator for Indian languages.
                 </p>
               </button>
             </div>
 
             {voiceMode === 'cloned_voice' && (
-              <div className="space-y-4 rounded-xl border border-[#243047] bg-[#0D1220] p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-mono-data text-xs uppercase tracking-[0.12em] text-[#46D9C6]">
-                    Reference Voice Clip (WAV / MP3 / M4A / OGG · 10-15s Optimal)
-                  </p>
-                  {sampleFile && (
-                    <span className="font-mono-data text-xs text-[#9AA7BA]">
-                      {sampleFile.name} ({formatBytes(sampleFile.size)})
-                    </span>
-                  )}
+              <div className="stone-panel space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-sans text-sm font-medium text-[#292D28]">
+                      Reference voice sample (WAV, MP3, M4A, OGG)
+                    </p>
+                    <p className="font-sans text-xs text-[#77786E]">
+                      Clear solo speech with minimal background room noise works best.
+                    </p>
+                  </div>
+                  <label className="btn-secondary cursor-pointer text-xs">
+                    <FileAudio className="h-4 w-4" aria-hidden="true" />
+                    Select audio file
+                    <input
+                      type="file"
+                      accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+                      onChange={(e) => handleSamplePick(e.target.files?.[0] || null)}
+                      className="sr-only"
+                    />
+                  </label>
                 </div>
-
-                <label className="btn-outline cursor-pointer text-xs">
-                  <FileAudio className="h-4 w-4 text-[#46D9C6]" aria-hidden="true" />
-                  {sampleFile ? 'Replace Audio Clip' : 'Select Voice Sample File'}
-                  <input
-                    type="file"
-                    accept="audio/*"
-                    onChange={(e) => handleSamplePick(e.target.files?.[0] ?? null)}
-                    className="sr-only"
-                  />
-                </label>
 
                 {samplePreviewUrl && (
                   <AudioWaveformPlayer
                     src={samplePreviewUrl}
-                    title={`Reference Recording (${sampleFile?.name || 'sample'})`}
-                    isAiGenerated={false}
+                    title={sampleFile?.name || 'Uploaded voice sample'}
+                    providerLabel={sampleFile ? formatBytes(sampleFile.size) : undefined}
                   />
                 )}
               </div>
             )}
 
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep(0)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex justify-between border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(0)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button type="button" onClick={() => setStep(2)} className="btn-primary">
-                Next: Audio Validation <ArrowRight className="h-4 w-4" />
+                Next: Audio validation
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 2: Audio quality validation */}
+        {/* Step 3: Audio validation */}
         {step === 2 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 3 · Audio Quality Validation
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              3. Audio validation
             </h2>
 
             {voiceMode === 'bulbul_preset' ? (
-              <div className="rounded-xl border border-[#243047] bg-[#0D1220] p-5 text-sm text-[#9AA7BA]">
-                Preset Narrator mode does not require a personal reference voice clip. You can proceed straight to Consent &amp; Authorization.
+              <div className="stone-panel p-5 font-sans text-sm text-[#77786E]">
+                Bulbul narrator mode does not require a personal voice sample. Proceed to Consent verification.
               </div>
             ) : !sampleFile ? (
-              <div className="rounded-xl border border-[#FF6B75]/40 bg-[#FF6B75]/10 p-5 text-sm text-[#FF9BA2]">
-                No reference recording uploaded yet. Return to Step 2 to pick an audio sample before validation.
+              <div className="rounded-lg border border-[#A66D53]/45 bg-[#A66D53]/10 p-5 font-sans text-sm text-[#7D4730]">
+                No reference recording selected yet. Return to Step 2 to pick an audio sample.
               </div>
             ) : validatingAudio ? (
-              <div className="flex items-center gap-2 rounded-xl border border-[#243047] bg-[#0D1220] p-5 text-sm text-[#9AA7BA]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#46D9C6]" /> Analyzing audio headers &amp; amplitude levels...
+              <div className="stone-panel flex items-center gap-2 p-5 font-sans text-sm text-[#77786E]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#35483A]" aria-hidden="true" />
+                Decoding audio headers and checking amplitude levels...
               </div>
             ) : quality ? (
-              <div className="space-y-4 rounded-xl border border-[#243047] bg-[#0D1220] p-5">
+              <div className="stone-panel space-y-4 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <ArchiveLabel
                     tone={
                       quality.status === 'pass'
-                        ? 'emerald'
+                        ? 'forest'
                         : quality.status === 'warning'
-                          ? 'accent'
-                          : 'danger'
+                          ? 'olive'
+                          : 'terracotta'
                     }
                   >
                     {quality.status === 'pass'
-                      ? 'Quality Validation Passed'
+                      ? 'Quality validation passed'
                       : quality.status === 'warning'
-                        ? 'Accepted with Advisory'
-                        : 'Decode Warning'}
+                        ? 'Accepted with advisory'
+                        : 'Decode warning'}
                   </ArchiveLabel>
-                  <span className="font-mono-data text-xs text-[#9AA7BA]">{sampleFile.name}</span>
+                  <span className="font-sans text-xs text-[#77786E]">{sampleFile.name}</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono-data text-xs">
-                  <div className="rounded-lg border border-[#243047] bg-[#121A29] p-3">
-                    <p className="text-[#64748B]">Duration</p>
-                    <p className="mt-1 text-sm font-semibold text-[#F4F6FC]">
-                      {quality.durationSec > 0 ? `${quality.durationSec.toFixed(1)}s` : 'Pending server check'}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-sans text-xs">
+                  <div className="paper-sheet p-3">
+                    <p className="text-[#77786E]">Duration</p>
+                    <p className="mt-1 text-sm font-medium tabular-nums text-[#292D28]">
+                      {quality.durationSec > 0 ? `${quality.durationSec.toFixed(1)}s` : 'Server check'}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-[#243047] bg-[#121A29] p-3">
-                    <p className="text-[#64748B]">Sample Rate</p>
-                    <p className="mt-1 text-sm font-semibold text-[#F4F6FC]">
+                  <div className="paper-sheet p-3">
+                    <p className="text-[#77786E]">Sample rate</p>
+                    <p className="mt-1 text-sm font-medium tabular-nums text-[#292D28]">
                       {quality.sampleRate > 0 ? `${quality.sampleRate} Hz` : '—'}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-[#243047] bg-[#121A29] p-3">
-                    <p className="text-[#64748B]">File Size</p>
-                    <p className="mt-1 text-sm font-semibold text-[#4DD4A5]">{formatBytes(sampleFile.size)}</p>
+                  <div className="paper-sheet p-3">
+                    <p className="text-[#77786E]">File size</p>
+                    <p className="mt-1 text-sm font-medium tabular-nums text-[#292D28]">
+                      {formatBytes(sampleFile.size)}
+                    </p>
                   </div>
-                  <div className="rounded-lg border border-[#243047] bg-[#121A29] p-3">
-                    <p className="text-[#64748B]">RMS Signal</p>
-                    <p className="mt-1 text-sm font-semibold text-[#46D9C6]">
+                  <div className="paper-sheet p-3">
+                    <p className="text-[#77786E]">RMS signal</p>
+                    <p className="mt-1 text-sm font-medium tabular-nums text-[#292D28]">
                       {quality.rms > 0 ? `${(quality.rms * 100).toFixed(1)}%` : '—'}
                     </p>
                   </div>
                 </div>
 
-                <p className="text-xs leading-relaxed text-[#9AA7BA]">{quality.note}</p>
+                <p className="font-sans text-xs leading-relaxed text-[#77786E]">{quality.note}</p>
               </div>
             ) : null}
 
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep(1)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex justify-between border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(1)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button type="button" onClick={() => setStep(3)} className="btn-primary">
-                Next: Consent Verification <ArrowRight className="h-4 w-4" />
+                Next: Consent verification
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 3: Consent verification */}
+        {/* Step 4: Consent check */}
         {step === 3 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 4 · Consent &amp; Authorization Verification
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              4. Consent &amp; authorization
             </h2>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="auth-name" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Authorizer Name *
+                <label htmlFor="auth-name" className="field-label">
+                  Authorizer name *
                 </label>
                 <input
                   id="auth-name"
@@ -741,8 +766,8 @@ export function CreateCompanionPage() {
               </div>
 
               <div>
-                <label htmlFor="auth-rel" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Authorizer Role
+                <label htmlFor="auth-rel" className="field-label">
+                  Authorizer role
                 </label>
                 <input
                   id="auth-rel"
@@ -757,8 +782,8 @@ export function CreateCompanionPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="auth-scope" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Authorized Scope
+                <label htmlFor="auth-scope" className="field-label">
+                  Authorized scope
                 </label>
                 <select
                   id="auth-scope"
@@ -766,15 +791,15 @@ export function CreateCompanionPage() {
                   onChange={(e) => setConsentScope(e.target.value)}
                   className="input-field"
                 >
-                  <option value="private_family_companion">Private Family Companionship Only</option>
-                  <option value="immediate_family_memorial">Immediate Family Memorial</option>
-                  <option value="personal_legacy_vault">Personal Future Family Keepsake</option>
+                  <option value="private_family_companion">Private family companionship only</option>
+                  <option value="immediate_family_memorial">Immediate family memorial</option>
+                  <option value="personal_legacy_vault">Personal future family keepsake</option>
                 </select>
               </div>
 
               <div>
-                <label htmlFor="auth-access" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                  Access Rule
+                <label htmlFor="auth-access" className="field-label">
+                  Access rule
                 </label>
                 <select
                   id="auth-access"
@@ -782,15 +807,15 @@ export function CreateCompanionPage() {
                   onChange={(e) => setAccessRule(e.target.value)}
                   className="input-field"
                 >
-                  <option value="private_owner">Private Owner Only</option>
-                  <option value="approved_family">Verified Family Contributors</option>
+                  <option value="private_owner">Private owner only</option>
+                  <option value="approved_family">Verified family contributors</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label htmlFor="auth-ev" className="mb-1.5 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Authorization Note {isDeceased ? '* (Required for deceased memorial voice clone)' : '(Optional)'}
+              <label htmlFor="auth-ev" className="field-label">
+                Authorization note {isDeceased ? '* (Required for memorial voice clone)' : '(Optional)'}
               </label>
               <textarea
                 id="auth-ev"
@@ -802,67 +827,72 @@ export function CreateCompanionPage() {
               />
             </div>
 
-            <label className="flex items-start gap-3 rounded-lg border border-[#243047] bg-[#0D1220] p-4 text-sm">
+            <label className="stone-panel flex items-start gap-3 p-4 font-sans text-sm text-[#292D28]">
               <input
                 type="checkbox"
                 checked={sampleConsentChecked}
                 onChange={(e) => setSampleConsentChecked(e.target.checked)}
                 className="mt-1"
               />
-              <span className="text-[#9AA7BA]">
-                I confirm I hold explicit permission or lawful family authorization for <strong className="text-[#F4F6FC]">{name || 'this family member'}</strong>&apos;s voice sample and data.
+              <span>
+                I confirm I hold explicit permission or lawful family authorization for{' '}
+                <strong>{name || 'this family member'}</strong>&apos;s voice sample and archival records.
               </span>
             </label>
 
-            <label className="flex items-start gap-3 rounded-lg border border-[#4DD4A5]/35 bg-[#4DD4A5]/5 p-4 text-sm">
+            <label className="stone-panel flex items-start gap-3 p-4 font-sans text-sm text-[#292D28]">
               <input
                 type="checkbox"
                 checked={finalConsentConfirmed}
                 onChange={(e) => setFinalConsentConfirmed(e.target.checked)}
                 className="mt-1"
               />
-              <span className="text-[#9AA7BA]">
-                I understand <strong className="text-[#F4F6FC]">AI companions are simulated representations</strong>, generated audio is explicitly marked AI-synthesized, and voice profiles can be revoked anytime.
+              <span>
+                I understand that <strong>AI companions are generated simulations</strong>, all synthesized speech is clearly disclosed, and voice profiles can be revoked anytime.
               </span>
             </label>
 
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep(2)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex justify-between border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(2)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button type="button" onClick={() => setStep(4)} className="btn-primary">
-                Next: Sarvam Voice Cloning <ArrowRight className="h-4 w-4" />
+                Next: Sarvam voice cloning
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 4: Real Sarvam voice cloning */}
+        {/* Step 5: Sarvam cloning */}
         {step === 4 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 5 · Sarvam Instant Voice Cloning
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              5. Sarvam Instant Voice Cloning
             </h2>
 
             {voiceMode === 'bulbul_preset' ? (
-              <div className="rounded-xl border border-[#46D9C6]/35 bg-[#0D1220] p-5 text-sm text-[#9AA7BA]">
-                Using clearly labeled <strong className="text-[#F4F6FC]">Bulbul AI Narrator</strong> preset. No personal voice clone will be created on Sarvam servers.
+              <div className="stone-panel p-5 font-sans text-sm text-[#77786E]">
+                Using explicitly labeled <strong className="text-[#292D28]">Bulbul AI narrator</strong> preset. No cloned voice profile will be registered.
               </div>
             ) : (
-              <div className="space-y-4 rounded-xl border border-[#243047] bg-[#0D1220] p-5">
+              <div className="stone-panel space-y-4 p-5">
                 {!voiceProfile ? (
-                  <div className="space-y-3">
-                    <p className="text-sm leading-relaxed text-[#9AA7BA]">
-                      Click below to validate consent and register the reference recording through Sarvam&apos;s <code className="font-mono-data text-[#A5F3E5]">POST /voices/create</code> endpoint. A saved <code className="font-mono-data text-[#A5F3E5]">sarvam_voice_id</code> is created only on genuine API success.
+                  <div className="space-y-4">
+                    <p className="font-sans text-sm leading-relaxed text-[#77786E]">
+                      Register this authorized voice sample with Sarvam Instant Voice Cloning. A voice profile ID is saved only after verified API confirmation.
                     </p>
                     <button
                       type="button"
                       disabled={cloningBusy || !sampleFile}
                       onClick={() => void handleCreateSarvamVoice()}
-                      className="btn-voice"
+                      className="btn-primary"
                     >
-                      {cloningBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                      Register Cloned Voice with Sarvam
+                      {cloningBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : null}
+                      Register cloned voice with Sarvam
                     </button>
                   </div>
                 ) : (
@@ -871,24 +901,24 @@ export function CreateCompanionPage() {
                       <ArchiveLabel
                         tone={
                           voiceProfile.status === 'active'
-                            ? 'emerald'
+                            ? 'forest'
                             : voiceProfile.status === 'failed'
-                              ? 'danger'
-                              : 'accent'
+                              ? 'terracotta'
+                              : 'olive'
                         }
                       >
-                        Status: {voiceProfile.status}
+                        Status: {voiceProfile.status.replace('_', ' ')}
                       </ArchiveLabel>
                       {voiceProfile.sarvam_voice_id && (
-                        <ArchiveLabel tone="voice">
-                          voice_id: {voiceProfile.sarvam_voice_id.slice(0, 14)}…
+                        <ArchiveLabel tone="stone">
+                          Voice ID: {voiceProfile.sarvam_voice_id.slice(0, 14)}
                         </ArchiveLabel>
                       )}
                     </div>
 
                     {voiceProfile.error_message && (
-                      <div className="flex items-start gap-2 rounded-lg border border-[#FF6B75]/45 bg-[#FF6B75]/10 p-3 text-xs text-[#FF9BA2]">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div className="flex items-start gap-2 rounded-lg border border-[#A66D53]/45 bg-[#A66D53]/10 p-3 font-sans text-xs text-[#7D4730]">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{voiceProfile.error_message}</span>
                       </div>
                     )}
@@ -898,9 +928,9 @@ export function CreateCompanionPage() {
                         type="button"
                         disabled={cloningBusy}
                         onClick={() => void handleRetrySarvamRegistration()}
-                        className="btn-outline text-xs"
+                        className="btn-secondary text-xs"
                       >
-                        Retry Sarvam Voice Cloning
+                        Retry Sarvam voice cloning
                       </button>
                     )}
                   </div>
@@ -908,191 +938,223 @@ export function CreateCompanionPage() {
               </div>
             )}
 
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep(3)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex justify-between border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(3)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button type="button" onClick={() => setStep(5)} className="btn-primary">
-                Next: Voice Preview <ArrowRight className="h-4 w-4" />
+                Next: Voice preview
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 5: Voice preview */}
+        {/* Step 6: Voice preview */}
         {step === 5 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 6 · Authorized Voice Preview
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              6. Voice preview
             </h2>
 
             {voiceProfile?.status === 'active' ? (
-              <div className="space-y-4 rounded-xl border border-[#4DD4A5]/35 bg-[#0D1220] p-5">
-                <p className="inline-flex items-center gap-2 text-sm font-medium text-[#4DD4A5]">
-                  <CheckCircle2 className="h-4 w-4" /> Verified Sarvam voice ID ready. Test synthesis with a short phrase:
-                </p>
+              <div className="stone-panel space-y-4 p-5">
+                <label htmlFor="test-phrase" className="field-label">
+                  Preview sentence ({getLanguageLabel(preferredLanguage)})
+                </label>
                 <div className="flex flex-wrap gap-2">
                   <input
+                    id="test-phrase"
                     type="text"
                     value={testPhraseInput}
                     onChange={(e) => setTestPhraseInput(e.target.value)}
-                    className="input-field flex-1 text-xs"
-                    aria-label="Test phrase"
+                    className="input-field flex-1"
                   />
                   <button
                     type="button"
                     disabled={testingPhrase || !testPhraseInput.trim()}
                     onClick={() => void handleGenerateTestPhrase()}
-                    className="btn-voice text-xs"
+                    className="btn-primary shrink-0"
                   >
-                    {testingPhrase ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Generate Preview'}
+                    {testingPhrase ? 'Synthesizing...' : 'Generate preview'}
                   </button>
                 </div>
 
                 {voiceProfile.test_phrase_audio_url && (
                   <AudioWaveformPlayer
                     src={voiceProfile.test_phrase_audio_url}
-                    title="AI Cloned Voice Preview"
-                    isAiGenerated={true}
-                    providerLabel="Sarvam Instant Voice Cloning"
+                    title="AI-synthesized voice preview"
+                    isAiGenerated
+                    providerLabel="Sarvam cloned voice"
                   />
                 )}
               </div>
             ) : (
-              <div className="rounded-xl border border-[#243047] bg-[#0D1220] p-5 text-sm text-[#9AA7BA]">
+              <div className="stone-panel p-5 font-sans text-sm text-[#77786E]">
                 {voiceMode === 'bulbul_preset'
-                  ? 'Bulbul AI Narrator preview happens directly during Live Call playback.'
-                  : 'Cloned voice preview is available once Step 5 returns an active voice_id from Sarvam.'}
+                  ? 'Bulbul preset narrator will speak during live conversations.'
+                  : 'Cloned voice preview becomes available after Step 5 confirms an active voice registration.'}
               </div>
             )}
 
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep(4)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex justify-between border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(4)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button type="button" onClick={() => setStep(6)} className="btn-primary">
-                Next: Memory Setup <ArrowRight className="h-4 w-4" />
+                Next: Memory setup
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 6: Memory setup */}
+        {/* Step 7: Memory setup */}
         {step === 6 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 7 · Memory Setup (Isolated Profile Context)
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              7. Initial family memories (optional)
             </h2>
 
-            <div className="grid gap-3 rounded-xl border border-[#243047] bg-[#0D1220] p-4 sm:grid-cols-2">
-              <input
-                type="text"
-                value={factTitle}
-                onChange={(e) => setFactTitle(e.target.value)}
-                placeholder="Memory title (e.g., Monsoon evenings in Warangal)"
-                className="input-field"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <select value={factCategory} onChange={(e) => setFactCategory(e.target.value)} className="input-field text-xs">
+            <div className="stone-panel space-y-4 p-5">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={factTitle}
+                  onChange={(e) => setFactTitle(e.target.value)}
+                  placeholder="Memory title"
+                  aria-label="Memory title"
+                  className="input-field"
+                />
+                <select
+                  value={factCategory}
+                  onChange={(e) => setFactCategory(e.target.value)}
+                  aria-label="Memory category"
+                  className="input-field"
+                >
                   <option value="childhood">Childhood</option>
-                  <option value="story">Personal Story</option>
-                  <option value="tradition">Family Tradition</option>
-                  <option value="lesson">Life Advice</option>
-                  <option value="saying">Favorite Saying</option>
-                  <option value="event">Key Milestone</option>
+                  <option value="family">Family &amp; home</option>
+                  <option value="story">Personal story</option>
+                  <option value="tradition">Traditions</option>
+                  <option value="advice">Life advice</option>
                 </select>
-                <select value={factProvenance} onChange={(e) => setFactProvenance(e.target.value)} className="input-field text-xs">
-                  <option value="family_provided">Family Provided</option>
-                  <option value="original_recording_derived">From Real Audio</option>
+                <select
+                  value={factProvenance}
+                  onChange={(e) => setFactProvenance(e.target.value)}
+                  aria-label="Source provenance"
+                  className="input-field"
+                >
+                  <option value="family_provided">Family written note</option>
+                  <option value="verified_recording">Recorded first-hand quote</option>
                 </select>
               </div>
               <textarea
                 rows={3}
                 value={factContent}
                 onChange={(e) => setFactContent(e.target.value)}
-                placeholder="Write only real verified details from their life..."
-                className="input-field sm:col-span-2"
+                placeholder="Write a real story, place, recipe, or habit for grounded conversations..."
+                aria-label="Memory details"
+                className="input-field"
               />
-              <div className="flex justify-end sm:col-span-2">
-                <button type="button" onClick={handleAddDraftFact} className="btn-outline text-xs">
-                  <Plus className="h-3.5 w-3.5" /> Add Memory Record
-                </button>
-              </div>
+              <button type="button" onClick={handleAddDraftFact} className="btn-secondary text-xs">
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add memory note
+              </button>
             </div>
 
             {draftFacts.length > 0 && (
-              <ul className="space-y-2.5">
+              <ul className="divide-y divide-[#D9D5CA] border-t border-[#D9D5CA]">
                 {draftFacts.map((df, i) => (
-                  <li
-                    key={i}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-[#243047] bg-[#0D1220] p-4"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap gap-2">
-                        <ArchiveLabel tone="accent">{df.category}</ArchiveLabel>
-                        <ArchiveLabel tone="emerald">{df.provenance}</ArchiveLabel>
-                      </div>
-                      <h3 className="font-display text-base font-semibold text-[#F4F6FC]">{df.title}</h3>
-                      <p className="text-xs text-[#9AA7BA]">{df.content}</p>
+                  <li key={`${df.title}-${i}`} className="flex items-start justify-between gap-4 py-3">
+                    <div>
+                      <p className="font-sans text-sm font-medium text-[#292D28]">{df.title}</p>
+                      <p className="mt-0.5 font-sans text-xs text-[#77786E]">{df.content}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setDraftFacts((prev) => prev.filter((_, idx) => idx !== i))}
-                      className="text-[#9AA7BA] hover:text-[#FF9BA2]"
                       aria-label={`Remove ${df.title}`}
+                      className="text-[#77786E] hover:text-[#8E3F35]"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
               </ul>
             )}
 
-            <div className="flex justify-between">
-              <button type="button" onClick={() => setStep(5)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex justify-between border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(5)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button type="button" onClick={() => setStep(7)} className="btn-primary">
-                Next: Save Companion <ArrowRight className="h-4 w-4" />
+                Next: Review &amp; save
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 7: Save companion */}
+        {/* Step 8: Save companion */}
         {step === 7 && (
-          <div className="surface-card space-y-6 p-6 sm:p-8">
-            <h2 className="border-b border-[#243047] pb-3 font-display text-2xl font-semibold text-[#F4F6FC]">
-              Step 8 · Review &amp; Save Companion
+          <div className="paper-sheet space-y-6 p-6 sm:p-8">
+            <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              8. Review and save companion
             </h2>
 
-            <div className="rounded-xl border border-[#243047] bg-[#0D1220] p-5 space-y-2 text-sm text-[#9AA7BA]">
-              <p><strong className="text-[#F4F6FC]">Companion:</strong> {name || '—'} ({relationship || 'Family Member'})</p>
-              <p><strong className="text-[#F4F6FC]">Language:</strong> {preferredLanguage}</p>
-              <p><strong className="text-[#F4F6FC]">Voice Mode:</strong> {voiceMode} ({voiceProfile?.status || 'none'})</p>
-              <p><strong className="text-[#F4F6FC]">Memory Records Queued:</strong> {draftFacts.length}</p>
-              <p><strong className="text-[#F4F6FC]">Authorizer:</strong> {authorizerName || name || '—'} · Consent Confirmed</p>
+            <div className="stone-panel space-y-4 p-5 font-sans text-sm">
+              <div className="flex items-center gap-4">
+                <PersonIdentity name={name || 'Family Member'} photoUrl={photoPreviewUrl || null} size="md" />
+                <div>
+                  <p className="font-editorial text-2xl text-[#292D28]">{name || 'Unnamed profile'}</p>
+                  <p className="text-xs text-[#77786E]">
+                    {[relationship, getLanguageLabel(preferredLanguage)].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-3 border-t border-[#D9D5CA] pt-3 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="text-[#77786E]">Voice setup</span>
+                  <p className="mt-0.5 font-medium text-[#292D28]">
+                    {voiceMode === 'bulbul_preset'
+                      ? 'Bulbul AI narrator'
+                      : voiceProfile?.status === 'active'
+                        ? 'Sarvam cloned voice ready'
+                        : voiceProfile
+                          ? `Registered (${voiceProfile.status})`
+                          : 'No cloned voice uploaded yet'}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#77786E]">Consent status</span>
+                  <p className="mt-0.5 font-medium text-[#292D28]">
+                    {finalConsentConfirmed ? 'Confirmed' : 'Pending verification in Step 4'}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#77786E]">Initial memory notes</span>
+                  <p className="mt-0.5 font-medium text-[#292D28]">{draftFacts.length} notes queued</p>
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-wrap justify-between gap-3 pt-2">
-              <button type="button" onClick={() => setStep(6)} className="btn-outline">
-                <ArrowLeft className="h-4 w-4" /> Back
+            <div className="flex flex-wrap justify-between gap-3 border-t border-[#D9D5CA] pt-4">
+              <button type="button" onClick={() => setStep(6)} className="btn-secondary">
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back
               </button>
               <button
                 type="button"
                 disabled={savingCompanion}
                 onClick={() => void handleSaveCompanion()}
-                className="btn-voice"
+                className="btn-primary"
               >
-                {savingCompanion ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Saving Profile...
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="h-4 w-4" /> Create Companion Workspace
-                  </>
-                )}
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {savingCompanion ? 'Saving profile...' : 'Save family companion'}
               </button>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Download, History, Lock, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { Download, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import {
   createVoiceProfile,
   deleteCompanion,
@@ -12,7 +12,10 @@ import {
 import { SUPPORTED_LANGUAGES, getLanguageLabel } from '../lib/languages'
 import type { AuditEvent, CapabilitiesStatus, Companion, VoiceProfile } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ConsentModal } from '../components/ConsentModal'
+import { EmptyState } from '../components/EmptyState'
+import { PageHeader } from '../components/PageHeader'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
@@ -34,6 +37,13 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
   const [consentOpen, setConsentOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
+  const [confirmState, setConfirmState] = useState<{
+    kind: 'voice' | 'companion'
+    voiceProfile?: VoiceProfile
+    companion?: Companion
+  } | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+
   const loadProfiles = async () => {
     setLoading(true)
     try {
@@ -46,7 +56,7 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
       setCompanions(comps)
       setAuditEvents(audit)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load privacy & consent ledger.')
+      setError(err instanceof Error ? err.message : 'Unable to load privacy records.')
     } finally {
       setLoading(false)
     }
@@ -107,321 +117,260 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
       const updated = await registerVoiceProfile(profileId)
       setProfiles((prev) => prev.map((p) => (p.id === profileId ? updated : p)))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to register voice with Sarvam Content Studio.')
+      setError(err instanceof Error ? err.message : 'Failed to register voice with Sarvam.')
     }
   }
 
-  const handleRevoke = async (profile: VoiceProfile) => {
-    if (
-      !window.confirm(
-        `Revoke consent and permanently delete ${profile.family_member_name}'s voice sample and Sarvam voice ID?`,
-      )
-    ) {
-      return
-    }
+  const handleConfirmAction = async () => {
+    if (!confirmState) return
+    setConfirmBusy(true)
     setError('')
     try {
-      await deleteVoiceProfile(profile.id)
-      setProfiles((prev) => prev.filter((p) => p.id !== profile.id))
+      if (confirmState.kind === 'voice' && confirmState.voiceProfile) {
+        const targetId = confirmState.voiceProfile.id
+        await deleteVoiceProfile(targetId)
+        setProfiles((prev) => prev.filter((p) => p.id !== targetId))
+      } else if (confirmState.kind === 'companion' && confirmState.companion) {
+        const targetId = confirmState.companion.id
+        await deleteCompanion(targetId)
+        setCompanions((prev) => prev.filter((x) => x.id !== targetId))
+      }
+      setConfirmState(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke voice profile.')
+      setError(err instanceof Error ? err.message : 'Could not complete revocation.')
+    } finally {
+      setConfirmBusy(false)
     }
   }
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-10 pt-8 sm:pb-12 sm:pt-10">
-        <div className="studio-container grid items-center gap-8 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-7">
-            <ArchiveLabel tone="emerald">Trust &amp; Governance Ledger</ArchiveLabel>
-            <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-              Privacy, Consent &amp; Voice Governance
-            </h1>
-            <p className="max-w-2xl text-sm leading-relaxed text-[#9AA7BA]">
-              Family voice assets remain local inside isolated directories, API keys never touch frontend code, no audio is used for third-party model training, and every voice identity is strictly revocable.
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-wide space-y-10">
+        <PageHeader
+          eyebrow="Custody & Consent"
+          title="Privacy & consent"
+          description="Your family recordings remain local, API credentials stay on the server, and every voice identity can be reviewed, exported, or revoked anytime."
+          actions={
+            <a href="/api/privacy/export" className="btn-secondary">
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export archive (JSON)
+            </a>
+          }
+        />
+
+        {/* Safeguard Commitments */}
+        <div className="grid gap-5 md:grid-cols-3">
+          <div className="paper-sheet space-y-1.5 p-5">
+            <h2 className="font-editorial text-xl text-[#292D28]">Server-only credentials</h2>
+            <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+              Sarvam credentials stay strictly inside backend configuration ({capabilities?.sarvam_api_configured ? 'Active' : 'Pending'}). Original and AI-synthesized files stay in separate directories.
             </p>
           </div>
-
-          <aside
-            className="surface-elevated p-5 lg:col-span-5"
-            aria-label="Custody posture"
-          >
-            <p className="mb-3 font-mono-data text-[11px] uppercase tracking-[0.18em] text-[#46D9C6]">
-              Archive Custody Summary
-            </p>
-            <dl className="divide-y divide-[#243047] text-xs">
-              <div className="flex items-center justify-between py-2">
-                <dt className="text-[#9AA7BA]">Companion Profiles</dt>
-                <dd className="font-mono-data font-semibold text-[#F4F6FC]">{companions.length}</dd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <dt className="text-[#9AA7BA]">Voice Profiles</dt>
-                <dd className="font-mono-data font-semibold text-[#F4F6FC]">{profiles.length}</dd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <dt className="text-[#9AA7BA]">Original / AI Split</dt>
-                <dd className="font-mono-data font-semibold text-[#F4F6FC]">originals/ · generated/</dd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <dt className="text-[#9AA7BA]">Sarvam Key Isolation</dt>
-                <dd className="font-mono-data font-semibold text-[#4DD4A5]">
-                  {capabilities?.sarvam_api_configured ? 'Backend Active' : 'Awaiting backend/.env'}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-4 border-t border-[#243047] pt-3">
-              <a href="/api/privacy/export" className="btn-voice w-full text-xs">
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Export User Data Archive (JSON)
-              </a>
-            </div>
-          </aside>
-        </div>
-      </section>
-
-      <section className="border-b border-[#243047] bg-[#0D1220] py-8">
-        <div className="studio-container grid gap-6 md:grid-cols-3">
-          <div className="surface-card p-5 space-y-2">
-            <div className="flex items-center gap-2 font-mono-data text-xs uppercase tracking-[0.14em] text-[#4DD4A5]">
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              <span>01 · Key &amp; Disk Custody</span>
-            </div>
-            <h2 className="font-display text-lg font-semibold text-[#F4F6FC]">Backend-Only Credentials</h2>
-            <p className="text-xs leading-relaxed text-[#9AA7BA]">
-              Sarvam credentials stay strictly inside <code className="text-[#A5F3E5]">backend/.env</code>. Original and AI-synthesized audio stay physically isolated.
+          <div className="paper-sheet space-y-1.5 p-5">
+            <h2 className="font-editorial text-xl text-[#292D28]">Explicit voice consent</h2>
+            <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+              No voice sample is sent to cloning services without documented family authorization and clear AI-generated labeling on playback.
             </p>
           </div>
-
-          <div className="surface-card p-5 space-y-2">
-            <div className="flex items-center gap-2 font-mono-data text-xs uppercase tracking-[0.14em] text-[#8B7CFF]">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              <span>02 · Consent Gate</span>
-            </div>
-            <h2 className="font-display text-lg font-semibold text-[#F4F6FC]">Explicit Authorization</h2>
-            <p className="text-xs leading-relaxed text-[#9AA7BA]">
-              Voice cloning cannot execute without documented speaker or family authorization and clear AI-Generated labeling.
-            </p>
-          </div>
-
-          <div className="surface-card p-5 space-y-2">
-            <div className="flex items-center gap-2 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6]">
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>03 · Zero Fabrication</span>
-            </div>
-            <h2 className="font-display text-lg font-semibold text-[#F4F6FC]">Grounded Responses Only</h2>
-            <p className="text-xs leading-relaxed text-[#9AA7BA]">
-              No fabricated transcripts, fake cloned voices, or hallucinated memories are ever presented.
+          <div className="paper-sheet space-y-1.5 p-5">
+            <h2 className="font-editorial text-xl text-[#292D28]">Revocable anytime</h2>
+            <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+              Revoking a voice permanently deletes stored sample clips, derived speech profiles, and logs an entry in the custody ledger below.
             </p>
           </div>
         </div>
-      </section>
 
-      <div className="studio-container mt-8 grid gap-8 lg:grid-cols-12">
-        <form onSubmit={handleOpenConsent} className="surface-card space-y-4 p-6 lg:col-span-5 sm:p-7">
-          <div className="border-b border-[#243047] pb-3">
-            <h2 className="font-display text-xl font-semibold text-[#F4F6FC]">
-              Register Consented Voice Profile
+        <ErrorAlert message={error} />
+
+        <div className="grid gap-10 lg:grid-cols-12">
+          <form onSubmit={handleOpenConsent} className="paper-sheet h-fit space-y-4 p-6 lg:col-span-5">
+            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              Register voice consent
             </h2>
-            <p className="mt-0.5 text-xs text-[#9AA7BA]">
-              Upload a clean 10-15 second sample (minimum 5s) with explicit authorization.
-            </p>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="priv-member" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Speaker Name
-              </label>
-              <input
-                id="priv-member"
-                type="text"
-                value={familyName}
-                onChange={(e) => setFamilyName(e.target.value)}
-                placeholder="e.g., Thatha"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label htmlFor="priv-relationship" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-                Relationship
-              </label>
-              <input
-                id="priv-relationship"
-                type="text"
-                value={relationship}
-                onChange={(e) => setRelationship(e.target.value)}
-                placeholder="e.g., Grandfather"
-                className="input-field"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="priv-language" className="mb-1 block font-mono-data text-xs uppercase tracking-[0.12em] text-[#9AA7BA]">
-              Spoken Language
-            </label>
-            <select
-              id="priv-language"
-              value={languageCode}
-              onChange={(e) => setLanguageCode(e.target.value)}
-              className="input-field"
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label} ({l.nativeName})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <label className="flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border border-dashed border-[#243047] bg-[#0D1220] p-4 text-sm transition hover:border-[#8B7CFF]">
-            <Upload className="h-5 w-5 shrink-0 text-[#46D9C6]" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-[#9AA7BA]">
-              {sampleFile ? sampleFile.name : 'Choose 10-15s WAV/MP3 reference clip...'}
-            </span>
-            <input
-              type="file"
-              accept="audio/*"
-              onChange={(e) => setSampleFile(e.target.files?.[0] ?? null)}
-              className="sr-only"
-            />
-          </label>
-
-          <ErrorAlert message={error} />
-
-          <button type="submit" disabled={saving} className="btn-primary w-full">
-            {saving ? 'Saving Profile...' : 'Review Consent & Save Profile'}
-          </button>
-        </form>
-
-        <div className="space-y-4 lg:col-span-7">
-          <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
-            Authorized Voice Profiles ({profiles.length})
-          </h2>
-
-          {loading ? (
-            <div className="surface-card space-y-3 p-6" role="status" aria-label="Loading voice profiles">
-              <div className="skeleton-dark h-5 w-1/3 rounded" />
-              <div className="skeleton-dark h-12 w-full rounded" />
-            </div>
-          ) : profiles.length === 0 ? (
-            <div className="surface-card p-8 text-sm text-[#9AA7BA]">
-              No voice cloning profiles registered yet. Standard AI Narration (Bulbul) remains available separately without cloning any personal voice.
-            </div>
-          ) : (
-            profiles.map((p) => (
-              <div key={p.id} className="surface-card space-y-3.5 p-6">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#243047] pb-3">
-                  <div className="min-w-0">
-                    <h3 className="break-words font-display text-xl font-semibold text-[#F4F6FC]">
-                      {p.family_member_name}
-                    </h3>
-                    <p className="break-words font-sans text-xs text-[#9AA7BA]">
-                      {[p.relationship, getLanguageLabel(p.language_code)].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  <ArchiveLabel
-                    tone={p.status === 'active' ? 'emerald' : p.status === 'failed' ? 'danger' : 'accent'}
-                  >
-                    {p.status === 'active'
-                      ? 'Active in Sarvam'
-                      : p.status === 'failed'
-                        ? 'Registration Failed'
-                        : 'Consent Verified · Unregistered'}
-                  </ArchiveLabel>
-                </div>
-
-                <p className="text-xs leading-relaxed text-[#9AA7BA]">{p.consent_statement}</p>
-
-                {p.error_message && (
-                  <p className="rounded-lg border border-[#FF6B75]/40 bg-[#FF6B75]/10 px-3 py-2 text-xs text-[#FF9BA2]">
-                    {p.error_message}
-                  </p>
-                )}
-
-                <AudioWaveformPlayer src={p.reference_audio_url} title="Consented Reference Sample" />
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  {p.status !== 'active' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRegisterSarvam(p.id)}
-                      className="btn-outline px-3 py-1.5 text-xs"
-                    >
-                      Register with Content Studio
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleRevoke(p)}
-                    className="btn-danger px-3.5 py-2 text-xs"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Revoke Consent &amp; Delete
-                  </button>
-                </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="priv-name" className="field-label">
+                  Family member *
+                </label>
+                <input
+                  id="priv-name"
+                  type="text"
+                  value={familyName}
+                  onChange={(e) => setFamilyName(e.target.value)}
+                  className="input-field"
+                />
               </div>
-            ))
-          )}
-
-          {companions.length > 0 && (
-            <div className="space-y-3 border-t border-[#243047] pt-6">
-              <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">
-                Companion Access Ledger ({companions.length})
-              </h3>
-              {companions.map((c) => (
-                <div key={c.id} className="surface-card flex flex-wrap items-center justify-between gap-3 p-4 text-xs">
-                  <div>
-                    <p className="font-display text-base font-semibold text-[#F4F6FC]">
-                      {c.name} ({c.relationship || 'Family'})
-                    </p>
-                    <p className="text-[#9AA7BA]">
-                      Authorizer: <strong className="text-[#F4F6FC]">{c.consent_authorizer_name || c.name}</strong> · Access: {c.access_rule} ·{' '}
-                      {c.is_deceased ? 'Memorial Safeguard Active' : 'Living Profile'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!window.confirm(`Delete companion "${c.name}" and revoke all access?`)) return
-                      await deleteCompanion(c.id)
-                      setCompanions((prev) => prev.filter((x) => x.id !== c.id))
-                    }}
-                    className="btn-danger px-3 py-1.5 text-xs"
-                  >
-                    Revoke Profile
-                  </button>
-                </div>
-              ))}
+              <div>
+                <label htmlFor="priv-rel" className="field-label">
+                  Relationship
+                </label>
+                <input
+                  id="priv-rel"
+                  type="text"
+                  value={relationship}
+                  onChange={(e) => setRelationship(e.target.value)}
+                  className="input-field"
+                />
+              </div>
             </div>
-          )}
 
-          <div className="space-y-3 border-t border-[#243047] pt-6">
-            <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-[#8B7CFF]" aria-hidden="true" />
-              <h3 className="font-display text-xl font-semibold text-[#F4F6FC]">
-                Consent &amp; Deletion Audit Trail ({auditEvents.length})
-              </h3>
-            </div>
-            {auditEvents.length === 0 ? (
-              <p className="text-xs text-[#9AA7BA]">No consent changes, exports, or deletions logged yet.</p>
-            ) : (
-              <ul className="surface-card max-h-64 divide-y divide-[#243047] overflow-y-auto px-4 text-xs">
-                {auditEvents.map((ev) => (
-                  <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <div>
-                      <span className="font-mono-data font-medium uppercase tracking-wider text-[#46D9C6]">
-                        {ev.event_type.replace(/_/g, ' ')}
-                      </span>{' '}
-                      <span className="text-[#9AA7BA]">— {ev.detail}</span>
-                    </div>
-                    <span className="font-mono-data text-[#64748B]">
-                      {new Date(ev.created_at).toLocaleString()}
-                    </span>
-                  </li>
+            <div>
+              <label htmlFor="priv-lang" className="field-label">
+                Primary language
+              </label>
+              <select
+                id="priv-lang"
+                value={languageCode}
+                onChange={(e) => setLanguageCode(e.target.value)}
+                className="input-field"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
                 ))}
-              </ul>
+              </select>
+            </div>
+
+            <label className="stone-panel flex cursor-pointer items-center gap-2.5 p-3 font-sans text-xs text-[#292D28]">
+              <Upload className="h-4 w-4 text-[#35483A]" aria-hidden="true" />
+              <span className="flex-1 truncate">
+                {sampleFile ? sampleFile.name : 'Select 10-15s voice clip (WAV, MP3)'}
+              </span>
+              <input
+                type="file"
+                accept="audio/*,.wav,.mp3,.m4a,.ogg"
+                onChange={(e) => setSampleFile(e.target.files?.[0] || null)}
+                className="sr-only"
+              />
+            </label>
+
+            <button type="submit" disabled={saving} className="btn-primary w-full">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              {saving ? 'Registering...' : 'Review consent & save'}
+            </button>
+          </form>
+
+          <div className="space-y-8 lg:col-span-7">
+            <section className="space-y-4">
+              <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                Authorized voice samples ({profiles.length})
+              </h2>
+
+              {loading ? (
+                <div className="skeleton-stone h-36" role="status" aria-label="Loading consent ledger" />
+              ) : profiles.length === 0 ? (
+                <EmptyState
+                  title="No voice profiles registered yet"
+                  description="Authorized speaking clips appear here alongside revocation controls."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {profiles.map((p) => (
+                    <div key={p.id} className="paper-sheet space-y-3 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="font-editorial text-xl text-[#292D28]">
+                            {p.family_member_name}
+                          </h3>
+                          <p className="font-sans text-xs text-[#77786E]">
+                            {[p.relationship, getLanguageLabel(p.language_code), `Authorized by ${p.consent_speaker_name}`]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        <ArchiveLabel tone={p.status === 'active' ? 'forest' : 'terracotta'}>
+                          {p.status.replace('_', ' ')}
+                        </ArchiveLabel>
+                      </div>
+
+                      {p.error_message && (
+                        <p className="font-sans text-xs text-[#8E3F35]">{p.error_message}</p>
+                      )}
+
+                      <AudioWaveformPlayer
+                        src={p.reference_audio_url}
+                        title="Original uploaded voice sample"
+                      />
+
+                      <div className="flex flex-wrap justify-between gap-2 pt-1">
+                        {p.status !== 'active' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRegisterSarvam(p.id)}
+                            className="btn-secondary px-3 py-1.5 text-xs"
+                          >
+                            Register with Sarvam
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmState({ kind: 'voice', voiceProfile: p })}
+                          className="btn-danger-outline px-3 py-1.5 text-xs"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Revoke &amp; delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {companions.length > 0 && (
+              <section className="space-y-3 border-t border-[#D9D5CA] pt-6">
+                <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                  Family profile permissions ({companions.length})
+                </h2>
+                <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                  {companions.map((c) => (
+                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
+                      <div>
+                        <p className="font-sans text-sm font-medium text-[#292D28]">
+                          {c.name} {c.relationship ? `(${c.relationship})` : ''}
+                        </p>
+                        <p className="text-[#77786E]">
+                          Authorizer: {c.consent_authorizer_name || c.name} · Access: {c.access_rule.replace('_', ' ')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmState({ kind: 'companion', companion: c })}
+                        className="btn-danger-outline px-3 py-1 text-xs"
+                      >
+                        Revoke profile
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
+
+            <section className="space-y-3 border-t border-[#D9D5CA] pt-6">
+              <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                Consent &amp; custody trail ({auditEvents.length})
+              </h2>
+              {auditEvents.length === 0 ? (
+                <p className="font-sans text-xs text-[#77786E]">
+                  No consent updates, exports, or revocations logged yet.
+                </p>
+              ) : (
+                <ul className="paper-sheet max-h-64 divide-y divide-[#D9D5CA] overflow-y-auto px-5 font-sans text-xs">
+                  {auditEvents.map((ev) => (
+                    <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <span>
+                        <strong className="font-medium text-[#292D28]">
+                          {ev.event_type.replace(/_/g, ' ')}
+                        </strong>{' '}
+                        <span className="text-[#77786E]">— {ev.detail}</span>
+                      </span>
+                      <span className="text-[#77786E]">{new Date(ev.created_at).toLocaleString()}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         </div>
       </div>
@@ -431,6 +380,22 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
         speakerName={familyName}
         onClose={() => setConsentOpen(false)}
         onConfirm={(details) => void handleCreateWithConsent(details)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title="Confirm revocation"
+        description={
+          confirmState?.kind === 'voice' && confirmState.voiceProfile
+            ? `Revoke consent and permanently delete ${confirmState.voiceProfile.family_member_name}'s reference audio and cloned voice ID?`
+            : confirmState?.companion
+              ? `Permanently delete "${confirmState.companion.name}" and revoke all access?`
+              : ''
+        }
+        confirmLabel="Revoke permanently"
+        busy={confirmBusy}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => void handleConfirmAction()}
       />
     </div>
   )

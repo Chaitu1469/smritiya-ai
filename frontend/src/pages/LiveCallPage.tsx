@@ -8,7 +8,6 @@ import {
   Mic,
   MicOff,
   PhoneOff,
-  Radio,
   Send,
   Volume2,
   VolumeX,
@@ -22,8 +21,8 @@ import {
   type ActivePcmMicStreamer,
 } from '../lib/realtimeAudio'
 import type { Companion } from '../types'
-import { VoiceAvatar } from '../components/VoiceAvatar'
-import { VoiceVisualizer, type VisualizerMode } from '../components/VoiceVisualizer'
+import { AudioLevelVisualizer, type AudioVisualState } from '../components/AudioLevelVisualizer'
+import { PersonIdentity } from '../components/PersonIdentity'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 type CallState =
@@ -67,22 +66,22 @@ interface TurnMetrics {
 }
 
 const STATE_LABELS: Record<CallState, string> = {
-  connecting: 'Connecting to Sarvam Voice Pipeline...',
-  waiting_permission: 'Waiting for Microphone Permission',
-  listening: 'Listening (16kHz PCM Streaming)',
-  transcribing: 'Transcribing Speech (Saaras v4)',
-  understanding: 'Understanding Context',
-  retrieving_memories: 'Retrieving Isolated Family Memories',
-  generating_response: 'Composing Reply (Sarvam 105B)',
-  generating_cloned_speech: 'Synthesizing Voice',
-  playing_audio: 'Playing AI-Generated Audio',
-  interrupted: 'Interrupted — Ready to Listen',
-  reconnecting: 'Reconnecting WebSocket...',
-  ended: 'Conversation Ended',
-  error: 'Setup Required / Error',
+  connecting: 'Opening conversation room...',
+  waiting_permission: 'Waiting for microphone permission',
+  listening: 'Listening to you',
+  transcribing: 'Listening carefully (Saaras)...',
+  understanding: 'Reading context...',
+  retrieving_memories: 'Checking saved family memories...',
+  generating_response: 'Composing reply...',
+  generating_cloned_speech: 'Preparing voice response...',
+  playing_audio: 'Speaking (AI-generated voice)',
+  interrupted: 'Paused — ready when you are',
+  reconnecting: 'Reconnecting room...',
+  ended: 'Conversation ended',
+  error: 'Connection unavailable',
 }
 
-function toVisualizerMode(callState: CallState, micMuted: boolean): VisualizerMode {
+function toAudioVisualState(callState: CallState, micMuted: boolean): AudioVisualState {
   if (callState === 'playing_audio') return 'speaking'
   if (callState === 'listening' && !micMuted) return 'listening'
   if (
@@ -112,11 +111,8 @@ export function LiveCallPage() {
   const [autoBargeInEnabled, setAutoBargeInEnabled] = useState(true)
   const [micMuted, setMicMuted] = useState(false)
   const [speakerMuted, setSpeakerMuted] = useState(false)
-  const [retainAudio, setRetainAudio] = useState(true)
-  const [retainTranscript, setRetainTranscript] = useState(true)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [audioLevel, setAudioLevel] = useState(0)
-  const [audioEngine, setAudioEngine] = useState<'audioworklet' | 'scriptprocessor' | 'none'>('none')
   const [sessionSeed, setSessionSeed] = useState(0)
 
   const [partialText, setPartialText] = useState('')
@@ -169,7 +165,7 @@ export function LiveCallPage() {
       })
       .catch((err) => {
         if (active) {
-          setErrorMessage(err instanceof Error ? err.message : 'Unable to load companion profile.')
+          setErrorMessage(err instanceof Error ? err.message : 'Unable to load family profile.')
           setCallState('error')
         }
       })
@@ -221,8 +217,8 @@ export function LiveCallPage() {
           type: 'start',
           language_code: companion.preferred_language || 'te-IN',
           response_length: responseLength,
-          retain_audio: retainAudio,
-          retain_transcript: retainTranscript,
+          retain_audio: true,
+          retain_transcript: true,
         }),
       )
       timerRef.current = window.setInterval(() => {
@@ -268,12 +264,11 @@ export function LiveCallPage() {
           return
         }
         micRef.current = mic
-        setAudioEngine(mic.engine)
       } catch (micErr) {
         setErrorMessage(
           micErr instanceof Error
-            ? `${micErr.message} You can still use the accessible text input below.`
-            : 'Microphone access unavailable. Use text input below.',
+            ? `${micErr.message} You can still write below to continue the conversation.`
+            : 'Microphone access unavailable. Use the message box below.',
         )
       }
     }
@@ -286,8 +281,7 @@ export function LiveCallPage() {
 
         if (t === 'session.ready') {
           setConversationId(String(payload.conversation_id || ''))
-          const st = String(payload.state || 'listening') as CallState
-          setCallState(st)
+          setCallState(String(payload.state || 'listening') as CallState)
         } else if (t === 'state') {
           setCallState(String(payload.state || 'listening') as CallState)
         } else if (t === 'transcript.partial') {
@@ -349,19 +343,19 @@ export function LiveCallPage() {
           setStreamingReply('')
         } else if (t === 'error') {
           setAudioLevel(0)
-          setErrorMessage(String(payload.message || 'Voice call error'))
+          setErrorMessage(String(payload.message || 'Voice conversation error'))
           if (payload.recoverable === false) {
             setCallState('error')
           }
         }
       } catch {
-        // Ignore malformed non-JSON frames
+        // Ignore malformed frame
       }
     }
 
     ws.onerror = () => {
       if (mounted) {
-        setErrorMessage('WebSocket connection lost. Check backend server availability.')
+        setErrorMessage('WebSocket connection unavailable. Check that the backend is running.')
         setCallState('error')
         setAudioLevel(0)
       }
@@ -411,7 +405,7 @@ export function LiveCallPage() {
     const clean = typedInput.trim()
     if (!clean) return
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-      setErrorMessage('WebSocket is not open right now.')
+      setErrorMessage('Connection is not open right now.')
       return
     }
     setFeed((prev) => [...prev, { id: `${Date.now()}-tu`, role: 'user', text: clean }])
@@ -435,8 +429,8 @@ export function LiveCallPage() {
           type: 'config',
           language_code: nextLang,
           response_length: nextLen,
-          retain_audio: retainAudio,
-          retain_transcript: retainTranscript,
+          retain_audio: true,
+          retain_transcript: true,
         }),
       )
     }
@@ -460,313 +454,275 @@ export function LiveCallPage() {
     }
   }
 
-  const vizMode = toVisualizerMode(callState, micMuted)
+  const visualState = toAudioVisualState(callState, micMuted)
 
   return (
-    <div className="relative min-h-[calc(100vh-70px)] bg-[#080B12] text-[#F4F6FC] flex flex-col justify-between">
-      <div className="voice-grid-overlay pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
-
-      {/* Top Disclosure & Pipeline Controls */}
-      <div className="relative z-10 border-b border-[#243047] bg-[#0D1220]/95 px-4 py-3.5 sm:px-6">
-        <div className="studio-container flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F3F0E9] pb-16 pt-6 sm:pt-8">
+      <div className="archive-shell space-y-6">
+        {/* Top quiet room bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D9D5CA] pb-4">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
-              to={companion ? `/companions/${companion.id}` : '/'}
-              className="inline-flex min-h-[42px] items-center gap-1.5 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6] hover:text-[#A5F3E5]"
+              to={companion ? `/companions/${companion.id}` : '/call'}
+              className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-xs font-medium text-[#77786E] hover:text-[#292D28]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Profile
+              Back to profile
             </Link>
-            <div className="flex flex-wrap items-center gap-2">
-              <ArchiveLabel tone="accent">
-                AI Companion Simulation · Not the Actual Person
-              </ArchiveLabel>
-              {companion?.voice_mode === 'bulbul_preset' && (
-                <ArchiveLabel tone="muted">Bulbul Preset Voice (Non-Cloned)</ArchiveLabel>
+            <ArchiveLabel tone="olive">AI companion simulation · Not the real person</ArchiveLabel>
+          </div>
+          <div className="flex items-center gap-3 font-sans text-xs text-[#77786E]">
+            <span className="tabular-nums">{formatDuration(elapsedSeconds)}</span>
+            {companion && <span>{getLanguageLabel(selectedLang)}</span>}
+          </div>
+        </div>
+
+        {/* Calm Central Listening Space */}
+        <section className="paper-sheet space-y-6 p-6 sm:p-10">
+          <div className="flex flex-col items-center text-center space-y-4">
+            <PersonIdentity
+              name={companion?.name || 'Family member'}
+              photoUrl={companion?.photo_url}
+              size="xl"
+              tone="olive"
+            />
+            <div className="space-y-1">
+              <h1 className="font-editorial text-3xl font-normal text-[#292D28] sm:text-4xl">
+                {companion?.name || 'Connecting...'}
+              </h1>
+              {companion?.relationship && (
+                <p className="font-sans text-sm text-[#77786E]">{companion.relationship}</p>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 font-sans text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#243047] bg-[#080B12] px-2.5 py-1.5 font-mono-data text-[#46D9C6]">
-              <Radio className="h-3.5 w-3.5 text-[#FF6B75]" aria-hidden="true" />
-              {formatDuration(elapsedSeconds)}
-            </span>
-            <select
-              value={selectedLang}
-              onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
-              aria-label="Conversation language"
-              className="min-h-[38px] rounded-lg border border-[#243047] bg-[#121A29] px-2.5 py-1 text-xs text-[#F4F6FC]"
-            >
-              {SUPPORTED_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label} ({l.nativeName})
-                </option>
-              ))}
-            </select>
-            <select
-              value={responseLength}
-              onChange={(e) =>
-                handleLanguageOrLengthUpdate(
-                  selectedLang,
-                  e.target.value as 'concise' | 'balanced' | 'detailed',
-                )
-              }
-              aria-label="Response length"
-              className="min-h-[38px] rounded-lg border border-[#243047] bg-[#121A29] px-2.5 py-1 text-xs text-[#F4F6FC]"
-            >
-              <option value="concise">Concise Reply</option>
-              <option value="balanced">Balanced Depth</option>
-              <option value="detailed">Detailed Narrative</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => void handleReconnect()}
-              className="btn-outline min-h-[38px] px-3 py-1 text-xs"
-            >
-              Reconnect
-            </button>
-          </div>
-        </div>
-      </div>
+          <AudioLevelVisualizer
+            mode={visualState}
+            level={audioLevel}
+            label={STATE_LABELS[callState]}
+          />
 
-      {/* Main Immersive Workspace */}
-      <div className="studio-container relative z-10 grid flex-1 items-start gap-8 py-8 lg:grid-cols-12">
-        {/* Left: Companion Identity + Genuine Canvas Audio Visualizer + Hardware Controls */}
-        <div className="surface-elevated flex flex-col items-center space-y-5 p-6 text-center lg:col-span-6 sm:p-8">
-          <div className="flex items-center gap-4">
-            <VoiceAvatar
-              id={companion?.id || companionId || 'live'}
-              name={companion?.name || 'Voice Companion'}
-              photoUrl={companion?.photo_url}
-              size="lg"
-            />
-            <div className="text-left">
-              <h1 className="font-display text-2xl font-bold text-[#F4F6FC] sm:text-3xl">
-                {companion?.name || 'Voice Companion'}
-              </h1>
-              <p className="font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6]">
-                {[companion?.relationship, getLanguageLabel(selectedLang)].filter(Boolean).join(' · ')}
-              </p>
-            </div>
-          </div>
-
-          <div className="inline-flex items-center gap-2 rounded-lg border border-[#243047] bg-[#0D1220] px-4 py-2 font-mono-data text-xs text-[#F4F6FC]">
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${
-                callState === 'error'
-                  ? 'bg-[#FF6B75]'
-                  : callState === 'playing_audio'
-                    ? 'bg-[#8B7CFF]'
-                    : callState === 'listening'
-                      ? 'bg-[#46D9C6]'
-                      : 'bg-[#A5F3E5]'
-              }`}
-              aria-hidden="true"
-            />
-            <span>{STATE_LABELS[callState]}</span>
-          </div>
-
-          <div className="w-full rounded-xl border border-[#243047] bg-[#080B12] py-3">
-            <VoiceVisualizer
-              mode={vizMode}
-              level={audioLevel}
-              label={`Real-time audio visualizer in ${vizMode} state`}
-            />
-          </div>
-
-          {errorMessage && (
-            <div role="alert" className="flex w-full items-start gap-2.5 rounded-lg border border-[#FF6B75]/45 bg-[#FF6B75]/10 p-3.5 text-left text-xs text-[#FF9BA2]">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B75]" aria-hidden="true" />
-              <span>{errorMessage}</span>
+          {(partialText || streamingReply) && (
+            <div className="stone-panel space-y-2 p-4 font-sans text-sm">
+              {partialText && (
+                <p className="italic text-[#77786E]">You: {partialText}</p>
+              )}
+              {streamingReply && (
+                <p className="text-[#292D28]">
+                  <span className="font-medium">{companion?.name}:</span> {streamingReply}
+                </p>
+              )}
             </div>
           )}
 
-          {/* Call Hardware Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-[#A66D53]/45 bg-[#A66D53]/10 p-3.5 font-sans text-xs text-[#7D4730]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1 space-y-1">
+                <p>{errorMessage}</p>
+                {callState === 'error' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleReconnect()}
+                    className="font-medium underline"
+                  >
+                    Reconnect room
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tactile Call Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-[#D9D5CA] pt-5">
             <button
               type="button"
               onClick={handleToggleMic}
-              className={micMuted ? 'btn-danger min-h-[46px]' : 'btn-voice min-h-[46px]'}
+              className={`btn-secondary text-xs ${micMuted ? 'border-[#A66D53] text-[#7D4730]' : ''}`}
             >
               {micMuted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-              {micMuted ? 'Mic Muted' : 'Mic Active'}
-            </button>
-
-            <button type="button" onClick={handleFlushSpeech} className="btn-outline min-h-[46px] text-xs">
-              Send Utterance
-            </button>
-
-            <button type="button" onClick={handleInterrupt} className="btn-outline min-h-[46px] text-xs">
-              <Hand className="h-4 w-4 text-[#8B7CFF]" aria-hidden="true" />
-              Interrupt
+              {micMuted ? 'Unmute mic' : 'Mute mic'}
             </button>
 
             <button
               type="button"
-              onClick={handleToggleSpeaker}
-              className="btn-outline min-h-[46px] min-w-[46px] px-3"
-              aria-label={speakerMuted ? 'Unmute speaker' : 'Mute speaker'}
-              title={speakerMuted ? 'Unmute speaker' : 'Mute speaker'}
+              onClick={handleFlushSpeech}
+              disabled={callState !== 'listening'}
+              className="btn-secondary text-xs"
             >
-              {speakerMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              Send speech
             </button>
 
             <button
               type="button"
-              onClick={() => void handleEndCall()}
-              className="btn-danger min-h-[46px] px-5 font-semibold"
+              onClick={handleInterrupt}
+              disabled={callState !== 'playing_audio'}
+              className="btn-secondary text-xs"
             >
-              <PhoneOff className="h-4 w-4" aria-hidden="true" />
-              End Call
+              <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+              Pause AI reply
             </button>
-          </div>
 
-          <div className="flex flex-wrap justify-center gap-4 pt-1 font-sans text-[11px] text-[#9AA7BA]">
-            <label className="inline-flex items-center gap-1.5">
-              <input type="checkbox" checked={autoVadEnabled} onChange={(e) => setAutoVadEnabled(e.target.checked)} />
-              Auto silence send (VAD)
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <input type="checkbox" checked={autoBargeInEnabled} onChange={(e) => setAutoBargeInEnabled(e.target.checked)} />
-              Auto voice interrupt
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <input type="checkbox" checked={retainAudio} onChange={(e) => setRetainAudio(e.target.checked)} />
-              Retain AI turn audio
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <input type="checkbox" checked={retainTranscript} onChange={(e) => setRetainTranscript(e.target.checked)} />
-              Retain transcript
-            </label>
-          </div>
-          {audioEngine !== 'none' && (
-            <p className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#64748B]">
-              Capture Engine: {audioEngine === 'audioworklet' ? 'AudioWorklet 16kHz PCM' : 'ScriptProcessor Fallback'}
-            </p>
-          )}
-        </div>
-
-        {/* Right: Transcript Feed + Citations + Real Latency Telemetry */}
-        <div className="space-y-5 lg:col-span-6">
-          <div className="surface-card space-y-4 p-5">
-            <h2 className="border-b border-[#243047] pb-2.5 font-display text-xl font-semibold text-[#F4F6FC]">
-              Live Conversation &amp; Transcript
-            </h2>
-
-            <div className="max-h-80 space-y-3 overflow-y-auto pr-1 text-sm">
-              {feed.length === 0 && !partialText && !streamingReply && (
-                <p className="text-xs text-[#9AA7BA]">
-                  Speak naturally when listening is active, or type a follow-up question below to converse using {companion?.name || 'their'} isolated memories.
-                </p>
+            <button type="button" onClick={handleToggleSpeaker} className="btn-secondary text-xs">
+              {speakerMuted ? (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
+              {speakerMuted ? 'Speaker muted' : 'Speaker on'}
+            </button>
 
-              {feed.map((entry) => (
-                <div
-                  key={entry.id}
-                  className={`rounded-lg border p-3.5 ${
-                    entry.role === 'user'
-                      ? 'border-[#243047] bg-[#0D1220] text-[#F4F6FC]'
-                      : 'border-[#8B7CFF]/40 bg-[#182235] text-[#F4F6FC]'
-                  }`}
+            <button type="button" onClick={() => void handleEndCall()} className="btn-terracotta text-xs">
+              <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+              End conversation
+            </button>
+          </div>
+
+          {/* Written input fallback / accessibility */}
+          <form onSubmit={handleSendTextTurn} className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={typedInput}
+              onChange={(e) => setTypedInput(e.target.value)}
+              placeholder={`Write a message to ${companion?.name || 'companion'}...`}
+              aria-label="Write a message"
+              className="input-field flex-1"
+            />
+            <button type="submit" disabled={!typedInput.trim()} className="btn-primary">
+              Send
+            </button>
+          </form>
+
+          {/* Calm Preferences */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#D9D5CA] pt-4 font-sans text-xs text-[#77786E]">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                <span>Language</span>
+                <select
+                  value={selectedLang}
+                  onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
+                  aria-label="Conversation language"
+                  className="input-field w-auto py-1 text-xs"
                 >
-                  <div className="mb-1 flex items-center justify-between gap-2 font-mono-data text-[11px] uppercase tracking-[0.12em] text-[#46D9C6]">
-                    <span>{entry.role === 'user' ? 'You' : `${companion?.name || 'Companion'} (AI Simulation)`}</span>
-                    {entry.provider && <span className="text-[#8B7CFF]">{entry.provider}</span>}
-                  </div>
-                  <p className="leading-relaxed">{entry.text}</p>
-                </div>
-              ))}
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-              {partialText && (
-                <div className="rounded-lg border border-dashed border-[#46D9C6]/45 bg-[#0D1220] p-3 text-xs italic text-[#A5F3E5]">
-                  Hearing: {partialText}...
-                </div>
-              )}
-
-              {streamingReply && (
-                <div className="rounded-lg border border-[#8B7CFF]/45 bg-[#182235] p-3.5 text-sm text-[#F4F6FC]">
-                  <p className="mb-1 font-mono-data text-[11px] uppercase tracking-[0.12em] text-[#8B7CFF]">
-                    {companion?.name} (Composing...)
-                  </p>
-                  <p className="leading-relaxed">{streamingReply}</p>
-                </div>
-              )}
-            </div>
-
-            <form onSubmit={handleSendTextTurn} className="flex gap-2 border-t border-[#243047] pt-3">
-              <input
-                type="text"
-                value={typedInput}
-                onChange={(e) => setTypedInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && e.nativeEvent.isComposing) {
-                    e.preventDefault()
+              <label className="flex items-center gap-1.5">
+                <span>Replies</span>
+                <select
+                  value={responseLength}
+                  onChange={(e) =>
+                    handleLanguageOrLengthUpdate(
+                      selectedLang,
+                      e.target.value as 'concise' | 'balanced' | 'detailed',
+                    )
                   }
-                }}
-                aria-label="Send spoken prompt via text"
-                placeholder="Ask a follow-up question (e.g., Tell me about your childhood village)..."
-                className="input-field flex-1"
-              />
-              <button type="submit" className="btn-primary shrink-0 px-4">
-                <Send className="h-4 w-4" aria-hidden="true" />
-                Send
-              </button>
-            </form>
-          </div>
-
-          <div className="surface-card space-y-4 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-mono-data text-xs uppercase tracking-[0.14em] text-[#46D9C6]">
-                <BookOpen className="h-4 w-4" aria-hidden="true" />
-                <span>Memories Grounding Current Turn ({citations.length})</span>
-              </div>
-              {lastMetrics && !lastMetrics.evidence_sufficient && (
-                <ArchiveLabel tone="danger">Low Match · Uncertainty Guard Active</ArchiveLabel>
-              )}
+                  aria-label="Response length"
+                  className="input-field w-auto py-1 text-xs"
+                >
+                  <option value="concise">Concise</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="detailed">Detailed</option>
+                </select>
+              </label>
             </div>
-            {citations.length === 0 ? (
-              <p className="text-xs text-[#9AA7BA]">
-                Verified facts and original recordings retrieved from {companion?.name}&apos;s isolated vault will appear here per turn.
+
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={autoVadEnabled}
+                  onChange={(e) => setAutoVadEnabled(e.target.checked)}
+                />
+                Auto pause detection
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={autoBargeInEnabled}
+                  onChange={(e) => setAutoBargeInEnabled(e.target.checked)}
+                />
+                Interrupt on speak
+              </label>
+            </div>
+          </div>
+        </section>
+
+        {/* Transcript & Referenced Family Memories */}
+        <div className="grid gap-6 lg:grid-cols-12">
+          <section className="paper-sheet space-y-4 p-6 lg:col-span-8">
+            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-xl font-normal text-[#292D28]">
+              Conversation transcript
+            </h2>
+            {feed.length === 0 ? (
+              <p className="font-sans text-sm text-[#77786E]">
+                Speak naturally or write a message above to begin.
               </p>
             ) : (
-              <ul className="space-y-2 text-xs">
-                {citations.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#243047] bg-[#0D1220] px-3 py-2">
-                    <span className="font-medium text-[#F4F6FC]">{c.title}</span>
-                    <span className="font-mono-data text-[#8B7CFF]">{c.provenance}</span>
+              <div className="space-y-4">
+                {feed.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className={`rounded-lg border p-4 font-sans text-sm ${
+                      entry.role === 'user'
+                        ? 'border-[#D9D5CA] bg-[#F3F0E9]'
+                        : 'border-[#A4AD96]/60 bg-[#FAF9F5]'
+                    }`}
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#77786E]">
+                      <span className="font-medium text-[#292D28]">
+                        {entry.role === 'user' ? 'You' : `${companion?.name || 'Companion'} (AI simulation)`}
+                      </span>
+                      {entry.provider && <span>{entry.provider}</span>}
+                    </div>
+                    <p className="leading-relaxed text-[#292D28]">{entry.text}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <aside className="paper-sheet space-y-4 p-6 lg:col-span-4">
+            <div className="flex items-center gap-2 border-b border-[#D9D5CA] pb-2">
+              <BookOpen className="h-4 w-4 text-[#35483A]" aria-hidden="true" />
+              <h2 className="font-editorial text-xl font-normal text-[#292D28]">
+                Grounded memories
+              </h2>
+            </div>
+            {citations.length === 0 ? (
+              <p className="font-sans text-xs text-[#77786E]">
+                Memories referenced during replies appear here for transparency.
+              </p>
+            ) : (
+              <ul className="space-y-2.5">
+                {citations.map((cit) => (
+                  <li key={cit.id} className="stone-panel p-3">
+                    <p className="font-sans text-xs font-medium text-[#292D28]">{cit.title}</p>
+                    <p className="mt-0.5 font-sans text-[11px] text-[#77786E]">
+                      {cit.category} · {cit.provenance.replace('_', ' ')}
+                    </p>
                   </li>
                 ))}
               </ul>
             )}
 
-            <div className="grid grid-cols-2 gap-2 border-t border-[#243047] pt-3 font-mono-data text-[11px] sm:grid-cols-4">
-              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
-                <p className="text-[#64748B]">Memory RAG</p>
-                <p className="font-semibold text-[#F4F6FC]">
-                  {lastMetrics?.retrieval_ms != null ? `${lastMetrics.retrieval_ms} ms` : '—'}
-                </p>
-              </div>
-              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
-                <p className="text-[#64748B]">105B 1st Token</p>
-                <p className="font-semibold text-[#F4F6FC]">
-                  {lastMetrics?.llm_first_token_ms != null ? `${lastMetrics.llm_first_token_ms} ms` : '—'}
-                </p>
-              </div>
-              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
-                <p className="text-[#64748B]">1st Audio Chunk</p>
-                <p className="font-semibold text-[#F4F6FC]">
-                  {lastMetrics?.first_audio_ms != null ? `${lastMetrics.first_audio_ms} ms` : '—'}
-                </p>
-              </div>
-              <div className="rounded-lg bg-[#0D1220] px-3 py-2">
-                <p className="text-[#64748B]">Total Turn</p>
-                <p className="font-semibold text-[#46D9C6]">
-                  {lastMetrics?.total_turn_ms != null ? `${lastMetrics.total_turn_ms} ms` : '—'}
-                </p>
-              </div>
-            </div>
-          </div>
+            {lastMetrics && (
+              <p className="border-t border-[#D9D5CA] pt-3 font-sans text-[11px] text-[#77786E]">
+                Last turn:{' '}
+                {lastMetrics.total_turn_ms != null ? `${Math.round(lastMetrics.total_turn_ms)} ms` : '—'}
+                {!lastMetrics.evidence_sufficient ? ' · Insufficient memory evidence noted' : ''}
+              </p>
+            )}
+          </aside>
         </div>
       </div>
     </div>

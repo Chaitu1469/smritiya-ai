@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Mic, PhoneCall, PlusCircle, ShieldCheck } from 'lucide-react'
+import { PhoneCall } from 'lucide-react'
 import { fetchCompanions } from '../lib/api'
 import { getLanguageLabel } from '../lib/languages'
 import type { CapabilitiesStatus, Companion } from '../types'
+import { EmptyState } from '../components/EmptyState'
+import { PageHeader } from '../components/PageHeader'
+import { PersonIdentity } from '../components/PersonIdentity'
 import { ErrorAlert, StatusBanner } from '../components/StatusBanner'
-import { VoiceAvatar } from '../components/VoiceAvatar'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 interface CallHubPageProps {
@@ -20,83 +22,73 @@ export function CallHubPage({ capabilities }: CallHubPageProps) {
   useEffect(() => {
     fetchCompanions()
       .then(setCompanions)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load companions.'))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load family profiles.'))
       .finally(() => setLoading(false))
   }, [])
 
   return (
-    <div className="pb-16">
-      <section className="border-b border-[#243047] bg-[#080B12] pb-9 pt-8 sm:pb-11 sm:pt-10">
-        <div className="studio-container space-y-2.5">
-          <ArchiveLabel tone="voice">Real-Time Voice Studio</ArchiveLabel>
-          <h1 className="font-display text-3xl font-bold text-[#F4F6FC] sm:text-4xl">
-            Live Conversations
-          </h1>
-          <p className="max-w-3xl text-sm leading-relaxed text-[#9AA7BA]">
-            Select a saved family voice profile to start a real-time spoken session powered by Saaras speech recognition, isolated FTS5 memory retrieval, and Sarvam 105B Conversations.
-          </p>
-        </div>
-      </section>
+    <div className="pb-20 pt-10 sm:pt-12">
+      <div className="archive-wide space-y-8">
+        <PageHeader
+          eyebrow="Listening Room"
+          title="Start a conversation"
+          description="Select a saved family profile to open a calm spoken conversation room grounded in their preserved stories."
+        />
 
-      <div className="studio-container mt-8 space-y-6">
         <StatusBanner capabilities={capabilities} />
         <ErrorAlert message={error} />
 
         {loading ? (
-          <div className="surface-card p-8" role="status">
-            <div className="skeleton-dark h-6 w-1/3 rounded" />
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading people">
+            <div className="skeleton-stone h-44" />
+            <div className="skeleton-stone h-44" />
           </div>
         ) : companions.length === 0 ? (
-          <div className="surface-card p-9 text-center space-y-4">
-            <Mic className="mx-auto h-7 w-7 text-[#46D9C6]" aria-hidden="true" />
-            <h2 className="font-display text-2xl font-semibold text-[#F4F6FC]">
-              Create a voice companion before starting a live call
-            </h2>
-            <p className="mx-auto max-w-xl text-sm text-[#9AA7BA]">
-              Every live call requires an authorized family profile with isolated memory records and explicit voice consent.
-            </p>
-            <Link to="/companions/new" className="btn-primary">
-              <PlusCircle className="h-4 w-4" aria-hidden="true" />
-              Create Voice Companion
-            </Link>
-          </div>
+          <EmptyState
+            title="Create a family profile first"
+            description="Every conversation room uses a dedicated biography and explicit voice consent profile."
+            action={
+              <Link to="/companions/new" className="btn-primary">
+                Add a family member
+              </Link>
+            }
+          />
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {companions.map((comp) => (
-              <article key={comp.id} className="surface-card flex flex-col justify-between p-6 space-y-5">
-                <div className="flex items-start gap-3.5">
-                  <VoiceAvatar id={comp.id} name={comp.name} photoUrl={comp.photo_url} size="md" />
-                  <div className="min-w-0 space-y-1.5">
-                    <h2 className="truncate font-display text-xl font-semibold text-[#F4F6FC]">{comp.name}</h2>
-                    <p className="font-sans text-xs text-[#9AA7BA]">
+              <article key={comp.id} className="paper-sheet flex flex-col justify-between p-6 space-y-5">
+                <div className="flex items-start gap-4">
+                  <PersonIdentity name={comp.name} photoUrl={comp.photo_url} size="md" />
+                  <div className="min-w-0 space-y-1">
+                    <h2 className="truncate font-editorial text-2xl font-normal text-[#292D28]">
+                      {comp.name}
+                    </h2>
+                    <p className="font-sans text-xs text-[#77786E]">
                       {[comp.relationship, getLanguageLabel(comp.preferred_language)]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
-                    <ArchiveLabel tone={comp.voice_status === 'active' ? 'emerald' : 'accent'}>
+                    <ArchiveLabel tone={comp.voice_status === 'active' ? 'forest' : 'olive'}>
                       {comp.voice_mode === 'bulbul_preset'
-                        ? 'Bulbul Preset Narrator'
+                        ? 'Bulbul narrator'
                         : comp.voice_status === 'active'
-                          ? 'Cloned Voice Ready'
-                          : 'Consent Saved · Register Voice'}
+                          ? 'Cloned voice ready'
+                          : 'Consent verified'}
                     </ArchiveLabel>
                   </div>
                 </div>
 
-                <p className="flex items-start gap-2 text-xs leading-relaxed text-[#9AA7BA]">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#4DD4A5]" aria-hidden="true" />
-                  <span>
-                    Grounded across {comp.memory_count} isolated profile memories. AI-generated simulation clearly disclosed during every session.
-                  </span>
+                <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+                  Grounded in {comp.memory_count} isolated family memories. Spoken responses are clearly disclosed as AI-generated.
                 </p>
 
-                <div className="flex flex-wrap gap-2 border-t border-[#243047] pt-4">
-                  <Link to={`/call/${comp.id}`} className="btn-voice flex-1 text-xs">
-                    <PhoneCall className="h-4 w-4" aria-hidden="true" />
-                    Call {comp.name}
+                <div className="flex flex-wrap gap-2 border-t border-[#D9D5CA] pt-4">
+                  <Link to={`/call/${comp.id}`} className="btn-primary flex-1 text-xs">
+                    <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+                    Talk with {comp.name}
                   </Link>
-                  <Link to={`/companions/${comp.id}`} className="btn-outline px-3 text-xs">
-                    Memories
+                  <Link to={`/companions/${comp.id}`} className="btn-secondary px-3 text-xs">
+                    Biography
                   </Link>
                 </div>
               </article>
