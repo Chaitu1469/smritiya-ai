@@ -43,9 +43,12 @@ export async function fetchCapabilities(): Promise<CapabilitiesStatus> {
 
 // ---------- Family Companions (Module 1 & 2) ----------
 
-export async function fetchCompanions(includeArchived = false): Promise<Companion[]> {
+export async function fetchCompanions(
+  includeArchived = false,
+  signal?: AbortSignal,
+): Promise<Companion[]> {
   const qs = includeArchived ? '?include_archived=true' : ''
-  return handleResponse<Companion[]>(await fetch(`/api/companions${qs}`))
+  return handleResponse<Companion[]>(await fetch(`/api/companions${qs}`, { signal }))
 }
 
 export async function createCompanion(formData: FormData): Promise<Companion> {
@@ -150,14 +153,17 @@ export async function deleteCompanionFact(companionId: string, factId: string): 
 
 // ---------- Audio Memories (Preserved Archive Vault & Saaras/105B) ----------
 
-export async function fetchMemories(params?: {
-  q?: string
-  language?: string
-  topic?: string
-  family_member?: string
-  companion_id?: string
-  favorite?: boolean
-}): Promise<Memory[]> {
+export async function fetchMemories(
+  params?: {
+    q?: string
+    language?: string
+    topic?: string
+    family_member?: string
+    companion_id?: string
+    favorite?: boolean
+  },
+  signal?: AbortSignal,
+): Promise<Memory[]> {
   const sp = new URLSearchParams()
   if (params?.q) sp.set('q', params.q)
   if (params?.language && params.language !== 'all') sp.set('language', params.language)
@@ -172,7 +178,7 @@ export async function fetchMemories(params?: {
     sp.set('favorite', 'true')
   }
   const qs = sp.toString()
-  return handleResponse<Memory[]>(await fetch(`/api/memories${qs ? `?${qs}` : ''}`))
+  return handleResponse<Memory[]>(await fetch(`/api/memories${qs ? `?${qs}` : ''}`, { signal }))
 }
 
 export async function fetchMemory(id: string): Promise<Memory> {
@@ -344,10 +350,13 @@ export function buildConversationWsUrl(companionId: string): string {
   return `${proto}//${window.location.host}/api/ws/conversations/${companionId}`
 }
 
-export async function fetchConversations(params?: {
-  companion_id?: string
-  q?: string
-}): Promise<Conversation[]> {
+export async function fetchConversations(
+  params?: {
+    companion_id?: string
+    q?: string
+  },
+  signal?: AbortSignal,
+): Promise<Conversation[]> {
   const sp = new URLSearchParams()
   if (params?.companion_id && params.companion_id !== 'all') {
     sp.set('companion_id', params.companion_id)
@@ -355,7 +364,7 @@ export async function fetchConversations(params?: {
   if (params?.q) sp.set('q', params.q)
   const qs = sp.toString()
   return handleResponse<Conversation[]>(
-    await fetch(`/api/conversations${qs ? `?${qs}` : ''}`),
+    await fetch(`/api/conversations${qs ? `?${qs}` : ''}`, { signal }),
   )
 }
 
@@ -502,8 +511,12 @@ export async function deleteCallLog(logId: string): Promise<void> {
 
 // ---------- Workspace Summary, Settings, Health Probes & Audit ----------
 
-export async function fetchWorkspaceSummary(): Promise<WorkspaceSummary> {
-  return handleResponse<WorkspaceSummary>(await fetch('/api/system/workspace-summary'))
+export async function fetchWorkspaceSummary(
+  includeStorage = true,
+  signal?: AbortSignal,
+): Promise<WorkspaceSummary> {
+  const qs = includeStorage ? '' : '?include_storage=false'
+  return handleResponse<WorkspaceSummary>(await fetch(`/api/system/workspace-summary${qs}`, { signal }))
 }
 
 export async function fetchSettingsState(): Promise<SettingsState> {
@@ -536,17 +549,20 @@ export async function fetchPrivacyAudit(): Promise<AuditEvent[]> {
 
 // ---------- Family Timeline, Contributions, Graph, Photo Assets & Voice Journal ----------
 
-export async function fetchFamilyEvents(params?: {
-  companion_id?: string
-  event_type?: string
-  q?: string
-}): Promise<FamilyEvent[]> {
+export async function fetchFamilyEvents(
+  params?: {
+    companion_id?: string
+    event_type?: string
+    q?: string
+  },
+  signal?: AbortSignal,
+): Promise<FamilyEvent[]> {
   const sp = new URLSearchParams()
   if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
   if (params?.event_type && params.event_type !== 'all') sp.set('event_type', params.event_type)
   if (params?.q) sp.set('q', params.q)
   const qs = sp.toString()
-  return handleResponse<FamilyEvent[]>(await fetch(`/api/events${qs ? `?${qs}` : ''}`))
+  return handleResponse<FamilyEvent[]>(await fetch(`/api/events${qs ? `?${qs}` : ''}`, { signal }))
 }
 
 export async function createFamilyEvent(payload: {
@@ -587,15 +603,18 @@ export async function deleteFamilyEvent(eventId: string): Promise<void> {
   await handleResponse(await fetch(`/api/events/${eventId}`, { method: 'DELETE' }))
 }
 
-export async function fetchContributions(params?: {
-  companion_id?: string
-  status?: string
-}): Promise<MemoryContribution[]> {
+export async function fetchContributions(
+  params?: {
+    companion_id?: string
+    status?: string
+  },
+  signal?: AbortSignal,
+): Promise<MemoryContribution[]> {
   const sp = new URLSearchParams()
   if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
   if (params?.status && params.status !== 'all') sp.set('status', params.status)
   const qs = sp.toString()
-  return handleResponse<MemoryContribution[]>(await fetch(`/api/contributions${qs ? `?${qs}` : ''}`))
+  return handleResponse<MemoryContribution[]>(await fetch(`/api/contributions${qs ? `?${qs}` : ''}`, { signal }))
 }
 
 export async function createContribution(formData: FormData): Promise<MemoryContribution> {
@@ -621,15 +640,18 @@ export async function deleteContribution(contribId: string): Promise<void> {
   await handleResponse(await fetch(`/api/contributions/${contribId}`, { method: 'DELETE' }))
 }
 
-export async function fetchFamilyGraph(params?: {
-  companion_id?: string
-  q?: string
-}): Promise<FamilyGraphData> {
+export async function fetchFamilyGraph(
+  params?: {
+    companion_id?: string
+    q?: string
+  },
+  signal?: AbortSignal,
+): Promise<FamilyGraphData> {
   const sp = new URLSearchParams()
   if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
   if (params?.q) sp.set('q', params.q)
   const qs = sp.toString()
-  return handleResponse<FamilyGraphData>(await fetch(`/api/graph${qs ? `?${qs}` : ''}`))
+  return handleResponse<FamilyGraphData>(await fetch(`/api/graph${qs ? `?${qs}` : ''}`, { signal }))
 }
 
 export async function createFamilyRelationship(payload: {
@@ -654,15 +676,18 @@ export async function deleteFamilyRelationship(relId: string): Promise<void> {
   await handleResponse(await fetch(`/api/graph/relationships/${relId}`, { method: 'DELETE' }))
 }
 
-export async function fetchMemoryAssets(params?: {
-  companion_id?: string
-  q?: string
-}): Promise<MemoryAsset[]> {
+export async function fetchMemoryAssets(
+  params?: {
+    companion_id?: string
+    q?: string
+  },
+  signal?: AbortSignal,
+): Promise<MemoryAsset[]> {
   const sp = new URLSearchParams()
   if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
   if (params?.q) sp.set('q', params.q)
   const qs = sp.toString()
-  return handleResponse<MemoryAsset[]>(await fetch(`/api/assets${qs ? `?${qs}` : ''}`))
+  return handleResponse<MemoryAsset[]>(await fetch(`/api/assets${qs ? `?${qs}` : ''}`, { signal }))
 }
 
 export async function uploadMemoryAsset(formData: FormData): Promise<MemoryAsset> {
@@ -675,17 +700,33 @@ export async function deleteMemoryAsset(assetId: string): Promise<void> {
   await handleResponse(await fetch(`/api/assets/${assetId}`, { method: 'DELETE' }))
 }
 
-export async function fetchJournals(params?: {
-  companion_id?: string
-  q?: string
-  date_prefix?: string
-}): Promise<UserJournal[]> {
+export async function fetchJournals(
+  params?: {
+    companion_id?: string
+    q?: string
+    date_prefix?: string
+  },
+  signal?: AbortSignal,
+): Promise<UserJournal[]> {
   const sp = new URLSearchParams()
   if (params?.companion_id && params.companion_id !== 'all') sp.set('companion_id', params.companion_id)
   if (params?.q) sp.set('q', params.q)
   if (params?.date_prefix) sp.set('date_prefix', params.date_prefix)
   const qs = sp.toString()
-  return handleResponse<UserJournal[]>(await fetch(`/api/journals${qs ? `?${qs}` : ''}`))
+  return handleResponse<UserJournal[]>(await fetch(`/api/journals${qs ? `?${qs}` : ''}`, { signal }))
+}
+
+export async function updateJournal(
+  journalId: string,
+  payload: { title?: string; reflection_notes?: string; spoken_language?: string },
+): Promise<UserJournal> {
+  return handleResponse<UserJournal>(
+    await fetch(`/api/journals/${journalId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export async function createJournal(formData: FormData): Promise<UserJournal> {

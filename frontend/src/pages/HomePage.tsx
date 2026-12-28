@@ -70,32 +70,32 @@ export function HomePage({ capabilities }: HomePageProps) {
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     setLoading(true)
     setError('')
     Promise.all([
-      fetchCompanions(),
-      fetchMemories(),
-      fetchConversations(),
-      fetchFamilyEvents().catch(() => [] as FamilyEvent[]),
+      fetchCompanions(false, controller.signal),
+      fetchMemories(undefined, controller.signal),
+      fetchConversations(undefined, controller.signal),
+      fetchFamilyEvents(undefined, controller.signal).catch(() => [] as FamilyEvent[]),
     ])
       .then(([comps, mems, convs, evts]) => {
-        if (!active) return
+        if (controller.signal.aborted) return
         setCompanions(comps)
         setMemories(mems)
         setConversations(convs)
         setEvents(evts)
       })
       .catch((err) => {
-        if (!active) return
+        if (controller.signal.aborted) return
         setError(err instanceof Error ? err.message : 'Unable to load family archive.')
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       })
 
     return () => {
-      active = false
+      controller.abort()
     }
   }, [])
 
@@ -107,6 +107,8 @@ export function HomePage({ capabilities }: HomePageProps) {
       await deleteCompanion(deleteTarget.id)
       setCompanions((prev) => prev.filter((item) => item.id !== deleteTarget.id))
       setConversations((prev) => prev.filter((conv) => conv.companion_id !== deleteTarget.id))
+      setMemories((prev) => prev.filter((mem) => mem.companion_id !== deleteTarget.id))
+      setEvents((prev) => prev.filter((ev) => ev.companion_id !== deleteTarget.id))
       setDeleteTarget(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove family profile.')

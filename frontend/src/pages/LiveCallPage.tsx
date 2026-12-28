@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { buildConversationWsUrl, fetchCompanion } from '../lib/api'
+import { buildConversationWsUrl, fetchCompanion, fetchSettingsState } from '../lib/api'
 import { formatDuration } from '../lib/audioRecorder'
 import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
 import {
@@ -131,6 +131,12 @@ export function LiveCallPage() {
   const micMutedRef = useRef(false)
   const autoVadRef = useRef(true)
   const autoBargeInRef = useRef(true)
+  const retainAudioRef = useRef(true)
+  const retainTranscriptRef = useRef(true)
+  const playingAudioRef = useRef(false)
+  const dropIncomingAudioRef = useRef(false)
+  const pendingServerStateRef = useRef<CallState | null>(null)
+  const streamingReplyRef = useRef('')
 
   useEffect(() => {
     callStateRef.current = callState
@@ -157,11 +163,20 @@ export function LiveCallPage() {
   useEffect(() => {
     let active = true
     if (!companionId) return
-    fetchCompanion(companionId)
-      .then((c) => {
+    Promise.all([
+      fetchCompanion(companionId),
+      fetchSettingsState().catch(() => null),
+    ])
+      .then(([c, settings]) => {
         if (!active) return
+        if (settings?.preferences) {
+          setResponseLength(settings.preferences.default_response_length || 'balanced')
+          setAutoVadEnabled(Boolean(settings.preferences.auto_vad_enabled))
+          retainAudioRef.current = Boolean(settings.preferences.retain_conversation_audio)
+          retainTranscriptRef.current = Boolean(settings.preferences.retain_conversation_transcripts)
+        }
         setCompanion(c)
-        setSelectedLang(c.preferred_language || 'te-IN')
+        setSelectedLang(c.preferred_language || settings?.preferences?.default_language || 'te-IN')
       })
       .catch((err) => {
         if (active) {
@@ -203,8 +218,31 @@ export function LiveCallPage() {
     setCallState('connecting')
     setErrorMessage('')
     setAudioLevel(0)
+    playingAudioRef.current = false
+    dropIncomingAudioRef.current = false
+    pendingServerStateRef.current = null
 
-    const player = new RealtimePcmPlayer()
+    const player = new RealtimePcmPlayer({
+      onPlaybackLevel: (lvl) => {
+        if (!mounted || !playingAudioRef.current) return
+        setAudioLevel(Math.max(0.03, Math.min(1, lvl)))
+      },
+      onPlaybackStateChange: (playing) => {
+        if (!mounted) return
+        playingAudioRef.current = playing
+        if (playing) {
+          setCallState('playing_audio')
+        } else {
+          setAudioLevel(0)
+          const nextState = pendingServerStateRef.current || 'listening'
+          pendingServerStateRef.current = null
+          if (callStateRef.current === 'playing_audio') {
+            setCallState(nextState)
+          }
+        }
+      },
+    })
+    player.setSpeakerMuted(speakerMuted)
     playerRef.current = player
 
     const ws = new WebSocket(buildConversationWsUrl(companionId))
@@ -215,10 +253,10 @@ export function LiveCallPage() {
       ws.send(
         JSON.stringify({
           type: 'start',
-          language_code: companion.preferred_language || 'te-IN',
+          language_code: selectedLang || companion.preferred_language || 'te-IN',
           response_length: responseLength,
-          retain_audio: true,
-          retain_transcript: true,
+          retain_audio: retainAudioRef.current,
+          retain_transcript: retainTranscriptRef.current,
         }),
       )
       timerRef.current = window.setInterval(() => {
@@ -234,16 +272,24 @@ export function LiveCallPage() {
             }
           },
           onLevel: (lvl) => {
-            if (callStateRef.current === 'listening' && !micMutedRef.current) {
+            if (
+              callStateRef.current === 'listening' &&
+              !micMutedRef.current &&
+              !playingAudioRef.current
+            ) {
               setAudioLevel(Math.max(0, Math.min(1, lvl)))
             }
           },
           onSpeechStart: () => {
             if (
               autoBargeInRef.current &&
-              callStateRef.current === 'playing_audio' &&
+              !micMutedRef.current &&
+              (callStateRef.current === 'playing_audio' || playingAudioRef.current) &&
               ws.readyState === WebSocket.OPEN
             ) {
+              dropIncomingAudioRef.current = true
+              pendingServerStateRef.current = null
+              playingAudioRef.current = false
               player.interrupt()
               setAudioLevel(0)
               ws.send(JSON.stringify({ type: 'interrupt' }))
@@ -252,6 +298,7 @@ export function LiveCallPage() {
           onSpeechEnd: () => {
             if (
               autoVadRef.current &&
+              !micMutedRef.current &&
               callStateRef.current === 'listening' &&
               ws.readyState === WebSocket.OPEN
             ) {
@@ -263,6 +310,7 @@ export function LiveCallPage() {
           await mic.stop()
           return
         }
+        mic.setMuted(micMutedRef.current)
         micRef.current = mic
       } catch (micErr) {
         setErrorMessage(
@@ -283,13 +331,28 @@ export function LiveCallPage() {
           setConversationId(String(payload.conversation_id || ''))
           setCallState(String(payload.state || 'listening') as CallState)
         } else if (t === 'state') {
-          setCallState(String(payload.state || 'listening') as CallState)
+          const nextState = String(payload.state || 'listening') as CallState
+          if (
+            nextState === 'understanding' ||
+            nextState === 'retrieving_memories' ||
+            nextState === 'generating_response' ||
+            nextState === 'generating_cloned_speech'
+          ) {
+            dropIncomingAudioRef.current = false
+          }
+          if (nextState === 'listening' && (player.isPlaying() || playingAudioRef.current)) {
+            pendingServerStateRef.current = 'listening'
+          } else {
+            pendingServerStateRef.current = null
+            setCallState(nextState)
+          }
         } else if (t === 'transcript.partial') {
           setPartialText(String(payload.text || ''))
         } else if (t === 'transcript.final') {
           const finalTxt = String(payload.text || '')
           setPartialText('')
           if (finalTxt) {
+            dropIncomingAudioRef.current = false
             setFeed((prev) => [
               ...prev,
               {
@@ -303,17 +366,43 @@ export function LiveCallPage() {
         } else if (t === 'memories.retrieved') {
           setCitations((payload.items as RetrievedCitation[]) || [])
         } else if (t === 'assistant.delta') {
-          setStreamingReply((prev) => prev + String(payload.text || ''))
+          dropIncomingAudioRef.current = false
+          const delta = String(payload.text || '')
+          streamingReplyRef.current += delta
+          setStreamingReply(streamingReplyRef.current)
         } else if (t === 'audio.chunk') {
+          if (dropIncomingAudioRef.current) return
+          const epoch = player.getEpoch()
+          playingAudioRef.current = true
+          pendingServerStateRef.current = null
           setCallState('playing_audio')
           const lvl = player.enqueuePcmBase64(
             String(payload.pcm_b64 || ''),
             Number(payload.sample_rate || 22050),
+            epoch,
           )
-          setAudioLevel(Math.max(0.05, Math.min(1, lvl)))
+          if (lvl > 0) {
+            setAudioLevel((prev) => Math.max(prev, Math.min(1, lvl)))
+          }
         } else if (t === 'interrupted') {
+          dropIncomingAudioRef.current = false
+          playingAudioRef.current = false
+          pendingServerStateRef.current = null
           player.interrupt()
           setAudioLevel(0)
+          const partial = streamingReplyRef.current.trim()
+          if (partial) {
+            setFeed((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}-int`,
+                role: 'companion',
+                text: `${partial} (paused)`,
+                provider: 'interrupted',
+              },
+            ])
+          }
+          streamingReplyRef.current = ''
           setStreamingReply('')
           setCallState('interrupted')
         } else if (t === 'turn.metrics') {
@@ -327,7 +416,9 @@ export function LiveCallPage() {
             evidence_sufficient: Boolean(payload.evidence_sufficient ?? true),
           })
         } else if (t === 'turn.complete') {
-          setAudioLevel(0)
+          if (!player.isPlaying() && !playingAudioRef.current) {
+            setAudioLevel(0)
+          }
           const turn = payload.assistant_turn as { id?: string; text?: string; audio_provider?: string } | undefined
           if (turn?.text) {
             setFeed((prev) => [
@@ -340,9 +431,12 @@ export function LiveCallPage() {
               },
             ])
           }
+          streamingReplyRef.current = ''
           setStreamingReply('')
         } else if (t === 'error') {
-          setAudioLevel(0)
+          if (!player.isPlaying() && !playingAudioRef.current) {
+            setAudioLevel(0)
+          }
           setErrorMessage(String(payload.message || 'Voice conversation error'))
           if (payload.recoverable === false) {
             setCallState('error')
@@ -387,6 +481,9 @@ export function LiveCallPage() {
   }
 
   const handleInterrupt = () => {
+    dropIncomingAudioRef.current = true
+    pendingServerStateRef.current = null
+    playingAudioRef.current = false
     playerRef.current?.interrupt()
     setAudioLevel(0)
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -408,6 +505,8 @@ export function LiveCallPage() {
       setErrorMessage('Connection is not open right now.')
       return
     }
+    dropIncomingAudioRef.current = false
+    setErrorMessage('')
     setFeed((prev) => [...prev, { id: `${Date.now()}-tu`, role: 'user', text: clean }])
     wsRef.current.send(
       JSON.stringify({
@@ -415,6 +514,8 @@ export function LiveCallPage() {
         text: clean,
         language_code: selectedLang,
         response_length: responseLength,
+        retain_audio: retainAudioRef.current,
+        retain_transcript: retainTranscriptRef.current,
       }),
     )
     setTypedInput('')
@@ -429,10 +530,19 @@ export function LiveCallPage() {
           type: 'config',
           language_code: nextLang,
           response_length: nextLen,
-          retain_audio: true,
-          retain_transcript: true,
+          retain_audio: retainAudioRef.current,
+          retain_transcript: retainTranscriptRef.current,
         }),
       )
+    }
+  }
+
+  const handleReconnectStt = () => {
+    setErrorMessage('')
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'reconnect_stt' }))
+    } else {
+      void handleReconnect()
     }
   }
 
@@ -523,13 +633,21 @@ export function LiveCallPage() {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1 space-y-1">
                 <p>{errorMessage}</p>
-                {callState === 'error' && (
+                {callState === 'error' || callState === 'ended' ? (
                   <button
                     type="button"
                     onClick={() => void handleReconnect()}
                     className="font-medium underline"
                   >
                     Reconnect room
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReconnectStt}
+                    className="font-medium underline"
+                  >
+                    Reconnect speech recognition
                   </button>
                 )}
               </div>

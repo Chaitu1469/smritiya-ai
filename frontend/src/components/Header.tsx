@@ -57,16 +57,16 @@ export function Header({ capabilities }: HeaderProps) {
   }, [pathname])
 
   useEffect(() => {
-    let active = true
-    fetchWorkspaceSummary()
+    const controller = new AbortController()
+    fetchWorkspaceSummary(false, controller.signal)
       .then((data) => {
-        if (active) setSummary(data)
+        if (!controller.signal.aborted) setSummary(data)
       })
       .catch(() => {
-        if (active) setSummary(null)
+        if (!controller.signal.aborted) setSummary(null)
       })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [pathname])
 

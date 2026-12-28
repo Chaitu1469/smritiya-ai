@@ -103,8 +103,13 @@ export function LegacyPage() {
   }
 
   const handleToggleDelivered = async (msg: LegacyMessage) => {
-    const updated = await updateLegacyMessage(msg.id, { is_delivered: !msg.is_delivered })
-    setMessages((prev) => prev.map((m) => (m.id === msg.id ? updated : m)))
+    setError('')
+    try {
+      const updated = await updateLegacyMessage(msg.id, { is_delivered: !msg.is_delivered })
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? updated : m)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update message delivery status.')
+    }
   }
 
   const handleConfirmRevoke = async () => {

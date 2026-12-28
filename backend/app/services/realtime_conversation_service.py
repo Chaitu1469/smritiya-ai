@@ -1,4 +1,6 @@
+import asyncio
 import base64
+import contextlib
 import io
 import json
 import re
@@ -36,6 +38,8 @@ RESPONSE_LENGTH_TOKENS = {
     "balanced": 360,
     "detailed": 640,
 }
+
+SENTENCE_END_RE = re.compile(r"([.!?।॥\n]+(?:\s+|$))")
 
 
 def now_iso() -> str:
@@ -108,15 +112,16 @@ def _detect_unknown_acknowledgment(text: str) -> bool:
     return any(c in low for c in cues)
 
 
-async def _synthesize_cloned_ws_turn(
-    text: str,
+async def _stream_cloned_tts_from_queue(
+    phrase_queue: "asyncio.Queue[Optional[str]]",
     sarvam_voice_id: str,
     target_language: str,
     on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
 ) -> tuple[bytes, int]:
     """
-    Stream synthesized audio using the saved voice_id over wss://api.sarvam.ai/voices/clone/ws.
-    Never substitutes a non-cloned Bulbul voice.
+    Open wss://api.sarvam.ai/voices/clone/ws once and send text phrases incrementally
+    from `phrase_queue` as LLM sentences arrive, minimizing first-audio latency.
+    Never substitutes a non-cloned Bulbul preset voice.
     """
     settings = get_settings()
     if not settings.content_studio_enabled or not settings.voice_cloning_enabled:
@@ -127,6 +132,7 @@ async def _synthesize_cloned_ws_turn(
     chosen_lang = target_language if target_language in SUPPORTED_SPEECH_LANGS else "en-IN"
     pcm_buffer = bytearray()
     sample_rate = 22050
+    emitted_any_chunk = False
 
     try:
         client = get_async_sarvam_client()
@@ -143,42 +149,150 @@ async def _synthesize_cloned_ws_turn(
                     )
                 )
             )
-            # Push sentences in clean <=2000 char segments
-            cleaned = re.sub(r"\s+", " ", (text or "").strip())
-            for start in range(0, len(cleaned), 2000):
-                segment = cleaned[start : start + 2000]
-                if segment:
-                    await vc_ws.convert(VoiceCloningSendText(data=VoiceCloningSendTextData(text=segment)))
-            await vc_ws.flush(FlushSignal())
 
-            while True:
-                msg = await vc_ws.recv()
-                msg_type = getattr(msg, "type", None) or (msg.get("type") if isinstance(msg, dict) else None)
-                if msg_type == "audio":
-                    data = getattr(msg, "data", None) or (msg.get("data") if isinstance(msg, dict) else None)
-                    audio_b64 = getattr(data, "audio", None) or (data.get("audio") if isinstance(data, dict) else None)
-                    if audio_b64:
-                        pcm_chunk = base64.b64decode(audio_b64)
-                        pcm_buffer.extend(pcm_chunk)
-                        if on_audio_chunk:
-                            await on_audio_chunk(audio_b64, sample_rate, "content-studio-ivc")
-                elif msg_type == "event":
-                    data = getattr(msg, "data", None) or (msg.get("data") if isinstance(msg, dict) else None)
-                    ev = getattr(data, "event_type", None) or (data.get("event_type") if isinstance(data, dict) else None)
-                    if ev == "final":
+            async def _sender() -> bool:
+                sent_any = False
+                while True:
+                    phrase = await phrase_queue.get()
+                    if phrase is None:
                         break
-                elif msg_type == "error":
-                    data = getattr(msg, "data", None) or (msg.get("data") if isinstance(msg, dict) else None)
-                    err_msg = getattr(data, "message", None) or str(data)
-                    raise RuntimeError(f"Cloned voice streaming error: {err_msg}")
+                    cleaned = re.sub(r"\s+", " ", phrase).strip()
+                    for start in range(0, len(cleaned), 2000):
+                        segment = cleaned[start : start + 2000]
+                        if segment:
+                            await vc_ws.convert(
+                                VoiceCloningSendText(data=VoiceCloningSendTextData(text=segment))
+                            )
+                            sent_any = True
+                if sent_any:
+                    await vc_ws.flush(FlushSignal())
+                return sent_any
+
+            sender_task = asyncio.create_task(_sender())
+            try:
+                while True:
+                    if sender_task.done():
+                        exc = sender_task.exception()
+                        if exc:
+                            raise exc
+                        if not sender_task.result():
+                            break
+                    recv_timeout = 4.0 if (sender_task.done() and len(pcm_buffer) > 0) else 15.0
+                    try:
+                        msg = await asyncio.wait_for(vc_ws.recv(), timeout=recv_timeout)
+                    except asyncio.TimeoutError:
+                        # Sarvam /voices/clone/ws sometimes omits event="final" after multi-sentence flush;
+                        # once all text is flushed and audio chunks stopped arriving, finish cleanly.
+                        if sender_task.done() and len(pcm_buffer) > 0:
+                            break
+                        raise
+                    msg_type = getattr(msg, "type", None) or (
+                        msg.get("type") if isinstance(msg, dict) else None
+                    )
+                    if msg_type == "audio":
+                        data = getattr(msg, "data", None) or (
+                            msg.get("data") if isinstance(msg, dict) else None
+                        )
+                        audio_b64 = getattr(data, "audio", None) or (
+                            data.get("audio") if isinstance(data, dict) else None
+                        )
+                        if audio_b64:
+                            pcm_buffer.extend(base64.b64decode(audio_b64))
+                            emitted_any_chunk = True
+                            if on_audio_chunk:
+                                await on_audio_chunk(audio_b64, sample_rate, "content-studio-ivc")
+                    elif msg_type == "event":
+                        data = getattr(msg, "data", None) or (
+                            msg.get("data") if isinstance(msg, dict) else None
+                        )
+                        ev = getattr(data, "event_type", None) or (
+                            data.get("event_type") if isinstance(data, dict) else None
+                        )
+                        if ev == "final":
+                            break
+                    elif msg_type == "error":
+                        data = getattr(msg, "data", None) or (
+                            msg.get("data") if isinstance(msg, dict) else None
+                        )
+                        err_msg = getattr(data, "message", None) or str(data)
+                        raise RuntimeError(f"Cloned voice streaming error: {err_msg}")
+            finally:
+                if not sender_task.done():
+                    sender_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await sender_task
+    except asyncio.CancelledError:
+        raise
     except Exception as exc:
-        raise format_sarvam_api_error(exc, "Sarvam Cloned Voice WebSocket (/voices/clone/ws)") from exc
+        if not emitted_any_chunk or not pcm_buffer:
+            raise format_sarvam_api_error(exc, "Sarvam Cloned Voice WebSocket (/voices/clone/ws)") from exc
 
     return pcm16_to_wav_bytes(bytes(pcm_buffer), sample_rate=sample_rate), sample_rate
 
 
-async def _synthesize_bulbul_ws_turn(
+async def _synthesize_cloned_tts_rest_fallback(
     text: str,
+    sarvam_voice_id: str,
+    target_language: str,
+    on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
+) -> tuple[bytes, int]:
+    """
+    Authorized fallback via POST /voices/clone using the exact same cloned `voice_id`
+    when the beta WebSocket endpoint drops or times out before emitting audio.
+    Never substitutes a preset Bulbul voice.
+    """
+    chosen_lang = target_language if target_language in SUPPORTED_SPEECH_LANGS else "en-IN"
+    sample_rate = 22050
+    pcm_buffer = bytearray()
+    clean_text = re.sub(r"\s+", " ", text or "").strip()
+    if not clean_text:
+        return b"", sample_rate
+
+    client = get_async_sarvam_client()
+    # Chunk under 900 chars at sentence/word boundaries
+    segments: list[str] = []
+    remaining = clean_text
+    while remaining:
+        if len(remaining) <= 900:
+            segments.append(remaining)
+            break
+        split_at = max(remaining.rfind(". ", 0, 900), remaining.rfind("? ", 0, 900), remaining.rfind("! ", 0, 900))
+        if split_at < 200:
+            split_at = remaining.rfind(" ", 0, 900)
+        if split_at <= 0:
+            split_at = 900
+        else:
+            split_at += 1
+        segments.append(remaining[:split_at].strip())
+        remaining = remaining[split_at:].strip()
+
+    for seg in segments:
+        resp = await client.voice_cloning.convert(
+            voice_id=sarvam_voice_id,
+            text=seg,
+            language_code=chosen_lang,
+            output_audio_codec="wav",
+            speech_sample_rate=sample_rate,
+            enable_text_normalization=True,
+        )
+        audio_b64 = getattr(resp, "audio_b64", None) or getattr(resp, "audio", None)
+        if not audio_b64:
+            continue
+        wav_part = base64.b64decode(audio_b64)
+        with wave.open(io.BytesIO(wav_part), "rb") as wf:
+            sample_rate = wf.getframerate() or sample_rate
+            pcm_part = wf.readframes(wf.getnframes())
+        pcm_buffer.extend(pcm_part)
+        if on_audio_chunk and pcm_part:
+            for offset in range(0, len(pcm_part), 16384):
+                chunk_b64 = base64.b64encode(pcm_part[offset : offset + 16384]).decode("ascii")
+                await on_audio_chunk(chunk_b64, sample_rate, "content-studio-ivc-rest")
+
+    return pcm16_to_wav_bytes(bytes(pcm_buffer), sample_rate=sample_rate), sample_rate
+
+
+async def _stream_bulbul_tts_from_queue(
+    phrase_queue: "asyncio.Queue[Optional[str]]",
     target_language: str,
     speaker: str = "",
     on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
@@ -188,10 +302,13 @@ async def _synthesize_bulbul_ws_turn(
     model = "bulbul:v4-flash" if "_" in chosen_speaker else "bulbul:v3"
     sample_rate = 22050
     pcm_buffer = bytearray()
+    emitted_any_chunk = False
 
     try:
         client = get_async_sarvam_client()
-        async with client.text_to_speech_streaming.connect(model=model, send_completion_event="true") as tts_ws:
+        async with client.text_to_speech_streaming.connect(
+            model=model, send_completion_event="true"
+        ) as tts_ws:
             await tts_ws.configure(
                 target_language_code=chosen_lang,
                 speaker=chosen_speaker,
@@ -200,37 +317,104 @@ async def _synthesize_bulbul_ws_turn(
                 enable_preprocessing=True,
                 min_buffer_size=30,
             )
-            cleaned = re.sub(r"\s+", " ", (text or "").strip())
-            for start in range(0, len(cleaned), 2000):
-                segment = cleaned[start : start + 2000]
-                if segment:
-                    await tts_ws.convert(segment)
-            await tts_ws.flush()
 
-            while True:
-                msg = await tts_ws.recv()
-                msg_type = getattr(msg, "type", None) or (msg.get("type") if isinstance(msg, dict) else None)
-                if msg_type == "audio":
-                    data = getattr(msg, "data", None) or (msg.get("data") if isinstance(msg, dict) else None)
-                    audio_b64 = getattr(data, "audio", None) or (data.get("audio") if isinstance(data, dict) else None)
-                    if audio_b64:
-                        pcm_chunk = base64.b64decode(audio_b64)
-                        pcm_buffer.extend(pcm_chunk)
-                        if on_audio_chunk:
-                            await on_audio_chunk(audio_b64, sample_rate, model)
-                elif msg_type == "event":
-                    data = getattr(msg, "data", None) or (msg.get("data") if isinstance(msg, dict) else None)
-                    ev = getattr(data, "event_type", None) or (data.get("event_type") if isinstance(data, dict) else None)
-                    if ev == "final":
+            async def _sender() -> bool:
+                sent_any = False
+                while True:
+                    phrase = await phrase_queue.get()
+                    if phrase is None:
                         break
-                elif msg_type == "error":
-                    data = getattr(msg, "data", None) or (msg.get("data") if isinstance(msg, dict) else None)
-                    err_msg = getattr(data, "message", None) or str(data)
-                    raise RuntimeError(f"Bulbul streaming error: {err_msg}")
+                    cleaned = re.sub(r"\s+", " ", phrase).strip()
+                    for start in range(0, len(cleaned), 2000):
+                        segment = cleaned[start : start + 2000]
+                        if segment:
+                            await tts_ws.convert(segment)
+                            sent_any = True
+                if sent_any:
+                    await tts_ws.flush()
+                return sent_any
+
+            sender_task = asyncio.create_task(_sender())
+            try:
+                while True:
+                    if sender_task.done():
+                        exc = sender_task.exception()
+                        if exc:
+                            raise exc
+                        if not sender_task.result():
+                            break
+                    recv_timeout = 4.0 if (sender_task.done() and len(pcm_buffer) > 0) else 15.0
+                    try:
+                        msg = await asyncio.wait_for(tts_ws.recv(), timeout=recv_timeout)
+                    except asyncio.TimeoutError:
+                        if sender_task.done() and len(pcm_buffer) > 0:
+                            break
+                        raise
+                    msg_type = getattr(msg, "type", None) or (
+                        msg.get("type") if isinstance(msg, dict) else None
+                    )
+                    if msg_type == "audio":
+                        data = getattr(msg, "data", None) or (
+                            msg.get("data") if isinstance(msg, dict) else None
+                        )
+                        audio_b64 = getattr(data, "audio", None) or (
+                            data.get("audio") if isinstance(data, dict) else None
+                        )
+                        if audio_b64:
+                            pcm_buffer.extend(base64.b64decode(audio_b64))
+                            emitted_any_chunk = True
+                            if on_audio_chunk:
+                                await on_audio_chunk(audio_b64, sample_rate, model)
+                    elif msg_type == "event":
+                        data = getattr(msg, "data", None) or (
+                            msg.get("data") if isinstance(msg, dict) else None
+                        )
+                        ev = getattr(data, "event_type", None) or (
+                            data.get("event_type") if isinstance(data, dict) else None
+                        )
+                        if ev == "final":
+                            break
+                    elif msg_type == "error":
+                        data = getattr(msg, "data", None) or (
+                            msg.get("data") if isinstance(msg, dict) else None
+                        )
+                        err_msg = getattr(data, "message", None) or str(data)
+                        raise RuntimeError(f"Bulbul streaming error: {err_msg}")
+            finally:
+                if not sender_task.done():
+                    sender_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await sender_task
+    except asyncio.CancelledError:
+        raise
     except Exception as exc:
-        raise format_sarvam_api_error(exc, f"Sarvam Bulbul Streaming ({model})") from exc
+        if not emitted_any_chunk or not pcm_buffer:
+            raise format_sarvam_api_error(exc, f"Sarvam Bulbul Streaming ({model})") from exc
 
     return pcm16_to_wav_bytes(bytes(pcm_buffer), sample_rate=sample_rate), sample_rate, model
+
+
+def _pop_complete_phrases(buffer: str) -> tuple[list[str], str]:
+    """Split completed sentences or comma-separated clauses once long enough for low-latency TTS."""
+    phrases: list[str] = []
+    remaining = buffer
+    while True:
+        match = SENTENCE_END_RE.search(remaining)
+        if match:
+            end_idx = match.end()
+            segment = remaining[:end_idx].strip()
+            if segment:
+                phrases.append(segment)
+            remaining = remaining[end_idx:]
+            continue
+        if len(remaining) >= 120:
+            clause_idx = remaining.rfind(", ")
+            if clause_idx >= 40:
+                phrases.append(remaining[: clause_idx + 1].strip())
+                remaining = remaining[clause_idx + 1 :].lstrip()
+                continue
+        break
+    return phrases, remaining
 
 
 async def generate_companion_turn(
@@ -248,12 +432,12 @@ async def generate_companion_turn(
     on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
 ) -> dict[str, Any]:
     """
-    Execute one faithful companion turn:
-    1. Record user utterance in DB (if retain_transcript).
-    2. Retrieve memories strictly for `companion_id` via FTS5 + lexical + provenance scoring.
-    3. Stream reply from `sarvam-105b-conversations`.
-    4. Synthesize speech via selected `voice_mode` (`cloned_voice` vs explicitly labeled `bulbul_preset`).
-    5. Persist genuine per-stage measured latencies and usage telemetry.
+    Execute one faithful, pipelined companion turn:
+    1. Retrieve memories strictly for `companion_id` via FTS5 + lexical + provenance scoring.
+    2. Stream reply from `sarvam-105b-conversations` concurrently with TTS synthesis:
+       completed phrases enter the open Sarvam TTS WebSocket immediately without waiting for LLM completion.
+    3. Enforce voice consent & never silently fall back from a cloned voice to Bulbul preset.
+    4. Measure independent stage latencies (STT, Retrieval, LLM 1st token, First Audio, Total).
     """
     settings = get_settings()
     turn_t0 = time.perf_counter()
@@ -276,7 +460,6 @@ async def generate_companion_turn(
             if vp:
                 voice_profile = dict(vp)
 
-        # Load recent 8 turns of THIS conversation only to preserve context without wasting tokens
         recent_rows = conn.execute(
             """
             SELECT speaker_role, text, turn_index
@@ -334,6 +517,23 @@ async def generate_companion_turn(
     if target_lang not in SUPPORTED_SPEECH_LANGS:
         target_lang = "en-IN"
 
+    # 1. Fail immediately if SARVAM_API_KEY is missing, 2. Pre-validate voice cloning consent BEFORE spending LLM tokens
+    async_client = get_async_sarvam_client()
+    voice_mode = companion.get("voice_mode") or "cloned_voice"
+    if voice_mode == "cloned_voice":
+        if not voice_profile or not (
+            voice_profile.get("consent_granted") and voice_profile.get("consent_rights_confirmed")
+        ):
+            raise RuntimeError(
+                f"Cannot generate cloned speech: no consented voice profile is linked to {companion['name']}. "
+                "Complete voice cloning consent or switch voice mode to Bulbul Preset in Companion Settings."
+            )
+        if voice_profile.get("status") != "active" or not voice_profile.get("sarvam_voice_id"):
+            raise RuntimeError(
+                f"{companion['name']}'s voice clone is not yet active in Sarvam ({voice_profile.get('status')}). "
+                "Register the reference clip with Sarvam Content Studio first (never silently falling back to a generic voice)."
+            )
+
     system_prompt = build_companion_system_prompt(
         companion,
         retrieved,
@@ -354,10 +554,50 @@ async def generate_companion_turn(
     usage_tokens = 0
     llm_t0 = time.perf_counter()
     llm_first_token_ms: Optional[float] = None
+    first_audio_ms: Optional[float] = None
+    audio_provider = "none"
+    wav_bytes = b""
     max_tok = RESPONSE_LENGTH_TOKENS.get(response_length, 360)
     conv_model = settings.conversation_model or "sarvam-105b-conversations"
+
+    phrase_queue: asyncio.Queue[Optional[str]] = asyncio.Queue()
+    tts_task: Optional[asyncio.Task] = None
+    tts_started_at: Optional[float] = None
+
+    async def _wrapped_audio_chunk(b64: str, sr: int, prov: str) -> None:
+        nonlocal first_audio_ms
+        if first_audio_ms is None:
+            ref_t = tts_started_at or llm_t0
+            first_audio_ms = round((time.perf_counter() - ref_t) * 1000, 1)
+        if on_audio_chunk:
+            await on_audio_chunk(b64, sr, prov)
+
+    def _start_tts_pipeline_if_needed() -> None:
+        nonlocal tts_task, tts_started_at
+        if tts_task is not None or voice_mode not in ("cloned_voice", "bulbul_preset"):
+            return
+        tts_started_at = time.perf_counter()
+        if voice_mode == "cloned_voice" and voice_profile is not None:
+            tts_task = asyncio.create_task(
+                _stream_cloned_tts_from_queue(
+                    phrase_queue=phrase_queue,
+                    sarvam_voice_id=voice_profile["sarvam_voice_id"],
+                    target_language=target_lang,
+                    on_audio_chunk=_wrapped_audio_chunk,
+                )
+            )
+        elif voice_mode == "bulbul_preset":
+            tts_task = asyncio.create_task(
+                _stream_bulbul_tts_from_queue(
+                    phrase_queue=phrase_queue,
+                    target_language=target_lang,
+                    speaker=companion.get("bulbul_speaker") or "",
+                    on_audio_chunk=_wrapped_audio_chunk,
+                )
+            )
+
+    phrase_buffer = ""
     try:
-        async_client = get_async_sarvam_client()
         stream = await async_client.chat.completions_v2(
             model=conv_model,
             messages=chat_messages,
@@ -365,6 +605,9 @@ async def generate_companion_turn(
             max_tokens=max_tok,
             stream=True,
         )
+        # Begin opening TTS WebSocket as soon as key+consent are valid so WS handshake overlaps LLM TTFT
+        _start_tts_pipeline_if_needed()
+
         async for chunk in stream:
             choices = getattr(chunk, "choices", None) or []
             if choices:
@@ -374,12 +617,27 @@ async def generate_companion_turn(
                     if llm_first_token_ms is None:
                         llm_first_token_ms = round((time.perf_counter() - llm_t0) * 1000, 1)
                     reply_chunks.append(piece)
+                    phrase_buffer += piece
                     if on_text_delta:
                         await on_text_delta(piece)
+
+                    ready_phrases, phrase_buffer = _pop_complete_phrases(phrase_buffer)
+                    for phrase in ready_phrases:
+                        await phrase_queue.put(phrase)
             usage = getattr(chunk, "usage", None)
             if usage and getattr(usage, "total_tokens", None):
                 usage_tokens = int(usage.total_tokens)
+    except asyncio.CancelledError:
+        if tts_task and not tts_task.done():
+            tts_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await tts_task
+        raise
     except Exception as exc:
+        if tts_task and not tts_task.done():
+            tts_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await tts_task
         err = format_sarvam_api_error(exc, "Sarvam 105B Conversations")
         _log_api_usage(
             "sarvam_105b",
@@ -395,7 +653,15 @@ async def generate_companion_turn(
 
     reply_text = "".join(reply_chunks).strip()
     if not reply_text:
+        if tts_task and not tts_task.done():
+            tts_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await tts_task
         raise RuntimeError("Sarvam 105B Conversations returned an empty response.")
+
+    if phrase_buffer.strip():
+        await phrase_queue.put(phrase_buffer.strip())
+    await phrase_queue.put(None)
 
     if not usage_tokens:
         usage_tokens = max(1, (len(system_prompt) + len(clean_user) + len(reply_text)) // 4)
@@ -411,99 +677,80 @@ async def generate_companion_turn(
         success=True,
     )
 
-    # Synthesize speech strictly following companion voice configuration
-    voice_mode = companion.get("voice_mode") or "cloned_voice"
-    audio_provider = "none"
-    wav_bytes = b""
-    tts_t0 = time.perf_counter()
-    first_audio_ms: Optional[float] = None
-
-    async def _wrapped_audio_chunk(b64: str, sr: int, prov: str) -> None:
-        nonlocal first_audio_ms
-        if first_audio_ms is None:
-            first_audio_ms = round((time.perf_counter() - tts_t0) * 1000, 1)
-        if on_audio_chunk:
-            await on_audio_chunk(b64, sr, prov)
-
-    if voice_mode == "cloned_voice":
-        if not voice_profile or not (voice_profile.get("consent_granted") and voice_profile.get("consent_rights_confirmed")):
-            raise RuntimeError(
-                f"Cannot generate cloned speech: no consented voice profile is linked to {companion['name']}. "
-                "Complete voice cloning consent or switch voice mode to Bulbul Preset in Companion Settings."
-            )
-        if voice_profile.get("status") != "active" or not voice_profile.get("sarvam_voice_id"):
-            raise RuntimeError(
-                f"{companion['name']}'s voice clone is not yet active in Sarvam ({voice_profile.get('status')}). "
-                "Register the reference clip with Sarvam Content Studio first (never silently falling back to a generic voice)."
-            )
-        if on_state:
+    tts_warning = ""
+    if tts_task is not None:
+        if on_state and first_audio_ms is None:
             await on_state("generating_cloned_speech")
         try:
-            wav_bytes, _sr = await _synthesize_cloned_ws_turn(
-                text=reply_text,
-                sarvam_voice_id=voice_profile["sarvam_voice_id"],
-                target_language=target_lang,
-                on_audio_chunk=_wrapped_audio_chunk,
-            )
+            if voice_mode == "cloned_voice":
+                wav_bytes, _sr = await tts_task
+                audio_provider = "content-studio-ivc"
+                _log_api_usage(
+                    "content_studio_ivc",
+                    "voice-cloning-ws",
+                    "voices/clone/ws",
+                    companion_id,
+                    conversation_id,
+                    chars_used=len(reply_text),
+                    latency_ms=round((time.perf_counter() - (tts_started_at or llm_t0)) * 1000, 1),
+                    success=True,
+                )
+            else:
+                wav_bytes, _sr, audio_provider = await tts_task
+                _log_api_usage(
+                    "bulbul_tts",
+                    audio_provider,
+                    "text-to-speech/ws",
+                    companion_id,
+                    conversation_id,
+                    chars_used=len(reply_text),
+                    latency_ms=round((time.perf_counter() - (tts_started_at or llm_t0)) * 1000, 1),
+                    success=True,
+                )
+        except asyncio.CancelledError:
+            raise
         except Exception as tts_exc:
+            svc_key = "content_studio_ivc" if voice_mode == "cloned_voice" else "bulbul_tts"
+            op_name = "voices/clone/ws" if voice_mode == "cloned_voice" else "text-to-speech/ws"
             _log_api_usage(
-                "content_studio_ivc",
-                "voice-cloning-ws",
-                "voices/clone/ws",
+                svc_key,
+                voice_mode,
+                op_name,
                 companion_id,
                 conversation_id,
                 chars_used=len(reply_text),
-                latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
+                latency_ms=round((time.perf_counter() - (tts_started_at or llm_t0)) * 1000, 1),
                 success=False,
                 error_message=str(tts_exc),
             )
-            raise
-        audio_provider = "content-studio-ivc"
-        _log_api_usage(
-            "content_studio_ivc",
-            "voice-cloning-ws",
-            "voices/clone/ws",
-            companion_id,
-            conversation_id,
-            chars_used=len(reply_text),
-            latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
-            success=True,
-        )
-    elif voice_mode == "bulbul_preset":
-        if on_state:
-            await on_state("generating_cloned_speech")
-        try:
-            wav_bytes, _sr, audio_provider = await _synthesize_bulbul_ws_turn(
-                text=reply_text,
-                target_language=target_lang,
-                speaker=companion.get("bulbul_speaker") or "",
-                on_audio_chunk=_wrapped_audio_chunk,
-            )
-        except Exception as tts_exc:
-            _log_api_usage(
-                "bulbul_tts",
-                "bulbul-ws",
-                "text-to-speech/ws",
-                companion_id,
-                conversation_id,
-                chars_used=len(reply_text),
-                latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
-                success=False,
-                error_message=str(tts_exc),
-            )
-            raise
-        _log_api_usage(
-            "bulbul_tts",
-            audio_provider,
-            "text-to-speech/ws",
-            companion_id,
-            conversation_id,
-            chars_used=len(reply_text),
-            latency_ms=round((time.perf_counter() - tts_t0) * 1000, 1),
-            success=True,
-        )
-    else:
-        audio_provider = "none"
+            if voice_mode == "cloned_voice" and voice_profile is not None and first_audio_ms is None:
+                try:
+                    wav_bytes, _sr = await _synthesize_cloned_tts_rest_fallback(
+                        text=reply_text,
+                        sarvam_voice_id=voice_profile["sarvam_voice_id"],
+                        target_language=target_lang,
+                        on_audio_chunk=_wrapped_audio_chunk,
+                    )
+                    if wav_bytes:
+                        audio_provider = "content-studio-ivc-rest"
+                        _log_api_usage(
+                            "content_studio_ivc",
+                            "voice-cloning-rest",
+                            "voices/clone",
+                            companion_id,
+                            conversation_id,
+                            chars_used=len(reply_text),
+                            latency_ms=round((time.perf_counter() - (tts_started_at or llm_t0)) * 1000, 1),
+                            success=True,
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as rest_exc:
+                    tts_warning = str(format_sarvam_api_error(rest_exc, "Sarvam Cloned Voice (POST /voices/clone)"))
+            if not wav_bytes and not tts_warning:
+                tts_warning = str(tts_exc)
+            if not wav_bytes:
+                audio_provider = "text_only"
 
     assistant_turn_id = str(uuid.uuid4())
     assistant_created_at = now_iso()
@@ -577,6 +824,7 @@ async def generate_companion_turn(
 
     return {
         "user_turn_id": user_turn_id,
+        "warning": tts_warning,
         "metrics": measured_metrics,
         "assistant_turn": {
             "id": assistant_turn_id,

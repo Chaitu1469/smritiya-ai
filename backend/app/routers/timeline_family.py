@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
-from ..database import get_db, record_audit_event, sync_fts_indexes
+from ..database import get_db, record_audit_event, sync_fact_fts
 from ..models import (
     FamilyEventCreateIn,
     FamilyEventOut,
@@ -41,13 +41,17 @@ def _parse_str_list(raw: str) -> list[str]:
 
 
 def _row_to_event(conn, row) -> FamilyEventOut:
-    cname = ""
-    if row["companion_id"]:
-        comp = conn.execute(
-            "SELECT name FROM companions WHERE id = ?", (row["companion_id"],)
-        ).fetchone()
-        if comp:
-            cname = comp["name"]
+    keys = row.keys()
+    if "joined_companion_name" in keys:
+        cname = row["joined_companion_name"] or ""
+    else:
+        cname = ""
+        if row["companion_id"]:
+            comp = conn.execute(
+                "SELECT name FROM companions WHERE id = ?", (row["companion_id"],)
+            ).fetchone()
+            if comp:
+                cname = comp["name"]
     return FamilyEventOut(
         id=row["id"],
         companion_id=row["companion_id"],
@@ -67,13 +71,18 @@ def _row_to_event(conn, row) -> FamilyEventOut:
 
 
 def _row_to_contribution(conn, row) -> MemoryContributionOut:
-    comp = conn.execute(
-        "SELECT name FROM companions WHERE id = ?", (row["companion_id"],)
-    ).fetchone()
+    keys = row.keys()
+    if "joined_companion_name" in keys:
+        comp_name = row["joined_companion_name"] or "Unknown Companion"
+    else:
+        comp = conn.execute(
+            "SELECT name FROM companions WHERE id = ?", (row["companion_id"],)
+        ).fetchone()
+        comp_name = comp["name"] if comp else "Unknown Companion"
     return MemoryContributionOut(
         id=row["id"],
         companion_id=row["companion_id"],
-        companion_name=comp["name"] if comp else "Unknown Companion",
+        companion_name=comp_name,
         contributor_name=row["contributor_name"],
         contributor_relation=row["contributor_relation"],
         contribution_type=row["contribution_type"],
@@ -126,28 +135,31 @@ def list_family_events(
     event_type: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None),
 ) -> list[FamilyEventOut]:
-    with get_db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM family_events ORDER BY COALESCE(NULLIF(event_date, ''), approximate_date, created_at) ASC"
-        ).fetchall()
-        items = [_row_to_event(conn, r) for r in rows]
-
+    clauses: list[str] = []
+    params: list[object] = []
     if companion_id and companion_id != "all":
-        items = [e for e in items if e.companion_id == companion_id]
+        clauses.append("e.companion_id = ?")
+        params.append(companion_id)
     if event_type and event_type != "all":
-        items = [e for e in items if e.event_type == event_type]
+        clauses.append("e.event_type = ?")
+        params.append(event_type)
     if q and q.strip():
-        needle = q.strip().lower()
-        items = [
-            e
-            for e in items
-            if needle in e.title.lower()
-            or needle in e.description.lower()
-            or needle in e.location.lower()
-            or needle in e.companion_name.lower()
-            or any(needle in p.lower() for p in e.participants)
-        ]
-    return items
+        needle = f"%{q.strip().lower()}%"
+        clauses.append(
+            "(lower(e.title) LIKE ? OR lower(e.description) LIKE ? OR lower(e.location) LIKE ? "
+            "OR lower(COALESCE(co.name, '')) LIKE ? OR lower(e.participants_json) LIKE ?)"
+        )
+        params.extend([needle] * 5)
+
+    sql = (
+        "SELECT e.*, COALESCE(co.name, '') AS joined_companion_name "
+        "FROM family_events e LEFT JOIN companions co ON co.id = e.companion_id"
+        + (" WHERE " + " AND ".join(clauses) if clauses else "")
+        + " ORDER BY COALESCE(NULLIF(e.event_date, ''), e.approximate_date, e.created_at) ASC"
+    )
+    with get_db() as conn:
+        rows = conn.execute(sql, params).fetchall()
+        return [_row_to_event(conn, r) for r in rows]
 
 
 @router.post("/api/events", response_model=FamilyEventOut, status_code=201)
@@ -234,14 +246,24 @@ def list_contributions(
     companion_id: Optional[str] = Query(default=None),
     status: Optional[str] = Query(default=None),
 ) -> list[MemoryContributionOut]:
-    with get_db() as conn:
-        rows = conn.execute("SELECT * FROM memory_contributions ORDER BY created_at DESC").fetchall()
-        items = [_row_to_contribution(conn, r) for r in rows]
+    clauses: list[str] = []
+    params: list[object] = []
     if companion_id and companion_id != "all":
-        items = [c for c in items if c.companion_id == companion_id]
+        clauses.append("c.companion_id = ?")
+        params.append(companion_id)
     if status and status != "all":
-        items = [c for c in items if c.status == status]
-    return items
+        clauses.append("c.status = ?")
+        params.append(status)
+
+    sql = (
+        "SELECT c.*, COALESCE(co.name, 'Unknown Companion') AS joined_companion_name "
+        "FROM memory_contributions c LEFT JOIN companions co ON co.id = c.companion_id"
+        + (" WHERE " + " AND ".join(clauses) if clauses else "")
+        + " ORDER BY c.created_at DESC"
+    )
+    with get_db() as conn:
+        rows = conn.execute(sql, params).fetchall()
+        return [_row_to_contribution(conn, r) for r in rows]
 
 
 @router.post("/api/contributions", response_model=MemoryContributionOut, status_code=201)
@@ -376,7 +398,7 @@ def review_contribution(
                     now,
                 ),
             )
-            sync_fts_indexes(conn)
+            sync_fact_fts(conn, promoted_id)
 
         new_status = "approved" if action == "approve" else "rejected"
         conn.execute(

@@ -1,25 +1,66 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { fetchCapabilities } from './lib/api'
 import type { CapabilitiesStatus } from './types'
 import { Header } from './components/Header'
 import { HomePage } from './pages/HomePage'
-import { VoiceLibraryPage } from './pages/VoiceLibraryPage'
-import { CreateCompanionPage } from './pages/CreateCompanionPage'
-import { CompanionDetailPage } from './pages/CompanionDetailPage'
-import { CallHubPage } from './pages/CallHubPage'
-import { LiveCallPage } from './pages/LiveCallPage'
-import { ConversationsPage } from './pages/ConversationsPage'
-import { TimelinePage } from './pages/TimelinePage'
-import { FamilyHubPage } from './pages/FamilyHubPage'
-import { LegacyPage } from './pages/LegacyPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { RecorderPage } from './pages/RecorderPage'
-import { MemoryDetailPage } from './pages/MemoryDetailPage'
-import { VoiceBridgePage } from './pages/VoiceBridgePage'
-import { VaultPage } from './pages/VaultPage'
-import { CallCompanionPage } from './pages/CallCompanionPage'
-import { PrivacyPage } from './pages/PrivacyPage'
+
+const VoiceLibraryPage = lazy(() =>
+  import('./pages/VoiceLibraryPage').then((m) => ({ default: m.VoiceLibraryPage })),
+)
+const CreateCompanionPage = lazy(() =>
+  import('./pages/CreateCompanionPage').then((m) => ({ default: m.CreateCompanionPage })),
+)
+const CompanionDetailPage = lazy(() =>
+  import('./pages/CompanionDetailPage').then((m) => ({ default: m.CompanionDetailPage })),
+)
+const CallHubPage = lazy(() =>
+  import('./pages/CallHubPage').then((m) => ({ default: m.CallHubPage })),
+)
+const LiveCallPage = lazy(() =>
+  import('./pages/LiveCallPage').then((m) => ({ default: m.LiveCallPage })),
+)
+const ConversationsPage = lazy(() =>
+  import('./pages/ConversationsPage').then((m) => ({ default: m.ConversationsPage })),
+)
+const TimelinePage = lazy(() =>
+  import('./pages/TimelinePage').then((m) => ({ default: m.TimelinePage })),
+)
+const FamilyHubPage = lazy(() =>
+  import('./pages/FamilyHubPage').then((m) => ({ default: m.FamilyHubPage })),
+)
+const LegacyPage = lazy(() =>
+  import('./pages/LegacyPage').then((m) => ({ default: m.LegacyPage })),
+)
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
+const RecorderPage = lazy(() =>
+  import('./pages/RecorderPage').then((m) => ({ default: m.RecorderPage })),
+)
+const MemoryDetailPage = lazy(() =>
+  import('./pages/MemoryDetailPage').then((m) => ({ default: m.MemoryDetailPage })),
+)
+const VoiceBridgePage = lazy(() =>
+  import('./pages/VoiceBridgePage').then((m) => ({ default: m.VoiceBridgePage })),
+)
+const VaultPage = lazy(() =>
+  import('./pages/VaultPage').then((m) => ({ default: m.VaultPage })),
+)
+const CallCompanionPage = lazy(() =>
+  import('./pages/CallCompanionPage').then((m) => ({ default: m.CallCompanionPage })),
+)
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+)
+
+function RouteLoadingFallback() {
+  return (
+    <div className="archive-wide py-12" role="status" aria-label="Loading view">
+      <div className="skeleton-stone h-8 w-48" />
+    </div>
+  )
+}
 
 function PageTitleUpdater() {
   const { pathname } = useLocation()
@@ -54,15 +95,23 @@ export function App() {
   const [capabilities, setCapabilities] = useState<CapabilitiesStatus | null>(null)
 
   useEffect(() => {
+    const controller = new AbortController()
     fetchCapabilities()
-      .then(setCapabilities)
-      .catch(() => setCapabilities(null))
+      .then((data) => {
+        if (!controller.signal.aborted) setCapabilities(data)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCapabilities(null)
+      })
+    return () => {
+      controller.abort()
+    }
   }, [])
 
   return (
     <BrowserRouter>
       <PageTitleUpdater />
-      <div className="flex min-h-screen flex-col bg-[#F3F0E9] text-[#292D28]">
+      <div className="flex min-h-screen flex-col overflow-x-clip bg-[#F3F0E9] text-[#292D28]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-[#35483A] focus:px-4 focus:py-2 focus:font-sans focus:text-sm focus:font-medium focus:text-[#FAF9F5] focus:shadow-editorial"
@@ -71,25 +120,27 @@ export function App() {
         </a>
         <Header capabilities={capabilities} />
         <main id="main-content" className="page-enter w-full flex-1" tabIndex={-1}>
-          <Routes>
-            <Route path="/" element={<HomePage capabilities={capabilities} />} />
-            <Route path="/companions" element={<VoiceLibraryPage />} />
-            <Route path="/companions/new" element={<CreateCompanionPage />} />
-            <Route path="/companions/:id" element={<CompanionDetailPage />} />
-            <Route path="/call" element={<CallHubPage capabilities={capabilities} />} />
-            <Route path="/call/:companionId" element={<LiveCallPage />} />
-            <Route path="/conversations" element={<ConversationsPage />} />
-            <Route path="/timeline" element={<TimelinePage />} />
-            <Route path="/family" element={<FamilyHubPage />} />
-            <Route path="/legacy" element={<LegacyPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/record" element={<RecorderPage capabilities={capabilities} />} />
-            <Route path="/memories/:id" element={<MemoryDetailPage />} />
-            <Route path="/voice-bridge/:id" element={<VoiceBridgePage />} />
-            <Route path="/vault" element={<VaultPage />} />
-            <Route path="/call-companion" element={<CallCompanionPage />} />
-            <Route path="/privacy" element={<PrivacyPage capabilities={capabilities} />} />
-          </Routes>
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <Routes>
+              <Route path="/" element={<HomePage capabilities={capabilities} />} />
+              <Route path="/companions" element={<VoiceLibraryPage />} />
+              <Route path="/companions/new" element={<CreateCompanionPage />} />
+              <Route path="/companions/:id" element={<CompanionDetailPage />} />
+              <Route path="/call" element={<CallHubPage capabilities={capabilities} />} />
+              <Route path="/call/:companionId" element={<LiveCallPage />} />
+              <Route path="/conversations" element={<ConversationsPage />} />
+              <Route path="/timeline" element={<TimelinePage />} />
+              <Route path="/family" element={<FamilyHubPage />} />
+              <Route path="/legacy" element={<LegacyPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/record" element={<RecorderPage capabilities={capabilities} />} />
+              <Route path="/memories/:id" element={<MemoryDetailPage />} />
+              <Route path="/voice-bridge/:id" element={<VoiceBridgePage />} />
+              <Route path="/vault" element={<VaultPage />} />
+              <Route path="/call-companion" element={<CallCompanionPage />} />
+              <Route path="/privacy" element={<PrivacyPage capabilities={capabilities} />} />
+            </Routes>
+          </Suspense>
         </main>
         <footer className="border-t border-[#D9D5CA] bg-[#EAE6DC] py-8 text-[#77786E]">
           <div className="archive-wide flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">

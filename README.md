@@ -1,91 +1,113 @@
 # Smritiya AI
 
-**Every Voice Holds a Memory.**  
-*A Living Family Archive · Powered by Sarvam AI*
+**Every Voice Holds a Memory.** — A local-first family memory archive and multilingual voice companion built with **Sarvam AI**.
 
-**Smritiya AI** is a local-first, privacy-hardened family memory archive and voice companion platform powered by **Sarvam AI** (`Saaras v4`, `Sarvam 105B Conversations`, `Instant Voice Cloning`, and `Bulbul`).
-
-> **Honest AI Ethics:** An AI voice companion inside Smritiya AI is strictly an AI-generated simulation grounded in verified family memories—never claiming a deceased loved one is alive, conscious, or physically communicating.
+> **Honest AI Disclosure:** AI voice companions in Smritiya AI generate simulated responses grounded strictly in saved family memories and authorized voice samples. They are AI recreations, not the real person.
 
 ---
 
-## 1. Core Modules Built
+## Core Capabilities
 
-1. **Home Archive (`/`):** Editorial family opening (`"Some memories deserve to stay close."`), direct paths to start a conversation or explore memories, your people profiles (`PersonIdentity`), recently preserved stories, recent conversations, and family timeline highlights—with an inviting empty state (`"Your family's stories begin with a voice."`) when empty.
-2. **People Directory (`/companions`):** Manage independent family biographies with real uploaded photographs or typographic initials (`PersonIdentity`), filter by voice status or archived profiles, edit metadata inline, test saved voices, restore/archive, and delete via accessible confirmation dialogs.
-3. **Guided 8-Step Companion Builder (`/companions/new`):** `1. Person details` -> `2. Voice sample` -> `3. Audio validation` (Web Audio header, RMS, clipping & duration analysis) -> `4. Consent check` -> `5. Sarvam cloning` (`POST /voices/create`) -> `6. Voice preview` -> `7. Memory setup` -> `8. Save companion`.
-4. **Listening Room (`/call`, `/call/:companionId`):** Quiet mineral-and-paper listening room with a horizontal Canvas `AudioLevelVisualizer` that rests flat when idle and reacts strictly to genuine microphone RMS and streamed PCM playback RMS (`AudioWorklet 16 kHz PCM` + `ScriptProcessor` fallback, VAD silence detection, auto barge-in, Saaras STT, isolated FTS5 memory retrieval, Sarvam 105B streaming, and `wss://api.sarvam.ai/voices/clone/ws` or Bulbul WS playback).
-5. **Memories, Recorder & Multilingual Voice Bridge (`/vault`, `/record`, `/memories/:id`, `/voice-bridge/:id`):** Search-synced archive (including `?q=` header search), Chronology vs Index views, browser WAV recording with upload progress, `<30s` Saaras REST and `>30s` Saaras Batch with optional diarization, Sarvam 105B story extraction, authentic user photographs with EXIF metadata, and voice journals.
-6. **Family Timeline & Connections (`/timeline`, `/family`):** Chronological milestone ledger, paper botanical SVG relationship map across real database entities, and relative contribution review workflow.
-7. **Conversations, Saved Messages & Governance (`/conversations`, `/legacy`, `/privacy`, `/settings`):** Conversation replay with explicit biography promotion gates, conditional milestone voice keepsakes, consent/revocation custody ledger, backend key isolation (`••••Wd0w` masked display), storage accounting, and Sarvam connectivity diagnostics.
+- **Family Profiles & Authorized Voice Library (`/companions`, `/companions/new`, `/companions/:id`):** Multi-person isolated profiles with portrait photos, consent verification, and Sarvam Instant Voice Cloning (`POST /voices/create`) or explicitly labeled Bulbul narrator fallback.
+- **Real-Time Voice Companion (`/call`, `/call/:companionId`):** Bi-directional WebSocket audio & text sessions combining Sarvam Saaras Realtime STT, isolated SQLite FTS5 memory retrieval, streaming Sarvam 105B Conversations (`sarvam-105b-conversations`), and authorized cloned-voice streaming (`wss://api.sarvam.ai/voices/clone/ws` with `POST /voices/clone` fallback).
+- **Memory Vault, Recorder & Multilingual Bridge (`/vault`, `/record`, `/memories/:id`, `/voice-bridge/:id`):** Audio story preservation, Saaras transcription, Sarvam 105B story intelligence, Mayura translation, photo asset cataloging, and voice reflection journals.
+- **Family Timeline, Connections & Governance (`/timeline`, `/family`, `/conversations`, `/legacy`, `/privacy`, `/settings`):** Chronological milestones, relationship graph, family contribution review, conversation replay & memory promotion, milestone messages, consent revocation ledger, storage accounting, and live Sarvam service diagnostics.
 
 ---
 
-## 2. Architecture & Documentation
+## Installation
 
-- [System Architecture](docs/ARCHITECTURE.md)
-- [Sarvam API Integrations](docs/API_INTEGRATIONS.md)
-- [API Verification Record](docs/API_VERIFICATION.md)
-- [Capabilities Matrix](docs/CAPABILITIES.md)
-- [Privacy, Consent & Ethical Stewardship](docs/PRIVACY_AND_CONSENT.md)
-- [Testing Report](docs/TESTING.md)
-- [Browser Test Report](docs/BROWSER_TEST_REPORT.md)
-- [Known Issues & Limitations](docs/KNOWN_ISSUES.md)
+### Prerequisites
+- **Python 3.11+** (tested on Python 3.14)
+- **Node.js 18+** and **npm**
+- **Sarvam AI Indus API Key** ([indus.sarvam.ai](https://indus.sarvam.ai))
 
----
-
-## 3. Verified Live Screenshots
-
-| Home Archive | 8-Step Companion Builder | Settings & Service Health |
-| --- | --- | --- |
-| ![Smritiya AI Home Archive](docs/screenshots/home.png) | ![Smritiya AI Companion Builder](docs/screenshots/companion-wizard.png) | ![Smritiya AI Service Health](docs/screenshots/settings-health.png) |
-
-*(See `docs/screenshots/` and [Browser Test Report](docs/BROWSER_TEST_REPORT.md) for verified screen captures.)*
-
----
-
-## 4. Technology Stack
-
-- **Frontend:** React 18, TypeScript, Vite 6 (with WebSocket `/api` proxy), Tailwind CSS 3 (`A Living Family Archive` mineral & paper palette: `#F3F0E9` / `#FAF9F5` / `#EAE6DC` / `#35483A` / `#414B3B` / `#A66D53`, `DM Serif Display` + `Manrope`), React Router 7, Lucide Icons, Web Audio PCM Resampler, Canvas RMS Visualizer.
-- **Backend:** Python 3.14, FastAPI, Uvicorn (`ws`), Official `sarvamai` SDK (`0.1.52`), Pydantic, SQLite + FTS5.
-- **Tests:** Pytest (`13 passed`), Vitest + React Testing Library (`6 passed`), TypeScript + Vite build, and live browser QA verification across desktop (`1440×900`) and mobile (`390×844`).
-
----
-
-## 5. Local Setup, Deployment & Verification
-
-### 1. Environment Variables (Server-Side Only)
-Copy `.env.example` into `backend/.env` and add your `SARVAM_API_KEY` inside **`backend/.env`** (both `.env` and `backend/.env` are strictly gitignored; never commit real keys):
-```env
-SARVAM_API_KEY=your_api_key_here
-SARVAM_BASE_URL=https://api.sarvam.ai
-```
-
-### 2. Install & Run
+### 1. Backend Setup
 ```bash
-# Backend
 cd backend
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt   # Windows
-# .venv/bin/python -m pip install -r requirements.txt       # macOS/Linux
+# Windows:
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+# macOS / Linux:
+# .venv/bin/python -m pip install -r requirements.txt
 cd ..
+```
 
-# Frontend
-cd frontend && npm install && cd ..
+### 2. Frontend Setup
+```bash
+cd frontend
+npm install
+cd ..
+```
 
-# Start both backend (127.0.0.1:8000) & frontend (localhost:5173)
+---
+
+## Environment Configuration & Sarvam API Setup
+
+Copy `.env.example` into `backend/.env` and set your Sarvam credentials on the backend server (`.env` and `backend/.env` are ignored by Git and never exposed to the browser):
+
+```env
+SARVAM_API_KEY=your_sarvam_api_key_here
+SARVAM_BASE_URL=https://api.sarvam.ai
+CONTENT_STUDIO_ENABLED=true
+VOICE_CLONING_ENABLED=true
+DUBBING_ENABLED=true
+DATABASE_URL=sqlite:///./backend/data/smritiya.db
+STORAGE_DIR=./backend/storage
+MAX_UPLOAD_MB=50
+BACKEND_HOST=127.0.0.1
+BACKEND_PORT=8000
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
+
+Sarvam products used (all executed server-side via `SARVAM_API_KEY`):
+- **Saaras (`saaras:v4`):** Batch & real-time WebSocket speech-to-text.
+- **Sarvam 105B (`sarvam-105b-conversations`):** Memory-grounded conversation and story intelligence.
+- **Content Studio Instant Voice Cloning (`voices/create`, `voices/clone`, `voices/clone/ws`):** Consented reference voice creation & synthesis.
+- **Bulbul (`bulbul:v3`, `bulbul:v4-flash`) & Mayura (`mayura:v1`):** Multilingual speech synthesis and translation.
+
+---
+
+## Running the Application
+
+### Combined Development Launcher
+From the repository root (`Backend: http://127.0.0.1:8000`, `Frontend: http://localhost:5173`):
+```bash
 npm run dev
 ```
 
-### 3. Production Build & Automated Verification
+### Backend Only
 ```bash
-# Backend integration & WebSocket contract tests (offline CI-safe)
+backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+```
+
+### Frontend Only
+```bash
+cd frontend
+npm run dev
+```
+
+### Frontend Production Build
+```bash
+cd frontend
+npm run build
+```
+
+---
+
+## Testing Instructions
+
+### Offline Integration & Unit Tests (No Sarvam Credits Used)
+```bash
+# Backend API, SQLite FTS5, WAL, and WebSocket contract tests
 backend/.venv/Scripts/python.exe -m pytest tests -v --ignore=tests/test_sarvam_live.py
 
-# Frontend tests & production TypeScript build
+# Frontend TypeScript check, Vitest suite, and Vite production build
 cd frontend && npm run test && npm run build
+```
 
-# Live Sarvam connectivity checks (consumes minimal API credits)
+### Live Sarvam API Verification (Uses Minimal Sarvam Credits)
+```bash
 backend/.venv/Scripts/python.exe scripts/verify_sarvam_apis.py
 backend/.venv/Scripts/python.exe -m pytest tests/test_sarvam_live.py -v -s
 ```

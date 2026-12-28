@@ -63,30 +63,42 @@ export function TimelinePage() {
   const [deleteTarget, setDeleteTarget] = useState<FamilyEvent | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadTimeline = async () => {
+  const loadTimeline = async (signal?: AbortSignal) => {
     setLoading(true)
     setError('')
     try {
       const [comps, evs] = await Promise.all([
-        fetchCompanions(true),
-        fetchFamilyEvents({
-          companion_id: filterCompanion,
-          event_type: filterType,
-          q: query.trim() || undefined,
-        }),
+        fetchCompanions(true, signal),
+        fetchFamilyEvents(
+          {
+            companion_id: filterCompanion,
+            event_type: filterType,
+            q: query.trim() || undefined,
+          },
+          signal,
+        ),
       ])
+      if (signal?.aborted) return
       setCompanions(comps)
       setEvents(evs)
       if (!companionId && comps.length > 0) setCompanionId(comps[0].id)
     } catch (err) {
+      if (signal?.aborted) return
       setError(err instanceof Error ? err.message : 'Unable to load family timeline.')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }
 
   useEffect(() => {
-    void loadTimeline()
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void loadTimeline(controller.signal)
+    }, 180)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [filterCompanion, filterType, query])
 
   const handleCreate = async (e: React.FormEvent) => {

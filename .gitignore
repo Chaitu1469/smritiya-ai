@@ -16,6 +16,9 @@ venv/
 
 # Node / Frontend
 node_modules/
+dist/
+build/
+coverage/
 frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
@@ -30,11 +33,19 @@ storage/
 *.sqlite
 *.sqlite3
 
-# Logs & OS files
+# Logs, temp & OS files
 *.log
+*.tmp
+*.bak
 .DS_Store
 Thumbs.db
 
-# Local artifacts & unpushed demo video captures
+# Local screenshots, recordings & unpushed video captures
 artifacts/
 /artifacts/
+screenshots/
+recordings/
+demo-recordings/
+*.mp4
+*.mov
+*.webm

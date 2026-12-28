@@ -7,6 +7,7 @@ import {
   PhoneCall,
   RefreshCw,
   Trash2,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react'
@@ -18,6 +19,7 @@ import {
   registerVoiceProfile,
   synthesizeVoiceTestPhrase,
   updateCompanion,
+  uploadCompanionPhoto,
 } from '../lib/api'
 import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
 import type { Companion, VoiceProfile } from '../types'
@@ -43,6 +45,7 @@ export function VoiceLibraryPage() {
   const [editRelationship, setEditRelationship] = useState('')
   const [editLanguage, setEditLanguage] = useState('te-IN')
   const [editBiography, setEditBiography] = useState('')
+  const [editPhoto, setEditPhoto] = useState<File | null>(null)
 
   const [confirmState, setConfirmState] = useState<{
     kind: 'companion' | 'voice'
@@ -69,7 +72,23 @@ export function VoiceLibraryPage() {
   }
 
   useEffect(() => {
-    void loadData(showArchived)
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    Promise.all([fetchCompanions(showArchived, controller.signal), fetchVoiceProfiles()])
+      .then(([comps, profs]) => {
+        if (controller.signal.aborted) return
+        setCompanions(comps)
+        setProfiles(profs)
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : 'Unable to load family people directory.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
   }, [showArchived])
 
   const profileById = new Map(profiles.map((p) => [p.id, p]))
@@ -87,6 +106,7 @@ export function VoiceLibraryPage() {
     setEditRelationship(c.relationship)
     setEditLanguage(c.preferred_language)
     setEditBiography(c.biography)
+    setEditPhoto(null)
     setError('')
   }
 
@@ -101,7 +121,11 @@ export function VoiceLibraryPage() {
         preferred_language: editLanguage,
         biography: editBiography.trim(),
       })
+      if (editPhoto) {
+        await uploadCompanionPhoto(id, editPhoto)
+      }
       setEditingId('')
+      setEditPhoto(null)
       await loadData(showArchived)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update family profile.')
@@ -320,7 +344,17 @@ export function VoiceLibraryPage() {
                         />
                       </div>
 
-                      <div className="flex justify-end gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <label className="btn-secondary cursor-pointer text-xs">
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                          {editPhoto ? editPhoto.name : 'Upload new portrait photo (optional)'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => setEditPhoto(e.target.files?.[0] || null)}
+                            className="sr-only"
+                          />
+                        </label>
                         <button type="submit" disabled={busyId === comp.id} className="btn-primary">
                           Save changes
                         </button>

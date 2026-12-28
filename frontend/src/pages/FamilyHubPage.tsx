@@ -53,15 +53,16 @@ export function FamilyHubPage() {
   const [cConsent, setCConsent] = useState(false)
   const [savingContrib, setSavingContrib] = useState(false)
 
-  const loadAll = async () => {
+  const loadAll = async (signal?: AbortSignal) => {
     setLoading(true)
     setError('')
     try {
       const [comps, g, contribs] = await Promise.all([
-        fetchCompanions(true),
-        fetchFamilyGraph({ companion_id: companionFilter, q: graphQuery.trim() || undefined }),
-        fetchContributions({ companion_id: companionFilter }),
+        fetchCompanions(true, signal),
+        fetchFamilyGraph({ companion_id: companionFilter, q: graphQuery.trim() || undefined }, signal),
+        fetchContributions({ companion_id: companionFilter }, signal),
       ])
+      if (signal?.aborted) return
       setCompanions(comps)
       setGraph(g)
       setContributions(contribs)
@@ -70,14 +71,22 @@ export function FamilyHubPage() {
         setRelCompanion(comps[0].id)
       }
     } catch (err) {
+      if (signal?.aborted) return
       setError(err instanceof Error ? err.message : 'Unable to load family connections.')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }
 
   useEffect(() => {
-    void loadAll()
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void loadAll(controller.signal)
+    }, 180)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [companionFilter, graphQuery])
 
   const handleAddRelationship = async (e: React.FormEvent) => {
@@ -146,8 +155,13 @@ export function FamilyHubPage() {
   }
 
   const handleReview = async (id: string, action: 'approve' | 'reject') => {
-    await reviewContribution(id, { action })
-    await loadAll()
+    setError('')
+    try {
+      await reviewContribution(id, { action })
+      await loadAll()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update contribution review status.')
+    }
   }
 
   const positionedNodes = graph.nodes.slice(0, 18).map((node, i, arr) => {

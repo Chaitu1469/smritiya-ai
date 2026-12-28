@@ -8,6 +8,16 @@ from sarvamai.core.api_error import ApiError
 from .sarvam_client import format_sarvam_api_error, get_sarvam_client
 
 
+def normalize_saaras_language(language_code: str, *, allow_auto: bool = False) -> str:
+    """Map UI BCP-47 tags to Saaras STT supported codes (`od-IN` -> `or-IN`)."""
+    raw = (language_code or "").strip()
+    if not raw or raw == "unknown":
+        return "auto" if allow_auto else "unknown"
+    if raw == "od-IN":
+        return "or-IN"
+    return raw
+
+
 def _transcribe_batch(
     audio_path: Path,
     language_code: str,
@@ -20,13 +30,15 @@ def _transcribe_batch(
         mode=mode,
         with_diarization=with_diarization,
         with_timestamps=True,
-        language_code=language_code or "unknown",
+        language_code=normalize_saaras_language(language_code),
     )
     job.upload_files([str(audio_path)])
     job.start()
     status = job.wait_until_complete(poll_interval=3, timeout=180)
     if status.job_state.lower() == "failed":
-        raise RuntimeError(f"Saaras batch transcription failed: {status.error_message or 'Unknown error'}")
+        raise RuntimeError(
+            f"Saaras batch transcription failed: {status.error_message or 'Unknown error'}"
+        )
 
     with tempfile.TemporaryDirectory() as tmpdir:
         job.download_outputs(tmpdir)
@@ -34,7 +46,9 @@ def _transcribe_batch(
         if not out_file.exists():
             candidates = list(Path(tmpdir).glob("*.json"))
             if not candidates:
-                raise RuntimeError("Saaras batch job completed but no transcript JSON output was downloaded.")
+                raise RuntimeError(
+                    "Saaras batch job completed but no transcript JSON output was downloaded."
+                )
             out_file = candidates[0]
         payload = json.loads(out_file.read_text(encoding="utf-8"))
         return {
@@ -54,14 +68,15 @@ def transcribe_audio_with_saaras(
 ) -> dict[str, str]:
     valid_modes = {"transcribe", "translate", "verbatim", "translit", "codemix"}
     chosen_mode = mode if mode in valid_modes else "transcribe"
-    chosen_lang = language_code or "unknown"
+    chosen_lang = normalize_saaras_language(language_code)
 
-    client = None
     try:
         client = get_sarvam_client()
         # REST endpoint supports <= 30s; longer files or diarization use Saaras Batch API.
         if with_diarization or (duration_seconds is not None and duration_seconds > 29.0):
-            return _transcribe_batch(audio_path, chosen_lang, chosen_mode, with_diarization=with_diarization)
+            return _transcribe_batch(
+                audio_path, chosen_lang, chosen_mode, with_diarization=with_diarization
+            )
 
         try:
             with open(audio_path, "rb") as fh:
@@ -81,7 +96,9 @@ def transcribe_audio_with_saaras(
             status_code = getattr(api_err, "status_code", None)
             msg = str(getattr(api_err, "body", "") or api_err).lower()
             if status_code == 400 and ("30" in msg or "duration" in msg or "longer" in msg):
-                return _transcribe_batch(audio_path, chosen_lang, chosen_mode, with_diarization=with_diarization)
+                return _transcribe_batch(
+                    audio_path, chosen_lang, chosen_mode, with_diarization=with_diarization
+                )
             raise
     except Exception as exc:
         raise format_sarvam_api_error(exc, "Saaras Speech-to-Text") from exc

@@ -188,12 +188,65 @@ export async function startPcmMicStreamer(
   }
 }
 
+export interface RealtimePlayerOptions {
+  onPlaybackLevel?: (level: number) => void
+  onPlaybackStateChange?: (playing: boolean) => void
+}
+
 export class RealtimePcmPlayer {
   private ctx: AudioContext | null = null
   private gain: GainNode | null = null
+  private analyser: AnalyserNode | null = null
   private nextStartTime = 0
   private activeNodes: Set<AudioBufferSourceNode> = new Set()
   private muted = false
+  private epoch = 0
+  private isPlayingState = false
+  private rafId: number | null = null
+  private analyserBuf: Float32Array<ArrayBuffer> | null = null
+  private opts: RealtimePlayerOptions
+
+  constructor(opts: RealtimePlayerOptions = {}) {
+    this.opts = opts
+  }
+
+  private setPlayingState(next: boolean): void {
+    if (this.isPlayingState === next) return
+    this.isPlayingState = next
+    this.opts.onPlaybackStateChange?.(next)
+    if (!next) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId)
+        this.rafId = null
+      }
+      this.opts.onPlaybackLevel?.(0)
+    } else {
+      this.startLevelMonitor()
+    }
+  }
+
+  private startLevelMonitor(): void {
+    if (this.rafId !== null || typeof window === 'undefined' || !this.analyser) return
+    const tick = () => {
+      if (!this.isPlayingState || !this.analyser) {
+        this.rafId = null
+        return
+      }
+      if (!this.analyserBuf || this.analyserBuf.length !== this.analyser.fftSize) {
+        this.analyserBuf = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4))
+      }
+      this.analyser.getFloatTimeDomainData(this.analyserBuf)
+      let sumSq = 0
+      for (let i = 0; i < this.analyserBuf.length; i += 2) {
+        const v = this.analyserBuf[i]
+        sumSq += v * v
+      }
+      const rms = Math.sqrt(sumSq / Math.max(1, Math.floor(this.analyserBuf.length / 2)))
+      this.opts.onPlaybackLevel?.(this.muted ? 0 : Math.min(1, rms * 3.8))
+      this.rafId = requestAnimationFrame(tick)
+    }
+    this.rafId = requestAnimationFrame(tick)
+  }
 
   private ensureContext(): AudioContext {
     if (!this.ctx || this.ctx.state === 'closed') {
@@ -203,7 +256,10 @@ export class RealtimePcmPlayer {
       this.ctx = new AudioCtx()
       this.gain = this.ctx.createGain()
       this.gain.gain.value = this.muted ? 0 : 1
-      this.gain.connect(this.ctx.destination)
+      this.analyser = this.ctx.createAnalyser()
+      this.analyser.fftSize = 256
+      this.gain.connect(this.analyser)
+      this.analyser.connect(this.ctx.destination)
       this.nextStartTime = this.ctx.currentTime
     }
     if (this.ctx.state === 'suspended') {
@@ -212,7 +268,18 @@ export class RealtimePcmPlayer {
     return this.ctx
   }
 
-  public enqueuePcmBase64(pcmB64: string, sampleRate = 22050): number {
+  public getEpoch(): number {
+    return this.epoch
+  }
+
+  public isPlaying(): boolean {
+    return this.isPlayingState
+  }
+
+  public enqueuePcmBase64(pcmB64: string, sampleRate = 22050, expectedEpoch?: number): number {
+    if (expectedEpoch !== undefined && expectedEpoch !== this.epoch) {
+      return 0
+    }
     const ctx = this.ensureContext()
     const bin = atob(pcmB64)
     const len = bin.length
@@ -239,19 +306,26 @@ export class RealtimePcmPlayer {
     if (this.gain) src.connect(this.gain)
     else src.connect(ctx.destination)
 
-    const startAt = Math.max(ctx.currentTime + 0.02, this.nextStartTime)
+    const startAt = Math.max(ctx.currentTime + 0.015, this.nextStartTime)
     this.nextStartTime = startAt + buffer.duration
+    const nodeEpoch = this.epoch
     this.activeNodes.add(src)
+    this.setPlayingState(true)
     src.onended = () => {
       this.activeNodes.delete(src)
+      if (this.activeNodes.size === 0 && nodeEpoch === this.epoch) {
+        this.setPlayingState(false)
+      }
     }
     src.start(startAt)
     return Math.min(1, peak * 2.2)
   }
 
   public interrupt(): void {
+    this.epoch += 1
     for (const node of this.activeNodes) {
       try {
+        node.onended = null
         node.stop()
         node.disconnect()
       } catch {
@@ -262,6 +336,7 @@ export class RealtimePcmPlayer {
     if (this.ctx) {
       this.nextStartTime = this.ctx.currentTime
     }
+    this.setPlayingState(false)
   }
 
   public setSpeakerMuted(muted: boolean): void {
@@ -278,5 +353,7 @@ export class RealtimePcmPlayer {
     }
     this.ctx = null
     this.gain = null
+    this.analyser = null
+    this.analyserBuf = null
   }
 }

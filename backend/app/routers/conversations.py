@@ -16,10 +16,16 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import FileResponse, PlainTextResponse
-from sarvamai.types import RealtimeAudioInput, RealtimeEnd, RealtimeFlush, RealtimeSpeechEnd
+from sarvamai.types import (
+    RealtimeAudioInput,
+    RealtimeConfigUpdate,
+    RealtimeEnd,
+    RealtimeFlush,
+    RealtimeSpeechEnd,
+)
 
 from ..config import get_settings
-from ..database import get_db, record_audit_event, sync_fts_indexes
+from ..database import get_db, record_audit_event, sync_fact_fts
 from ..models import (
     CompanionFactOut,
     ConversationCreateIn,
@@ -29,7 +35,7 @@ from ..models import (
     ConversationTurnOut,
     PromoteTurnIn,
 )
-from ..services.saaras_service import transcribe_audio_with_saaras
+from ..services.saaras_service import normalize_saaras_language, transcribe_audio_with_saaras
 from ..services.realtime_conversation_service import (
     generate_companion_turn,
     now_iso,
@@ -84,17 +90,25 @@ def _row_to_turn(row) -> ConversationTurnOut:
 
 
 def _row_to_conversation(conn, row) -> ConversationOut:
-    comp = conn.execute(
-        "SELECT name, relationship FROM companions WHERE id = ?", (row["companion_id"],)
-    ).fetchone()
-    turn_cnt = conn.execute(
-        "SELECT COUNT(*) FROM conversation_turns WHERE conversation_id = ?", (row["id"],)
-    ).fetchone()[0]
+    keys = row.keys()
+    if "joined_companion_name" in keys:
+        comp_name = row["joined_companion_name"] or "Unknown Companion"
+        comp_rel = row["joined_companion_rel"] or ""
+        turn_cnt = int(row["joined_turn_count"] or 0)
+    else:
+        comp = conn.execute(
+            "SELECT name, relationship FROM companions WHERE id = ?", (row["companion_id"],)
+        ).fetchone()
+        turn_cnt = conn.execute(
+            "SELECT COUNT(*) FROM conversation_turns WHERE conversation_id = ?", (row["id"],)
+        ).fetchone()[0]
+        comp_name = comp["name"] if comp else "Unknown Companion"
+        comp_rel = comp["relationship"] if comp else ""
     return ConversationOut(
         id=row["id"],
         companion_id=row["companion_id"],
-        companion_name=comp["name"] if comp else "Unknown Companion",
-        companion_relationship=comp["relationship"] if comp else "",
+        companion_name=comp_name,
+        companion_relationship=comp_rel,
         language_code=row["language_code"],
         turn_mode=row["turn_mode"],
         started_at=row["started_at"],
@@ -115,33 +129,32 @@ def list_conversations(
     companion_id: Optional[str] = None,
     q: Optional[str] = None,
 ) -> list[ConversationOut]:
-    with get_db() as conn:
-        if companion_id and companion_id != "all":
-            rows = conn.execute(
-                "SELECT * FROM conversations WHERE companion_id = ? ORDER BY started_at DESC",
-                (companion_id,),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT * FROM conversations ORDER BY started_at DESC"
-            ).fetchall()
-        items = [_row_to_conversation(conn, r) for r in rows]
+    clauses: list[str] = []
+    params: list[object] = []
+    if companion_id and companion_id != "all":
+        clauses.append("cv.companion_id = ?")
+        params.append(companion_id)
+    if q and q.strip():
+        needle = f"%{q.strip().lower()}%"
+        clauses.append(
+            "(lower(COALESCE(co.name, '')) LIKE ? OR EXISTS ("
+            "SELECT 1 FROM conversation_turns ct "
+            "WHERE ct.conversation_id = cv.id AND lower(ct.text) LIKE ?"
+            "))"
+        )
+        params.extend([needle, needle])
 
-        if q and q.strip():
-            needle = q.strip().lower()
-            filtered = []
-            for conv in items:
-                if needle in conv.companion_name.lower():
-                    filtered.append(conv)
-                    continue
-                turn_match = conn.execute(
-                    "SELECT 1 FROM conversation_turns WHERE conversation_id = ? AND lower(text) LIKE ? LIMIT 1",
-                    (conv.id, f"%{needle}%"),
-                ).fetchone()
-                if turn_match:
-                    filtered.append(conv)
-            return filtered
-        return items
+    sql = (
+        "SELECT cv.*, COALESCE(co.name, 'Unknown Companion') AS joined_companion_name, "
+        "COALESCE(co.relationship, '') AS joined_companion_rel, "
+        "(SELECT COUNT(*) FROM conversation_turns ct2 WHERE ct2.conversation_id = cv.id) AS joined_turn_count "
+        "FROM conversations cv LEFT JOIN companions co ON co.id = cv.companion_id"
+        + (" WHERE " + " AND ".join(clauses) if clauses else "")
+        + " ORDER BY cv.started_at DESC"
+    )
+    with get_db() as conn:
+        rows = conn.execute(sql, params).fetchall()
+        return [_row_to_conversation(conn, r) for r in rows]
 
 
 @router.post("/api/conversations", response_model=ConversationOut, status_code=201)
@@ -343,7 +356,7 @@ def promote_turn_to_memory(
             "UPDATE conversation_turns SET promoted_fact_id = ? WHERE id = ?",
             (fact_id, turn_id),
         )
-        sync_fts_indexes(conn)
+        sync_fact_fts(conn, fact_id)
         record_audit_event(conn, "turn_promoted", "companion_fact", fact_id, detail=fact_title)
         row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
         return CompanionFactOut(
@@ -419,6 +432,13 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
 
     with get_db() as conn:
         comp = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        fact_titles = [
+            r["title"]
+            for r in conn.execute(
+                "SELECT title FROM companion_facts WHERE companion_id = ? LIMIT 12",
+                (companion_id,),
+            ).fetchall()
+        ]
     if not comp:
         await websocket.send_json({"type": "error", "message": "Companion profile not found.", "recoverable": False})
         await websocket.close(code=1008)
@@ -432,6 +452,9 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
     retain_transcript = True
     endpointing_mode = "vad"
     last_speech_end_t0: Optional[float] = None
+
+    keyterms_list = [comp["name"]] + [t.strip()[:60] for t in fact_titles if t and t.strip()]
+    keyterms_json = json.dumps([k for k in keyterms_list[:15] if k])
 
     with get_db() as conn:
         conn.execute(
@@ -460,6 +483,22 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await active_turn_task
         active_turn_task = None
+
+    async def close_stt_stream() -> None:
+        nonlocal stt_ws, stt_ctx, stt_reader_task
+        if stt_reader_task and not stt_reader_task.done():
+            stt_reader_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await stt_reader_task
+        stt_reader_task = None
+        if stt_ws is not None:
+            with contextlib.suppress(Exception):
+                await stt_ws.send_realtime_end(RealtimeEnd())
+        stt_ws = None
+        if stt_ctx is not None:
+            with contextlib.suppress(Exception):
+                await stt_ctx.__aexit__(None, None, None)
+        stt_ctx = None
 
     async def handle_final_utterance(
         text: str,
@@ -495,6 +534,8 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 )
                 await safe_send({"type": "turn.metrics", **res["metrics"]})
                 await safe_send({"type": "turn.complete", **res})
+                if res.get("warning"):
+                    await safe_send({"type": "error", "message": res["warning"], "recoverable": True})
                 await safe_send({"type": "state", "state": "listening"})
             except asyncio.CancelledError:
                 await safe_send({"type": "state", "state": "interrupted"})
@@ -507,7 +548,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
         active_turn_task = asyncio.create_task(_run())
 
     async def read_saaras_loop(ws_client) -> None:
-        nonlocal last_speech_end_t0
+        nonlocal last_speech_end_t0, stt_ws
         try:
             while True:
                 msg = await ws_client.recv()
@@ -541,10 +582,32 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
         except asyncio.CancelledError:
             pass
         except Exception as exc:
+            if stt_ws is ws_client:
+                stt_ws = None
             await safe_send({"type": "error", "message": f"Saaras Realtime disconnected: {exc}", "recoverable": True})
 
+    async def open_stt_stream() -> bool:
+        nonlocal stt_ws, stt_ctx, stt_reader_task
+        await close_stt_stream()
+        async_client = get_async_sarvam_client()
+        stt_lang = normalize_saaras_language(language_code, allow_auto=True)
+        stt_ctx = async_client.speech_to_text_realtime_streaming.connect(
+            model=settings.stt_model or "saaras:v4",
+            language_code=stt_lang,
+            mode="transcribe",
+            stream_type="balanced",
+            keyterms=keyterms_json if (settings.stt_model or "saaras:v4") == "saaras:v4" else None,
+            endpointing=endpointing_mode,
+            encoding="linear16",
+            sample_rate="16000",
+            silence_duration_ms="750",
+        )
+        stt_ws = await stt_ctx.__aenter__()
+        stt_reader_task = asyncio.create_task(read_saaras_loop(stt_ws))
+        return True
+
+    queued_initial_messages: list[dict] = []
     try:
-        # Wait briefly for optional initial config frame or start right away
         if not settings.has_api_key:
             await safe_send(
                 {
@@ -563,19 +626,24 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
             )
         else:
             await safe_send({"type": "state", "state": "connecting"})
+            # Wait briefly (up to 250ms) for client's initial `start` payload so language_code matches before connecting Saaras
+            with contextlib.suppress(asyncio.TimeoutError):
+                first_raw = await asyncio.wait_for(websocket.receive_json(), timeout=0.25)
+                if isinstance(first_raw, dict):
+                    if first_raw.get("type") in ("start", "config"):
+                        language_code = first_raw.get("language_code") or language_code
+                        response_length = first_raw.get("response_length") or response_length
+                        retain_audio = bool(first_raw.get("retain_audio", retain_audio))
+                        retain_transcript = bool(first_raw.get("retain_transcript", retain_transcript))
+                        with get_db() as conn:
+                            conn.execute(
+                                "UPDATE conversations SET language_code = ?, retain_audio = ?, retain_transcript = ? WHERE id = ?",
+                                (language_code, 1 if retain_audio else 0, 1 if retain_transcript else 0, conv_id),
+                            )
+                    else:
+                        queued_initial_messages.append(first_raw)
             try:
-                async_client = get_async_sarvam_client()
-                stt_ctx = async_client.speech_to_text_realtime_streaming.connect(
-                    model=settings.stt_model or "saaras:v4",
-                    language_code=language_code if language_code != "unknown" else "auto",
-                    mode="transcribe",
-                    endpointing=endpointing_mode,
-                    encoding="linear16",
-                    sample_rate="16000",
-                    silence_duration_ms="750",
-                )
-                stt_ws = await stt_ctx.__aenter__()
-                stt_reader_task = asyncio.create_task(read_saaras_loop(stt_ws))
+                await open_stt_stream()
                 await safe_send(
                     {
                         "type": "session.ready",
@@ -602,10 +670,11 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 )
 
         while True:
-            raw = await websocket.receive_json()
+            raw = queued_initial_messages.pop(0) if queued_initial_messages else await websocket.receive_json()
             msg_type = raw.get("type")
 
             if msg_type in ("start", "config"):
+                prev_lang = language_code
                 language_code = raw.get("language_code") or language_code
                 response_length = raw.get("response_length") or response_length
                 retain_audio = bool(raw.get("retain_audio", retain_audio))
@@ -615,16 +684,34 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                         "UPDATE conversations SET language_code = ?, retain_audio = ?, retain_transcript = ? WHERE id = ?",
                         (language_code, 1 if retain_audio else 0, 1 if retain_transcript else 0, conv_id),
                     )
-            elif msg_type == "audio_input" and stt_ws is not None:
+                if msg_type == "config" and stt_ws is not None and language_code != prev_lang:
+                    with contextlib.suppress(Exception):
+                        await stt_ws.send_realtime_config_update(
+                            RealtimeConfigUpdate(
+                                language_code=normalize_saaras_language(language_code, allow_auto=True)
+                            )
+                        )
+            elif msg_type == "reconnect_stt" and settings.has_api_key:
+                try:
+                    await open_stt_stream()
+                    await safe_send({"type": "state", "state": "listening"})
+                except Exception as exc:
+                    await safe_send({"type": "error", "message": f"Failed to reconnect Saaras STT: {exc}", "recoverable": True})
+            elif msg_type == "audio_input":
                 audio_b64 = raw.get("audio") or ""
-                if audio_b64:
-                    await stt_ws.send_realtime_audio_input(RealtimeAudioInput(audio=audio_b64))
-            elif msg_type == "speech_end" and stt_ws is not None:
-                last_speech_end_t0 = time.perf_counter()
-                await safe_send({"type": "state", "state": "transcribing"})
-                with contextlib.suppress(Exception):
-                    await stt_ws.send_realtime_speech_end(RealtimeSpeechEnd())
-                    await stt_ws.send_realtime_flush(RealtimeFlush())
+                if audio_b64 and stt_ws is not None:
+                    try:
+                        await stt_ws.send_realtime_audio_input(RealtimeAudioInput(audio=audio_b64))
+                    except Exception:
+                        stt_ws = None
+            elif msg_type == "speech_end":
+                if stt_ws is not None:
+                    last_speech_end_t0 = time.perf_counter()
+                    await safe_send({"type": "state", "state": "transcribing"})
+                    try:
+                        await stt_ws.send_realtime_flush(RealtimeFlush())
+                    except Exception:
+                        stt_ws = None
             elif msg_type == "text_turn":
                 text = (raw.get("text") or "").strip()
                 lang = raw.get("language_code") or language_code
@@ -651,16 +738,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
         pass
     finally:
         await cancel_active_turn()
-        if stt_reader_task and not stt_reader_task.done():
-            stt_reader_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await stt_reader_task
-        if stt_ws is not None:
-            with contextlib.suppress(Exception):
-                await stt_ws.send_realtime_end(RealtimeEnd())
-        if stt_ctx is not None:
-            with contextlib.suppress(Exception):
-                await stt_ctx.__aexit__(None, None, None)
+        await close_stt_stream()
 
         ended = now_iso()
         try:

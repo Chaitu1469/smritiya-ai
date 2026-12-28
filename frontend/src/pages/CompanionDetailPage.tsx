@@ -25,6 +25,7 @@ import {
   synthesizeVoiceTestPhrase,
   updateCompanion,
   updateCompanionFact,
+  uploadCompanionPhoto,
 } from '../lib/api'
 import { getLanguageLabel } from '../lib/languages'
 import type { Companion, CompanionFact, Conversation, Memory, VoiceProfile } from '../types'
@@ -64,6 +65,7 @@ export function CompanionDetailPage() {
   const [testPhrase, setTestPhrase] = useState(
     'Hello, I remember sitting outside listening to the evening rain.',
   )
+  const [updatingPhoto, setUpdatingPhoto] = useState(false)
 
   const loadWorkspace = async () => {
     if (!id) return
@@ -138,14 +140,24 @@ export function CompanionDetailPage() {
 
   const handleToggleFactFavorite = async (fact: CompanionFact) => {
     if (!id) return
-    const updated = await updateCompanionFact(id, fact.id, { is_favorite: !fact.is_favorite })
-    setFacts((prev) => prev.map((item) => (item.id === fact.id ? updated : item)))
+    setError('')
+    try {
+      const updated = await updateCompanionFact(id, fact.id, { is_favorite: !fact.is_favorite })
+      setFacts((prev) => prev.map((item) => (item.id === fact.id ? updated : item)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update memory favorite state.')
+    }
   }
 
   const handleDeleteFact = async (factId: string) => {
     if (!id) return
-    await deleteCompanionFact(id, factId)
-    setFacts((prev) => prev.filter((item) => item.id !== factId))
+    setError('')
+    try {
+      await deleteCompanionFact(id, factId)
+      setFacts((prev) => prev.filter((item) => item.id !== factId))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete memory.')
+    }
   }
 
   const handleConfirmVoiceSample = async (details: {
@@ -190,8 +202,27 @@ export function CompanionDetailPage() {
 
   const handleVoiceModeSwitch = async (mode: 'cloned_voice' | 'bulbul_preset') => {
     if (!companion) return
-    const updated = await updateCompanion(companion.id, { voice_mode: mode })
-    setCompanion(updated)
+    setError('')
+    try {
+      const updated = await updateCompanion(companion.id, { voice_mode: mode })
+      setCompanion(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to switch voice mode.')
+    }
+  }
+
+  const handleUpdatePortraitPhoto = async (file: File | null) => {
+    if (!companion || !file) return
+    setUpdatingPhoto(true)
+    setError('')
+    try {
+      const updated = await uploadCompanionPhoto(companion.id, file)
+      setCompanion(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update portrait photo.')
+    } finally {
+      setUpdatingPhoto(false)
+    }
   }
 
   const handleSynthesizeTest = async () => {
@@ -286,7 +317,23 @@ export function CompanionDetailPage() {
           </div>
 
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-            <PersonIdentity name={companion.name} photoUrl={companion.photo_url} size="xl" />
+            <div className="flex flex-col items-start gap-2">
+              <PersonIdentity name={companion.name} photoUrl={companion.photo_url} size="xl" />
+              <label className="btn-quiet cursor-pointer px-2 py-1 text-[11px]">
+                <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                {updatingPhoto ? 'Uploading...' : companion.photo_url ? 'Change photo' : 'Add photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={updatingPhoto}
+                  onChange={(e) => {
+                    void handleUpdatePortraitPhoto(e.target.files?.[0] || null)
+                    e.target.value = ''
+                  }}
+                  className="sr-only"
+                />
+              </label>
+            </div>
             <div className="min-w-0 flex-1 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <ArchiveLabel tone={companion.voice_status === 'active' ? 'forest' : 'olive'}>

@@ -94,9 +94,13 @@ def get_capabilities() -> dict[str, object]:
 
 
 @router.get("/system/workspace-summary")
-def get_workspace_summary() -> dict[str, object]:
+def get_workspace_summary(include_storage: bool = True) -> dict[str, object]:
     settings = get_settings()
-    storage = compute_storage_usage(settings)
+    storage = (
+        compute_storage_usage(settings)
+        if include_storage
+        else {"total_bytes": 0, "total_files": 0, "by_category": {}}
+    )
     with get_db() as conn:
         pending_contribs = conn.execute(
             "SELECT c.id, c.companion_id, co.name AS companion_name, c.contributor_name, c.title, c.contribution_type, c.created_at "
@@ -414,6 +418,10 @@ def export_user_archive() -> JSONResponse:
             "memory_contributions": [
                 {k: r[k] for k in r.keys() if k != "media_path"}
                 for r in conn.execute("SELECT * FROM memory_contributions ORDER BY created_at DESC").fetchall()
+            ],
+            "memory_assets": [
+                {k: r[k] for k in r.keys() if k != "file_path"}
+                for r in conn.execute("SELECT * FROM memory_assets ORDER BY created_at DESC").fetchall()
             ],
             "family_relationships": [dict(r) for r in conn.execute("SELECT * FROM family_relationships ORDER BY created_at DESC").fetchall()],
             "conversations": [dict(r) for r in conn.execute("SELECT * FROM conversations ORDER BY started_at DESC").fetchall()],

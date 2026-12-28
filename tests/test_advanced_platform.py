@@ -290,3 +290,109 @@ def test_companion_archive_and_duplicate_profile_guard(tmp_path: Path):
 
         assert len(client.get("/api/companions").json()) == 0
         assert len(client.get("/api/companions?include_archived=true").json()) == 1
+
+
+def test_wal_incremental_fts_sync_privacy_export_and_language_norm(tmp_path: Path):
+    from app.database import get_db
+    from app.services.memory_retrieval_service import retrieve_companion_memories_scored
+    from app.services.saaras_service import normalize_saaras_language
+
+    assert normalize_saaras_language("od-IN") == "or-IN"
+    assert normalize_saaras_language("unknown", allow_auto=True) == "auto"
+
+    with _fresh_client(tmp_path) as client:
+        with get_db() as conn:
+            mode_row = conn.execute("PRAGMA journal_mode").fetchone()
+            assert mode_row is not None
+            assert str(mode_row[0]).lower() == "wal"
+
+        comp = client.post(
+            "/api/companions",
+            data={
+                "name": "Bapuji Sharma",
+                "relationship": "Grandfather",
+                "preferred_language": "hi-IN",
+                "voice_mode": "bulbul_preset",
+                "consent_confirmed": "true",
+            },
+        )
+        assert comp.status_code == 201
+        cid = comp.json()["id"]
+
+        fact = client.post(
+            f"/api/companions/{cid}/facts",
+            json={
+                "title": "Naini Lake Boat",
+                "category": "story",
+                "provenance": "family_provided",
+                "content": "Paddled a wooden boat across Naini Lake in 1978.",
+                "language_code": "en-IN",
+            },
+        )
+        assert fact.status_code == 201
+        fid = fact.json()["id"]
+
+        with get_db() as conn:
+            _, items_before, _ = retrieve_companion_memories_scored(
+                conn, cid, "Naini Lake wooden boat", limit=4
+            )
+            assert any(item["id"] == fid for item in items_before)
+
+        fav_patch = client.patch(
+            f"/api/companions/{cid}/facts/{fid}",
+            json={"is_favorite": True, "content": "Paddled a wooden boat across Naini Lake in 1978 with warm tea."},
+        )
+        assert fav_patch.status_code == 200
+        assert fav_patch.json()["is_favorite"] is True
+
+        assert client.delete(f"/api/companions/{cid}/facts/{fid}").status_code == 200
+        with get_db() as conn:
+            _, items_after, _ = retrieve_companion_memories_scored(
+                conn, cid, "Naini Lake wooden boat", limit=4
+            )
+            assert not any(item["id"] == fid for item in items_after)
+
+        asset = client.post(
+            "/api/assets",
+            data={
+                "title": "Haridwar Lanterns",
+                "caption": "Evening diyas by the river",
+                "companion_id": cid,
+                "person_tags": "Bapuji",
+                "event_label": "Family trip",
+            },
+            files={"file": ("lanterns.png", _make_png_bytes(), "image/png")},
+        )
+        assert asset.status_code == 201
+
+        summary_fast = client.get("/api/system/workspace-summary?include_storage=false")
+        assert summary_fast.status_code == 200
+        assert summary_fast.json()["counts"]["companions"] >= 1
+
+        exp = client.get("/api/privacy/export")
+        assert exp.status_code == 200
+        exp_json = exp.json()
+        assert "memory_assets" in exp_json
+        assert any(a["title"] == "Haridwar Lanterns" for a in exp_json["memory_assets"])
+        assert all("file_path" not in a for a in exp_json["memory_assets"])
+
+
+def test_sarvam_client_builders_instantiate_with_environment(monkeypatch):
+    from app.config import get_settings
+    from app.services.sarvam_client import (
+        clear_client_caches,
+        get_async_sarvam_client,
+        get_sarvam_client,
+    )
+
+    monkeypatch.setenv("SARVAM_API_KEY", "sk_dummy_test_key_for_ctor")
+    get_settings.cache_clear()
+    clear_client_caches()
+    try:
+        sync_client = get_sarvam_client()
+        async_client = get_async_sarvam_client()
+        assert sync_client is not None
+        assert async_client is not None
+    finally:
+        clear_client_caches()
+        get_settings.cache_clear()

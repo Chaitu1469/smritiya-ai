@@ -10,6 +10,7 @@ import {
   MapPin,
   PhoneCall,
   Save,
+  Star,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -145,6 +146,17 @@ export function MemoryDetailPage() {
     }
   }
 
+  const handleToggleFavorite = async () => {
+    if (!memory) return
+    setError('')
+    try {
+      const updated = await updateMemory(memory.id, { is_favorite: !memory.is_favorite })
+      syncInputs(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update favorite status.')
+    }
+  }
+
   const handleConfirmDelete = async () => {
     if (!memory) return
     setDeleting(true)
@@ -196,6 +208,15 @@ export function MemoryDetailPage() {
               All memories
             </Link>
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                aria-pressed={memory.is_favorite}
+                onClick={() => void handleToggleFavorite()}
+                className="btn-secondary text-xs"
+              >
+                <Star className={`h-3.5 w-3.5 ${memory.is_favorite ? 'fill-current text-[#755F3A]' : ''}`} aria-hidden="true" />
+                {memory.is_favorite ? 'Favorited' : 'Favorite'}
+              </button>
               <Link to={`/voice-bridge/${memory.id}`} className="btn-primary text-xs">
                 <Languages className="h-3.5 w-3.5" aria-hidden="true" />
                 Voice bridge

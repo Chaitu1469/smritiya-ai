@@ -23,16 +23,13 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _row_to_journal(conn, row) -> UserJournalOut:
-    cname = ""
-    if row["companion_id"]:
-        comp = conn.execute("SELECT name FROM companions WHERE id = ?", (row["companion_id"],)).fetchone()
-        if comp:
-            cname = comp["name"]
+def _row_to_journal(row) -> UserJournalOut:
+    keys = row.keys()
+    cname = row["joined_companion_name"] if "joined_companion_name" in keys else ""
     return UserJournalOut(
         id=row["id"],
         companion_id=row["companion_id"],
-        companion_name=cname,
+        companion_name=cname or "",
         title=row["title"],
         audio_url=f"/api/journals/{row['id']}/audio" if row["audio_path"] else None,
         audio_filename=row["audio_filename"],
@@ -47,31 +44,39 @@ def _row_to_journal(conn, row) -> UserJournalOut:
     )
 
 
+_JOURNAL_JOIN_SQL = """
+    SELECT j.*, COALESCE(co.name, '') AS joined_companion_name
+    FROM user_journals j
+    LEFT JOIN companions co ON co.id = j.companion_id
+"""
+
+
 @router.get("", response_model=list[UserJournalOut])
 def list_journals(
     companion_id: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None),
     date_prefix: Optional[str] = Query(default=None),
 ) -> list[UserJournalOut]:
-    with get_db() as conn:
-        rows = conn.execute("SELECT * FROM user_journals ORDER BY created_at DESC").fetchall()
-        items = [_row_to_journal(conn, r) for r in rows]
-
+    clauses: list[str] = []
+    params: list[object] = []
     if companion_id and companion_id != "all":
-        items = [j for j in items if j.companion_id == companion_id]
+        clauses.append("j.companion_id = ?")
+        params.append(companion_id)
     if date_prefix and date_prefix.strip():
-        items = [j for j in items if j.created_at.startswith(date_prefix.strip())]
+        clauses.append("j.created_at LIKE ?")
+        params.append(f"{date_prefix.strip()}%")
     if q and q.strip():
-        needle = q.strip().lower()
-        items = [
-            j
-            for j in items
-            if needle in j.title.lower()
-            or needle in j.transcript.lower()
-            or needle in j.reflection_notes.lower()
-            or needle in j.companion_name.lower()
-        ]
-    return items
+        needle = f"%{q.strip().lower()}%"
+        clauses.append(
+            "(lower(j.title) LIKE ? OR lower(j.transcript) LIKE ? "
+            "OR lower(j.reflection_notes) LIKE ? OR lower(COALESCE(co.name, '')) LIKE ?)"
+        )
+        params.extend([needle] * 4)
+
+    sql = _JOURNAL_JOIN_SQL + (" WHERE " + " AND ".join(clauses) if clauses else "") + " ORDER BY j.created_at DESC"
+    with get_db() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    return [_row_to_journal(r) for r in rows]
 
 
 @router.post("", response_model=UserJournalOut, status_code=201)
@@ -144,8 +149,8 @@ async def create_journal(
             ),
         )
         record_audit_event(conn, "journal_created", "user_journal", jid, detail=clean_title)
-        row = conn.execute("SELECT * FROM user_journals WHERE id = ?", (jid,)).fetchone()
-        return _row_to_journal(conn, row)
+        row = conn.execute(f"{_JOURNAL_JOIN_SQL} WHERE j.id = ?", (jid,)).fetchone()
+        return _row_to_journal(row)
 
 
 @router.post("/{journal_id}/transcribe", response_model=UserJournalOut)
@@ -193,8 +198,8 @@ def transcribe_journal(journal_id: str) -> UserJournalOut:
                 journal_id,
             ),
         )
-        updated = conn.execute("SELECT * FROM user_journals WHERE id = ?", (journal_id,)).fetchone()
-        return _row_to_journal(conn, updated)
+        updated = conn.execute(f"{_JOURNAL_JOIN_SQL} WHERE j.id = ?", (journal_id,)).fetchone()
+        return _row_to_journal(updated)
 
 
 @router.get("/{journal_id}/audio")
@@ -215,18 +220,18 @@ def get_journal_audio(journal_id: str) -> FileResponse:
 def update_journal(journal_id: str, payload: UserJournalUpdateIn) -> UserJournalOut:
     updates = payload.model_dump(exclude_unset=True)
     with get_db() as conn:
-        row = conn.execute("SELECT * FROM user_journals WHERE id = ?", (journal_id,)).fetchone()
+        row = conn.execute(f"{_JOURNAL_JOIN_SQL} WHERE j.id = ?", (journal_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Journal entry not found.")
         if not updates:
-            return _row_to_journal(conn, row)
+            return _row_to_journal(row)
         sets = [f"{k} = ?" for k in updates.keys()]
         params = list(updates.values())
         sets.append("updated_at = ?")
         params.extend([_now_iso(), journal_id])
         conn.execute(f"UPDATE user_journals SET {', '.join(sets)} WHERE id = ?", params)
-        updated = conn.execute("SELECT * FROM user_journals WHERE id = ?", (journal_id,)).fetchone()
-        return _row_to_journal(conn, updated)
+        updated = conn.execute(f"{_JOURNAL_JOIN_SQL} WHERE j.id = ?", (journal_id,)).fetchone()
+        return _row_to_journal(updated)
 
 
 @router.delete("/{journal_id}")

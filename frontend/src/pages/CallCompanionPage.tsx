@@ -89,26 +89,46 @@ export function CallCompanionPage() {
   }
 
   const handleToggleFavorite = async (prompt: CallPrompt) => {
-    const updated = await updateCallPrompt(prompt.id, { is_favorite: !prompt.is_favorite })
-    setPrompts((prev) => prev.map((p) => (p.id === prompt.id ? updated : p)))
+    setError('')
+    try {
+      const updated = await updateCallPrompt(prompt.id, { is_favorite: !prompt.is_favorite })
+      setPrompts((prev) => prev.map((p) => (p.id === prompt.id ? updated : p)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update prompt favorite.')
+    }
   }
 
   const handleToggleDiscussed = async (prompt: CallPrompt) => {
-    const updated = await updateCallPrompt(prompt.id, { is_discussed: !prompt.is_discussed })
-    setPrompts((prev) => prev.map((p) => (p.id === prompt.id ? updated : p)))
+    setError('')
+    try {
+      const updated = await updateCallPrompt(prompt.id, { is_discussed: !prompt.is_discussed })
+      setPrompts((prev) => prev.map((p) => (p.id === prompt.id ? updated : p)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update discussed status.')
+    }
   }
 
   const handleSaveNote = async (promptId: string, note: string, reminder: string) => {
-    const updated = await updateCallPrompt(promptId, {
-      personal_notes: note,
-      reminder_at: reminder,
-    })
-    setPrompts((prev) => prev.map((p) => (p.id === promptId ? updated : p)))
+    setError('')
+    try {
+      const updated = await updateCallPrompt(promptId, {
+        personal_notes: note,
+        reminder_at: reminder,
+      })
+      setPrompts((prev) => prev.map((p) => (p.id === promptId ? updated : p)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save prompt note.')
+    }
   }
 
   const handleDeletePrompt = async (promptId: string) => {
-    await deleteCallPrompt(promptId)
-    setPrompts((prev) => prev.filter((p) => p.id !== promptId))
+    setError('')
+    try {
+      await deleteCallPrompt(promptId)
+      setPrompts((prev) => prev.filter((p) => p.id !== promptId))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete prompt.')
+    }
   }
 
   const handleCreateCallLog = async (e: React.FormEvent) => {

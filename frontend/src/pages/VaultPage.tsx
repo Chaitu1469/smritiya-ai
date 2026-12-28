@@ -1,6 +1,18 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Camera, Clock, Download, FileAudio, HeartHandshake, List, Mic, Trash2, Upload } from 'lucide-react'
+import {
+  Camera,
+  Clock,
+  Download,
+  FileAudio,
+  HeartHandshake,
+  List,
+  Mic,
+  Pencil,
+  Star,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import {
   createJournal,
   deleteJournal,
@@ -11,6 +23,8 @@ import {
   fetchMemories,
   fetchMemoryAssets,
   transcribeJournal,
+  updateJournal,
+  updateMemory,
   uploadMemoryAsset,
 } from '../lib/api'
 import { formatDuration } from '../lib/audioRecorder'
@@ -38,6 +52,7 @@ export function VaultPage() {
   const [query, setQuery] = useState(initialQ)
   const [languageFilter, setLanguageFilter] = useState('all')
   const [topicFilter, setTopicFilter] = useState('all')
+  const [favoriteOnly, setFavoriteOnly] = useState(false)
   const [viewMode, setViewMode] = useState<'index' | 'timeline'>('index')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -67,46 +82,63 @@ export function VaultPage() {
   const [jFile, setJFile] = useState<File | null>(null)
   const [jDateFilter, setJDateFilter] = useState('')
   const [savingJournal, setSavingJournal] = useState(false)
+  const [transcribingJournalId, setTranscribingJournalId] = useState('')
+  const [editingJournalId, setEditingJournalId] = useState('')
+  const [editJournalTitle, setEditJournalTitle] = useState('')
+  const [editJournalNotes, setEditJournalNotes] = useState('')
 
   useEffect(() => {
     const paramQ = searchParams.get('q') || ''
     if (paramQ !== query) setQuery(paramQ)
   }, [searchParams])
 
-  const loadVaultData = async () => {
+  const loadVaultData = async (signal?: AbortSignal) => {
     setLoading(true)
     setError('')
     try {
       const [comps, mems, asList, jList] = await Promise.all([
-        fetchCompanions(true),
-        fetchMemories({
-          q: query.trim() || undefined,
-          language: languageFilter,
-          topic: topicFilter,
-        }),
-        fetchMemoryAssets({ q: query.trim() || undefined }),
-        fetchJournals({
-          q: query.trim() || undefined,
-          date_prefix: jDateFilter.trim() || undefined,
-        }),
+        fetchCompanions(true, signal),
+        fetchMemories(
+          {
+            q: query.trim() || undefined,
+            language: languageFilter,
+            topic: topicFilter,
+            favorite: favoriteOnly || undefined,
+          },
+          signal,
+        ),
+        fetchMemoryAssets({ q: query.trim() || undefined }, signal),
+        fetchJournals(
+          {
+            q: query.trim() || undefined,
+            date_prefix: jDateFilter.trim() || undefined,
+          },
+          signal,
+        ),
       ])
+      if (signal?.aborted) return
       setCompanions(comps)
       setMemories(mems)
       setAssets(asList)
       setJournals(jList)
     } catch (err) {
+      if (signal?.aborted) return
       setError(err instanceof Error ? err.message : 'Unable to load archive.')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }
 
   useEffect(() => {
+    const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      void loadVaultData()
+      void loadVaultData(controller.signal)
     }, 180)
-    return () => window.clearTimeout(timer)
-  }, [query, languageFilter, topicFilter, jDateFilter])
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [query, languageFilter, topicFilter, favoriteOnly, jDateFilter])
 
   const handleUploadPhotoAsset = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -170,6 +202,34 @@ export function VaultPage() {
     memories.forEach((m) => m.topics.forEach((t) => set.add(t)))
     return Array.from(set).sort()
   }, [memories])
+
+  const handleToggleMemoryFavorite = async (mem: Memory) => {
+    setError('')
+    try {
+      const updated = await updateMemory(mem.id, { is_favorite: !mem.is_favorite })
+      setMemories((prev) => {
+        const next = prev.map((item) => (item.id === mem.id ? updated : item))
+        return favoriteOnly ? next.filter((item) => item.is_favorite) : next
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update favorite status.')
+    }
+  }
+
+  const handleSaveJournalEdit = async (e: React.FormEvent, journalId: string) => {
+    e.preventDefault()
+    setError('')
+    try {
+      const updated = await updateJournal(journalId, {
+        title: editJournalTitle.trim(),
+        reflection_notes: editJournalNotes.trim(),
+      })
+      setJournals((prev) => prev.map((item) => (item.id === journalId ? updated : item)))
+      setEditingJournalId('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update journal reflection.')
+    }
+  }
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return
@@ -289,6 +349,14 @@ export function VaultPage() {
                     ))}
                   </select>
                 )}
+                <label className="inline-flex items-center gap-1.5 font-sans text-xs text-[#77786E]">
+                  <input
+                    type="checkbox"
+                    checked={favoriteOnly}
+                    onChange={(e) => setFavoriteOnly(e.target.checked)}
+                  />
+                  Favorites
+                </label>
               </>
             )}
           </div>
@@ -380,6 +448,19 @@ export function VaultPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={mem.is_favorite}
+                          onClick={() => void handleToggleMemoryFavorite(mem)}
+                          aria-label={mem.is_favorite ? `Remove ${mem.title} from favorites` : `Mark ${mem.title} as favorite`}
+                          className={`rounded-lg p-1.5 ${
+                            mem.is_favorite
+                              ? 'text-[#755F3A]'
+                              : 'text-[#77786E] hover:text-[#292D28]'
+                          }`}
+                        >
+                          <Star className={`h-4 w-4 ${mem.is_favorite ? 'fill-current' : ''}`} aria-hidden="true" />
+                        </button>
                         <Link to={`/memories/${mem.id}`} className="btn-secondary px-3 py-1.5 text-xs">
                           Read memory
                         </Link>
@@ -631,54 +712,117 @@ export function VaultPage() {
                 <div className="paper-sheet divide-y divide-[#D9D5CA]">
                   {journals.map((j) => (
                     <article key={j.id} className="space-y-3 p-6">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-editorial text-xl text-[#292D28]">{j.title}</h3>
-                          <p className="font-sans text-xs text-[#77786E]">
-                            {[j.companion_name, new Date(j.created_at).toLocaleDateString()]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget({ kind: 'journal', item: j })}
-                          aria-label={`Delete ${j.title}`}
-                          className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                      {j.reflection_notes && (
-                        <p className="font-sans text-sm leading-relaxed text-[#292D28]">{j.reflection_notes}</p>
-                      )}
-                      {j.transcript && (
-                        <p className="stone-panel p-3 font-sans text-xs text-[#292D28]">
-                          Transcript: {j.transcript}
-                        </p>
-                      )}
-                      {j.audio_url && (
-                        <div className="space-y-2">
-                          <AudioWaveformPlayer
-                            src={j.audio_url}
-                            title="Journal audio note"
-                            providerLabel={j.audio_filename}
+                      {editingJournalId === j.id ? (
+                        <form onSubmit={(e) => void handleSaveJournalEdit(e, j.id)} className="space-y-3">
+                          <input
+                            type="text"
+                            value={editJournalTitle}
+                            onChange={(e) => setEditJournalTitle(e.target.value)}
+                            aria-label="Edit journal title"
+                            className="input-field"
+                            required
                           />
-                          {j.transcription_status !== 'completed' && (
+                          <textarea
+                            rows={3}
+                            value={editJournalNotes}
+                            onChange={(e) => setEditJournalNotes(e.target.value)}
+                            aria-label="Edit reflection notes"
+                            className="input-field"
+                          />
+                          <div className="flex justify-end gap-2">
                             <button
                               type="button"
-                              onClick={async () => {
-                                const updated = await transcribeJournal(j.id)
-                                setJournals((prev) =>
-                                  prev.map((item) => (item.id === j.id ? updated : item)),
-                                )
-                              }}
-                              className="btn-secondary px-3 py-1.5 text-xs"
+                              onClick={() => setEditingJournalId('')}
+                              className="btn-quiet text-xs"
                             >
-                              Transcribe with Saaras
+                              Cancel
                             </button>
+                            <button type="submit" className="btn-primary text-xs">
+                              Save reflection
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="font-editorial text-xl text-[#292D28]">{j.title}</h3>
+                              <p className="font-sans text-xs text-[#77786E]">
+                                {[j.companion_name, new Date(j.created_at).toLocaleDateString()]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingJournalId(j.id)
+                                  setEditJournalTitle(j.title)
+                                  setEditJournalNotes(j.reflection_notes)
+                                }}
+                                aria-label={`Edit ${j.title}`}
+                                className="rounded p-1 text-[#77786E] hover:text-[#292D28]"
+                              >
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget({ kind: 'journal', item: j })}
+                                aria-label={`Delete ${j.title}`}
+                                className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                          {j.reflection_notes && (
+                            <p className="font-sans text-sm leading-relaxed text-[#292D28]">{j.reflection_notes}</p>
                           )}
-                        </div>
+                          {j.transcript && (
+                            <p className="stone-panel p-3 font-sans text-xs text-[#292D28]">
+                              Transcript: {j.transcript}
+                            </p>
+                          )}
+                          {j.audio_url && (
+                            <div className="space-y-2">
+                              <AudioWaveformPlayer
+                                src={j.audio_url}
+                                title="Journal audio note"
+                                providerLabel={j.audio_filename}
+                              />
+                              {j.transcription_status !== 'completed' && (
+                                <button
+                                  type="button"
+                                  disabled={transcribingJournalId === j.id}
+                                  onClick={async () => {
+                                    setTranscribingJournalId(j.id)
+                                    setError('')
+                                    try {
+                                      const updated = await transcribeJournal(j.id)
+                                      setJournals((prev) =>
+                                        prev.map((item) => (item.id === j.id ? updated : item)),
+                                      )
+                                    } catch (err) {
+                                      setError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Could not transcribe journal voice note.',
+                                      )
+                                    } finally {
+                                      setTranscribingJournalId('')
+                                    }
+                                  }}
+                                  className="btn-secondary px-3 py-1.5 text-xs"
+                                >
+                                  {transcribingJournalId === j.id
+                                    ? 'Transcribing...'
+                                    : 'Transcribe with Saaras'}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
                     </article>
                   ))}

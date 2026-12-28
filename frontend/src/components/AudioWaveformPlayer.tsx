@@ -11,6 +11,82 @@ interface AudioWaveformPlayerProps {
 }
 
 const NEUTRAL_BARS = Array(28).fill(0.22)
+const PEAK_CACHE = new Map<string, number[]>()
+let sharedDecodeQueue: Promise<void> = Promise.resolve()
+
+async function decodePeaksQueued(src: string, signal: AbortSignal): Promise<number[] | null> {
+  const cached = PEAK_CACHE.get(src)
+  if (cached) return cached
+
+  return new Promise<number[] | null>((resolve) => {
+    sharedDecodeQueue = sharedDecodeQueue
+      .then(async () => {
+        if (signal.aborted) {
+          resolve(null)
+          return
+        }
+        const hit = PEAK_CACHE.get(src)
+        if (hit) {
+          resolve(hit)
+          return
+        }
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!AudioCtx) {
+          resolve(null)
+          return
+        }
+        const res = await fetch(src, { signal })
+        if (!res.ok) {
+          resolve(null)
+          return
+        }
+        const lenHeader = Number(res.headers.get('content-length') || 0)
+        if (lenHeader > 10 * 1024 * 1024) {
+          resolve(null)
+          return
+        }
+        const buf = await res.arrayBuffer()
+        if (signal.aborted) {
+          resolve(null)
+          return
+        }
+        const ctx = new AudioCtx()
+        try {
+          const decoded = await ctx.decodeAudioData(buf)
+          const data = decoded.getChannelData(0)
+          const barCount = 28
+          const blockSize = Math.max(1, Math.floor(data.length / barCount))
+          const peaks: number[] = []
+          for (let i = 0; i < barCount; i++) {
+            let maxVal = 0
+            const start = i * blockSize
+            for (
+              let j = 0;
+              j < blockSize && start + j < data.length;
+              j += Math.max(1, Math.floor(blockSize / 40))
+            ) {
+              const amp = Math.abs(data[start + j])
+              if (amp > maxVal) maxVal = amp
+            }
+            peaks.push(Math.max(0.14, Math.min(1, maxVal * 1.35)))
+          }
+          if (PEAK_CACHE.size >= 80) {
+            const firstKey = PEAK_CACHE.keys().next().value
+            if (firstKey) PEAK_CACHE.delete(firstKey)
+          }
+          PEAK_CACHE.set(src, peaks)
+          resolve(peaks)
+        } finally {
+          void ctx.close().catch(() => {})
+        }
+      })
+      .catch(() => {
+        resolve(null)
+      })
+  })
+}
 
 export function AudioWaveformPlayer({
   src,
@@ -19,58 +95,55 @@ export function AudioWaveformPlayer({
   providerLabel,
   downloadFilename,
 }: AudioWaveformPlayerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [bars, setBars] = useState<number[]>(NEUTRAL_BARS)
+  const [bars, setBars] = useState<number[]>(() => PEAK_CACHE.get(src) ?? NEUTRAL_BARS)
   const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     setLoadError('')
     setIsPlaying(false)
     setCurrentTime(0)
+    const cached = PEAK_CACHE.get(src)
+    if (cached) {
+      setBars(cached)
+      return () => controller.abort()
+    }
     setBars(NEUTRAL_BARS)
 
-    async function computeRealPeaks() {
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-        if (!AudioCtx) return
-        const res = await fetch(src)
-        if (!res.ok) return
-        const buf = await res.arrayBuffer()
-        const ctx = new AudioCtx()
-        const decoded = await ctx.decodeAudioData(buf)
-        const data = decoded.getChannelData(0)
-        const barCount = 28
-        const blockSize = Math.max(1, Math.floor(data.length / barCount))
-        const peaks: number[] = []
-        for (let i = 0; i < barCount; i++) {
-          let maxVal = 0
-          const start = i * blockSize
-          for (
-            let j = 0;
-            j < blockSize && start + j < data.length;
-            j += Math.max(1, Math.floor(blockSize / 40))
-          ) {
-            const amp = Math.abs(data[start + j])
-            if (amp > maxVal) maxVal = amp
-          }
-          peaks.push(Math.max(0.14, Math.min(1, maxVal * 1.35)))
+    const startDecode = () => {
+      void decodePeaksQueued(src, controller.signal).then((peaks) => {
+        if (!controller.signal.aborted && peaks) {
+          setBars(peaks)
         }
-        if (!cancelled) setBars(peaks)
-        void ctx.close()
-      } catch {
-        // Leave uniform neutral baseline when stream header isn't decodable
+      })
+    }
+
+    const el = containerRef.current
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            obs.disconnect()
+            startDecode()
+          }
+        },
+        { rootMargin: '180px' },
+      )
+      obs.observe(el)
+      return () => {
+        controller.abort()
+        obs.disconnect()
       }
     }
 
-    void computeRealPeaks()
+    startDecode()
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [src])
 
@@ -119,7 +192,7 @@ export function AudioWaveformPlayer({
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0
 
   return (
-    <div className="rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] p-4 shadow-subtle">
+    <div ref={containerRef} className="rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] p-4 shadow-subtle">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isAiGenerated ? (

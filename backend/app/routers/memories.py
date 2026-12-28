@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from ..config import get_settings
-from ..database import get_db, record_audit_event, sync_fts_indexes
+from ..database import delete_memory_fts, get_db, record_audit_event, sync_memory_fts
 from ..models import MemoryOut, MemoryUpdateIn, StoryChapter
 from ..services.saaras_service import transcribe_audio_with_saaras
 from ..services.sarvam_client import SarvamServiceError
@@ -92,44 +92,42 @@ def list_memories(
     companion_id: Optional[str] = Query(default=None),
     favorite: Optional[bool] = Query(default=None),
 ) -> list[MemoryOut]:
+    clauses: list[str] = []
+    params: list[object] = []
+
+    if companion_id and companion_id != "all":
+        clauses.append("companion_id = ?")
+        params.append(companion_id)
+    if favorite is True:
+        clauses.append("COALESCE(is_favorite, 0) = 1")
+    if language and language != "all":
+        clauses.append("(detected_language = ? OR spoken_language = ?)")
+        params.extend([language, language])
+    if family_member and family_member != "all":
+        clauses.append("LOWER(family_member_name) = LOWER(?)")
+        params.append(family_member.strip())
+    if q and q.strip():
+        needle = f"%{q.strip().lower()}%"
+        clauses.append(
+            "(lower(title) LIKE ? OR lower(family_member_name) LIKE ? OR lower(short_summary) LIKE ? "
+            "OR lower(COALESCE(NULLIF(edited_transcript, ''), transcript)) LIKE ? "
+            "OR lower(topics_json) LIKE ? OR lower(people_json) LIKE ?)"
+        )
+        params.extend([needle] * 6)
+
+    sql = "SELECT * FROM memories"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY created_at DESC"
+
     with get_db() as conn:
-        rows = conn.execute("SELECT * FROM memories ORDER BY created_at DESC").fetchall()
+        rows = conn.execute(sql, params).fetchall()
 
     memories = [_row_to_memory(r) for r in rows]
-
-    if q:
-        needle = q.strip().lower()
-        memories = [
-            m
-            for m in memories
-            if needle in m.title.lower()
-            or needle in m.family_member_name.lower()
-            or needle in m.short_summary.lower()
-            or needle in (m.edited_transcript or m.transcript).lower()
-            or any(needle in t.lower() for t in m.topics)
-            or any(needle in p.lower() for p in m.people)
-        ]
-
-    if language and language != "all":
-        memories = [
-            m
-            for m in memories
-            if m.detected_language == language or m.spoken_language == language
-        ]
 
     if topic and topic != "all":
         t_low = topic.strip().lower()
         memories = [m for m in memories if any(t.lower() == t_low for t in m.topics)]
-
-    if family_member and family_member != "all":
-        f_low = family_member.strip().lower()
-        memories = [m for m in memories if m.family_member_name.lower() == f_low]
-
-    if companion_id and companion_id != "all":
-        memories = [m for m in memories if m.companion_id == companion_id]
-
-    if favorite is True:
-        memories = [m for m in memories if m.is_favorite]
 
     return memories
 
@@ -203,7 +201,7 @@ async def create_memory(
                 now,
             ),
         )
-        sync_fts_indexes(conn)
+        sync_memory_fts(conn, memory_id)
         record_audit_event(
             conn,
             "memory_uploaded",
@@ -269,7 +267,7 @@ def update_memory(memory_id: str, payload: MemoryUpdateIn) -> MemoryOut:
     with get_db() as conn:
         _get_memory_row_or_404(conn, memory_id)
         conn.execute(f"UPDATE memories SET {assignments} WHERE id = ?", values)
-        sync_fts_indexes(conn)
+        sync_memory_fts(conn, memory_id)
         row = _get_memory_row_or_404(conn, memory_id)
     return _row_to_memory(row)
 
@@ -284,7 +282,7 @@ def delete_memory(memory_id: str) -> dict[str, object]:
         ).fetchall()
         original_path = row["original_audio_path"]
         conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
-        sync_fts_indexes(conn)
+        delete_memory_fts(conn, memory_id)
         record_audit_event(conn, "memory_deleted", "memory", memory_id, detail=row["title"])
 
     safe_unlink(original_path)
@@ -354,8 +352,7 @@ def transcribe_memory(
             """,
             (transcript_text, next_edited, detected_lang, now, memory_id),
         )
-        sync_fts_indexes(conn)
-        sync_fts_indexes(conn)
+        sync_memory_fts(conn, memory_id)
         row = _get_memory_row_or_404(conn, memory_id)
 
     return _row_to_memory(row)
@@ -464,7 +461,7 @@ def analyze_memory(memory_id: str) -> MemoryOut:
                     ),
                 )
 
-        sync_fts_indexes(conn)
+        sync_memory_fts(conn, memory_id)
         row = _get_memory_row_or_404(conn, memory_id)
 
     return _row_to_memory(row)

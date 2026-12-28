@@ -404,6 +404,61 @@ def sync_fts_indexes(conn: sqlite3.Connection) -> None:
         )
 
 
+def sync_fact_fts(conn: sqlite3.Connection, fact_id: str) -> None:
+    """Incrementally upsert or remove a single companion_fact in FTS5."""
+    if not has_fts5(conn):
+        return
+    conn.execute("DELETE FROM companion_facts_fts WHERE fact_id = ?", (fact_id,))
+    r = conn.execute(
+        "SELECT id, companion_id, title, content, category, important_date FROM companion_facts WHERE id = ?",
+        (fact_id,),
+    ).fetchone()
+    if r:
+        conn.execute(
+            "INSERT INTO companion_facts_fts (fact_id, companion_id, title, content, category, important_date) VALUES (?, ?, ?, ?, ?, ?)",
+            (r[0], r[1], r[2], r[3], r[4], r[5]),
+        )
+
+
+def delete_fact_fts(conn: sqlite3.Connection, fact_id: str) -> None:
+    if has_fts5(conn):
+        conn.execute("DELETE FROM companion_facts_fts WHERE fact_id = ?", (fact_id,))
+
+
+def sync_memory_fts(conn: sqlite3.Connection, memory_id: str) -> None:
+    """Incrementally upsert a single audio memory in FTS5."""
+    if not has_fts5(conn):
+        return
+    conn.execute("DELETE FROM memories_fts WHERE memory_id = ?", (memory_id,))
+    r = conn.execute(
+        "SELECT id, COALESCE(companion_id, ''), title, edited_transcript, transcript, short_summary, topics_json FROM memories WHERE id = ?",
+        (memory_id,),
+    ).fetchone()
+    if r:
+        txt = (r[3] or r[4] or "").strip()
+        try:
+            topics = " ".join(str(x) for x in json.loads(r[6] or "[]"))
+        except Exception:
+            topics = ""
+        conn.execute(
+            "INSERT INTO memories_fts (memory_id, companion_id, title, transcript_text, short_summary, topics) VALUES (?, ?, ?, ?, ?, ?)",
+            (r[0], r[1], r[2], txt, r[5] or "", topics),
+        )
+
+
+def delete_memory_fts(conn: sqlite3.Connection, memory_id: str) -> None:
+    if has_fts5(conn):
+        conn.execute("DELETE FROM memories_fts WHERE memory_id = ?", (memory_id,))
+
+
+def delete_companion_fts(conn: sqlite3.Connection, companion_id: str) -> None:
+    """Remove FTS entries belonging to a deleted companion and re-detach orphaned memories."""
+    if not has_fts5(conn):
+        return
+    conn.execute("DELETE FROM companion_facts_fts WHERE companion_id = ?", (companion_id,))
+    conn.execute("DELETE FROM memories_fts WHERE companion_id = ?", (companion_id,))
+
+
 def record_audit_event(
     conn: sqlite3.Connection,
     event_type: str,
@@ -429,7 +484,10 @@ def record_audit_event(
 def init_db(db_path: Path | None = None) -> None:
     target = db_path or get_settings().db_path
     target.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(str(target)) as conn:
+    with sqlite3.connect(str(target), timeout=10.0) as conn:
+        conn.execute("PRAGMA journal_mode = WAL;")
+        conn.execute("PRAGMA synchronous = NORMAL;")
+        conn.execute("PRAGMA busy_timeout = 5000;")
         conn.executescript(SCHEMA_SQL)
         # Non-destructive upgrades for pre-existing local SQLite databases
         _ensure_column(conn, "memories", "companion_id", "TEXT")
@@ -496,6 +554,10 @@ def init_db(db_path: Path | None = None) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_journals_companion ON user_journals(companion_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_health_service ON service_health_checks(service_key);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_facts_comp_fav_created ON companion_facts(companion_id, is_favorite DESC, created_at DESC);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_mem_comp_fav_created ON memories(companion_id, is_favorite DESC, created_at DESC);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_vp_status ON voice_profiles(status, created_at DESC);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_contrib_status ON memory_contributions(status, created_at DESC);")
 
         # Default app settings
         now = datetime.now(timezone.utc).isoformat()
@@ -517,9 +579,10 @@ def init_db(db_path: Path | None = None) -> None:
 @contextmanager
 def get_db(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
     target = db_path or get_settings().db_path
-    conn = sqlite3.connect(str(target), check_same_thread=False)
+    conn = sqlite3.connect(str(target), timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
     try:
         yield conn
         conn.commit()

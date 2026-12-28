@@ -6,7 +6,13 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
-from ..database import get_db, record_audit_event, sync_fts_indexes
+from ..database import (
+    delete_companion_fts,
+    delete_fact_fts,
+    get_db,
+    record_audit_event,
+    sync_fact_fts,
+)
 from ..models import (
     CompanionFactCreateIn,
     CompanionFactOut,
@@ -23,29 +29,21 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _row_to_companion(conn, row) -> CompanionOut:
+_COMPANION_SELECT_SQL = """
+    SELECT
+        c.*,
+        COALESCE(vp.status, 'none') AS joined_voice_status,
+        COALESCE(vp.sarvam_voice_id, '') AS joined_sarvam_voice_id,
+        (SELECT COUNT(*) FROM companion_facts cf WHERE cf.companion_id = c.id) AS joined_fact_count,
+        (SELECT COUNT(*) FROM memories m WHERE m.companion_id = c.id) AS joined_audio_count,
+        (SELECT COUNT(*) FROM conversations cv WHERE cv.companion_id = c.id) AS joined_conv_count
+    FROM companions c
+    LEFT JOIN voice_profiles vp ON vp.id = c.voice_profile_id
+"""
+
+
+def _joined_row_to_companion(row) -> CompanionOut:
     cid = row["id"]
-    vp_id = row["voice_profile_id"]
-    voice_status = "none"
-    sarvam_voice_id = ""
-    if vp_id:
-        vp = conn.execute(
-            "SELECT status, sarvam_voice_id FROM voice_profiles WHERE id = ?", (vp_id,)
-        ).fetchone()
-        if vp:
-            voice_status = vp["status"]
-            sarvam_voice_id = vp["sarvam_voice_id"]
-
-    fact_count = conn.execute(
-        "SELECT COUNT(*) FROM companion_facts WHERE companion_id = ?", (cid,)
-    ).fetchone()[0]
-    audio_count = conn.execute(
-        "SELECT COUNT(*) FROM memories WHERE companion_id = ?", (cid,)
-    ).fetchone()[0]
-    conv_count = conn.execute(
-        "SELECT COUNT(*) FROM conversations WHERE companion_id = ?", (cid,)
-    ).fetchone()[0]
-
     return CompanionOut(
         id=cid,
         name=row["name"],
@@ -58,11 +56,11 @@ def _row_to_companion(conn, row) -> CompanionOut:
         life_notes=row["life_notes"],
         is_deceased=bool(row["is_deceased"]),
         is_legacy_self=bool(row["is_legacy_self"]),
-        voice_profile_id=vp_id,
+        voice_profile_id=row["voice_profile_id"],
         voice_mode=row["voice_mode"],
         bulbul_speaker=row["bulbul_speaker"],
-        voice_status=voice_status,
-        sarvam_voice_id=sarvam_voice_id,
+        voice_status=row["joined_voice_status"],
+        sarvam_voice_id=row["joined_sarvam_voice_id"],
         consent_authorizer_name=row["consent_authorizer_name"],
         consent_authorizer_relation=row["consent_authorizer_relation"],
         consent_scope=row["consent_scope"],
@@ -70,12 +68,17 @@ def _row_to_companion(conn, row) -> CompanionOut:
         consent_evidence_note=row["consent_evidence_note"],
         access_rule=row["access_rule"],
         is_archived=bool(row["is_archived"]) if "is_archived" in row.keys() else False,
-        memory_count=int(fact_count) + int(audio_count),
-        conversation_count=int(conv_count),
+        memory_count=int(row["joined_fact_count"] or 0) + int(row["joined_audio_count"] or 0),
+        conversation_count=int(row["joined_conv_count"] or 0),
         last_conversation_at=row["last_conversation_at"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+def _fetch_companion_out(conn, companion_id: str) -> CompanionOut:
+    row = conn.execute(f"{_COMPANION_SELECT_SQL} WHERE c.id = ?", (companion_id,)).fetchone()
+    return _joined_row_to_companion(row)
 
 
 def _row_to_fact(row) -> CompanionFactOut:
@@ -108,13 +111,13 @@ def list_companions(include_archived: bool = False) -> list[CompanionOut]:
     with get_db() as conn:
         if include_archived:
             rows = conn.execute(
-                "SELECT * FROM companions ORDER BY is_archived ASC, COALESCE(NULLIF(last_conversation_at, ''), updated_at) DESC"
+                f"{_COMPANION_SELECT_SQL} ORDER BY c.is_archived ASC, COALESCE(NULLIF(c.last_conversation_at, ''), c.updated_at) DESC"
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT * FROM companions WHERE COALESCE(is_archived, 0) = 0 ORDER BY COALESCE(NULLIF(last_conversation_at, ''), updated_at) DESC"
+                f"{_COMPANION_SELECT_SQL} WHERE COALESCE(c.is_archived, 0) = 0 ORDER BY COALESCE(NULLIF(c.last_conversation_at, ''), c.updated_at) DESC"
             ).fetchall()
-        return [_row_to_companion(conn, r) for r in rows]
+        return [_joined_row_to_companion(r) for r in rows]
 
 
 @router.post("", response_model=CompanionOut, status_code=201)
@@ -234,17 +237,16 @@ async def create_companion(
             actor=authorizer,
             detail=f"Created companion '{clean_name}' (voice_mode={voice_mode}, deceased={is_deceased})",
         )
-        row = conn.execute("SELECT * FROM companions WHERE id = ?", (cid,)).fetchone()
-        return _row_to_companion(conn, row)
+        return _fetch_companion_out(conn, cid)
 
 
 @router.get("/{companion_id}", response_model=CompanionOut)
 def get_companion(companion_id: str) -> CompanionOut:
     with get_db() as conn:
-        row = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        row = conn.execute(f"{_COMPANION_SELECT_SQL} WHERE c.id = ?", (companion_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Companion not found.")
-        return _row_to_companion(conn, row)
+        return _joined_row_to_companion(row)
 
 
 @router.patch("/{companion_id}", response_model=CompanionOut)
@@ -255,7 +257,7 @@ def update_companion(companion_id: str, payload: CompanionUpdateIn) -> Companion
         if not row:
             raise HTTPException(status_code=404, detail="Companion not found.")
         if not updates:
-            return _row_to_companion(conn, row)
+            return _fetch_companion_out(conn, companion_id)
 
         if "name" in updates or "relationship" in updates:
             next_name = str(updates.get("name", row["name"])).strip()
@@ -307,8 +309,7 @@ def update_companion(companion_id: str, payload: CompanionUpdateIn) -> Companion
                 "UPDATE voice_profiles SET companion_id = ? WHERE id = ?",
                 (companion_id, updates["voice_profile_id"]),
             )
-        updated = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
-        return _row_to_companion(conn, updated)
+        return _fetch_companion_out(conn, companion_id)
 
 
 @router.put("/{companion_id}/photo", response_model=CompanionOut)
@@ -333,8 +334,7 @@ async def upload_companion_photo(
             "UPDATE companions SET photo_path = ?, photo_filename = ?, updated_at = ? WHERE id = ?",
             (str(saved), safe_name, _now_iso(), companion_id),
         )
-        updated = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
-        return _row_to_companion(conn, updated)
+        return _fetch_companion_out(conn, companion_id)
 
 
 @router.get("/{companion_id}/photo")
@@ -369,7 +369,7 @@ def delete_companion(companion_id: str) -> dict[str, object]:
             (companion_id,),
         ).fetchall()
         conn.execute("DELETE FROM companions WHERE id = ?", (companion_id,))
-        sync_fts_indexes(conn)
+        delete_companion_fts(conn, companion_id)
         record_audit_event(
             conn,
             "companion_deleted",
@@ -437,7 +437,7 @@ def create_companion_fact(companion_id: str, payload: CompanionFactCreateIn) -> 
                 now,
             ),
         )
-        sync_fts_indexes(conn)
+        sync_fact_fts(conn, fact_id)
         row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
     return _row_to_fact(row)
 
@@ -488,7 +488,7 @@ async def create_companion_fact_with_photo(
                 now,
             ),
         )
-        sync_fts_indexes(conn)
+        sync_fact_fts(conn, fact_id)
         row = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
     return _row_to_fact(row)
 
@@ -538,7 +538,7 @@ def update_companion_fact(
             f"UPDATE companion_facts SET {', '.join(sets)} WHERE id = ? AND companion_id = ?",
             params,
         )
-        sync_fts_indexes(conn)
+        sync_fact_fts(conn, fact_id)
         updated = conn.execute("SELECT * FROM companion_facts WHERE id = ?", (fact_id,)).fetchone()
     return _row_to_fact(updated)
 
@@ -557,5 +557,5 @@ def delete_companion_fact(companion_id: str, fact_id: str) -> dict[str, object]:
             "DELETE FROM companion_facts WHERE id = ? AND companion_id = ?",
             (fact_id, companion_id),
         )
-        sync_fts_indexes(conn)
+        delete_fact_fts(conn, fact_id)
     return {"deleted": True, "fact_id": fact_id}

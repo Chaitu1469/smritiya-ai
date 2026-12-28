@@ -33,33 +33,42 @@ export function ConversationsPage() {
   const [deleteId, setDeleteId] = useState('')
   const [deleting, setDeleting] = useState(false)
 
-  const loadList = async () => {
+  const loadList = async (signal?: AbortSignal) => {
     setLoading(true)
     setError('')
     try {
       const [comps, convs] = await Promise.all([
-        fetchCompanions(true),
-        fetchConversations({ companion_id: companionFilter, q: query.trim() || undefined }),
+        fetchCompanions(true, signal),
+        fetchConversations({ companion_id: companionFilter, q: query.trim() || undefined }, signal),
       ])
+      if (signal?.aborted) return
       setCompanions(comps)
       setConversations(convs)
 
       const targetId = initialSelected || convs[0]?.id
       if (targetId) {
         const detail = await fetchConversation(targetId).catch(() => null)
-        setSelectedDetail(detail)
+        if (!signal?.aborted) setSelectedDetail(detail)
       } else {
         setSelectedDetail(null)
       }
     } catch (err) {
+      if (signal?.aborted) return
       setError(err instanceof Error ? err.message : 'Unable to load conversation history.')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }
 
   useEffect(() => {
-    void loadList()
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void loadList(controller.signal)
+    }, 180)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [companionFilter, query])
 
   const handleSelectConversation = async (convId: string) => {
@@ -125,8 +134,8 @@ export function ConversationsPage() {
           }
         />
 
-        <div className="grid gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
-          <div className="md:col-span-7">
+        <div className="grid grid-cols-1 gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
+          <div className="min-w-0 md:col-span-7">
             <SearchField
               value={query}
               onChange={setQuery}
@@ -134,12 +143,12 @@ export function ConversationsPage() {
               ariaLabel="Search conversation transcripts"
             />
           </div>
-          <div className="md:col-span-5">
+          <div className="min-w-0 md:col-span-5">
             <select
               value={companionFilter}
               onChange={(e) => setCompanionFilter(e.target.value)}
               aria-label="Filter by family person"
-              className="input-field"
+              className="input-field max-w-full"
             >
               <option value="all">All family profiles</option>
               {companions.map((c) => (
@@ -166,8 +175,8 @@ export function ConversationsPage() {
             }
           />
         ) : (
-          <div className="grid gap-8 lg:grid-cols-12">
-            <div className="paper-sheet divide-y divide-[#D9D5CA] lg:col-span-4">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="paper-sheet min-w-0 divide-y divide-[#D9D5CA] lg:col-span-4">
               {conversations.map((conv) => {
                 const selected = selectedDetail?.conversation.id === conv.id
                 return (
@@ -180,10 +189,10 @@ export function ConversationsPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-editorial text-xl text-[#292D28]">
+                      <span className="min-w-0 truncate font-editorial text-xl text-[#292D28]">
                         {conv.companion_name}
                       </span>
-                      <span className="font-sans text-xs tabular-nums text-[#77786E]">
+                      <span className="shrink-0 font-sans text-xs tabular-nums text-[#77786E]">
                         {Math.round(conv.duration_seconds)}s
                       </span>
                     </div>
@@ -196,12 +205,12 @@ export function ConversationsPage() {
               })}
             </div>
 
-            <div className="lg:col-span-8">
+            <div className="min-w-0 lg:col-span-8">
               {selectedDetail ? (
-                <div className="paper-sheet space-y-6 p-6 sm:p-8">
+                <div className="paper-sheet min-w-0 space-y-6 p-6 sm:p-8">
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9D5CA] pb-4">
-                    <div>
-                      <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                    <div className="min-w-0">
+                      <h2 className="break-words font-editorial text-2xl font-normal text-[#292D28]">
                         {selectedDetail.conversation.companion_name}
                       </h2>
                       <p className="font-sans text-xs text-[#77786E]">
@@ -278,7 +287,7 @@ export function ConversationsPage() {
                               ))}
                           </div>
 
-                          <p className="font-sans text-sm leading-relaxed text-[#292D28]">{turn.text}</p>
+                          <p className="break-words font-sans text-sm leading-relaxed text-[#292D28]">{turn.text}</p>
 
                           {turn.audio_url && (
                             <AudioWaveformPlayer
