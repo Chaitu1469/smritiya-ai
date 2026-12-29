@@ -132,6 +132,8 @@ def health_check(verify: bool = False) -> dict[str, object]:
         "database_available": db_ok,
         "storage_available": storage_ok,
         "storage_ephemeral": settings.is_ephemeral_serverless,
+        "websocket_supported": not settings.is_ephemeral_serverless,
+        "transport_mode": "http_turns" if settings.is_ephemeral_serverless else "websocket_realtime",
         "sarvam_api_configured": settings.has_api_key,
         "sarvam_auth_state": auth_state,
         "sarvam_note": sarvam_note,

@@ -8,15 +8,15 @@ import {
   ImagePlus,
   Loader2,
   Mic,
-  Plus,
   Square,
   Trash2,
+  Volume2,
 } from 'lucide-react'
 import {
+  attachOptionalVoiceSample,
   createCompanion,
-  createCompanionFact,
-  createVoiceProfile,
-  registerVoiceProfile,
+  fetchStandardVoices,
+  previewStandardVoice,
 } from '../lib/api'
 import {
   formatBytes,
@@ -24,28 +24,15 @@ import {
   startWavRecorder,
   type ActiveRecorder,
 } from '../lib/audioRecorder'
+import { playWavThroughAudioContext } from '../lib/realtimeAudio'
 import { ALL_23_LANGUAGES, getLanguageLabel, getLanguageOption } from '../lib/languages'
-import type { VoiceProfile } from '../types'
+import type { StandardVoiceOption } from '../types'
+import { AudioLevelVisualizer } from '../components/AudioLevelVisualizer'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { PageHeader } from '../components/PageHeader'
 import { PersonIdentity } from '../components/PersonIdentity'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
-
-interface DraftMemory {
-  title: string
-  category: string
-  content: string
-  importantDate: string
-}
-
-interface QualityMetrics {
-  durationSec: number
-  sampleRate: number
-  rms: number
-  status: 'pass' | 'warning'
-  note: string
-}
 
 const RELATIONSHIP_OPTIONS = [
   'Grandfather',
@@ -61,52 +48,85 @@ const RELATIONSHIP_OPTIONS = [
 ]
 
 const WIZARD_STEPS = [
-  'Who is this?',
-  'Add their voice',
-  'Add memories',
-  'Language',
-  'Review & save',
+  'Details & photo',
+  'Optional voice',
+  'Voice preference',
+  'Preview voice',
+  'Save & finish',
 ]
+
+const VOICE_PREFERENCE_OPTIONS: Array<{
+  value: 'feminine' | 'masculine' | 'choose'
+  title: string
+  hint: string
+}> = [
+  {
+    value: 'feminine',
+    title: 'Feminine-sounding voice',
+    hint: 'Choose a warm feminine standard voice when a personal clone is not used.',
+  },
+  {
+    value: 'masculine',
+    title: 'Masculine-sounding voice',
+    hint: 'Choose a warm masculine standard voice when a personal clone is not used.',
+  },
+  {
+    value: 'choose',
+    title: 'Let me choose',
+    hint: 'Pick any compatible standard voice yourself on the next step.',
+  },
+]
+
+const NEUTRAL_CONSENT_COPY =
+  "I confirm that I have the necessary permission or authorization to create this private AI voice profile. I understand that generated speech is AI-generated and is not the person's original recording."
+
+interface LocalCheck {
+  durationSec: number
+  speechSec: number
+  rms: number
+  status: 'ready' | 'short' | 'silent' | 'warning'
+  message: string
+}
 
 export function CreateCompanionPage() {
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [error, setError] = useState('')
 
-  // Step 1 — Who is this?
+  // Step 1 — Name, relationship, optional photo
   const [name, setName] = useState('')
-  const [relationship, setRelationship] = useState('Grandmother')
+  const [relationship, setRelationship] = useState('Friend')
   const [birthYear, setBirthYear] = useState('')
   const [biography, setBiography] = useState('')
   const [isDeceased, setIsDeceased] = useState(false)
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState('')
 
-  // Step 2 — Add their voice
-  const [voiceMode, setVoiceMode] = useState<'cloned_voice' | 'bulbul_preset'>('cloned_voice')
+  // Step 2 — Optional voice sample
   const [sampleFile, setSampleFile] = useState<File | null>(null)
   const [samplePreviewUrl, setSamplePreviewUrl] = useState('')
-  const [quality, setQuality] = useState<QualityMetrics | null>(null)
-  const [validatingAudio, setValidatingAudio] = useState(false)
+  const [localCheck, setLocalCheck] = useState<LocalCheck | null>(null)
+  const [checkingAudio, setCheckingAudio] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
+  const [micLevel, setMicLevel] = useState(0)
   const [consentChecked, setConsentChecked] = useState(false)
   const [authorizerName, setAuthorizerName] = useState('')
-  const [voiceProfile, setVoiceProfile] = useState<VoiceProfile | null>(null)
-  const [registeringVoice, setRegisteringVoice] = useState(false)
-  const [voiceStatusNote, setVoiceStatusNote] = useState('')
   const recorderRef = useRef<ActiveRecorder | null>(null)
   const timerRef = useRef<number | null>(null)
 
-  // Step 3 — Add memories
-  const [draftMemories, setDraftMemories] = useState<DraftMemory[]>([])
-  const [memTitle, setMemTitle] = useState('')
-  const [memCategory, setMemCategory] = useState('story')
-  const [memDate, setMemDate] = useState('')
-  const [memContent, setMemContent] = useState('')
+  // Step 3 — Voice preference & language (never inferred from name/photo/relationship)
+  const [voicePreference, setVoicePreference] = useState<'feminine' | 'masculine' | 'choose'>('choose')
+  const [preferredLanguage, setPreferredLanguage] = useState('en-IN')
 
-  // Step 4 — Language
-  const [preferredLanguage, setPreferredLanguage] = useState('te-IN')
+  // Step 4 — Verified standard voice options & live preview
+  const [stdVoices, setStdVoices] = useState<StandardVoiceOption[]>([])
+  const [stdNote, setStdNote] = useState('')
+  const [stdNativeSupported, setStdNativeSupported] = useState(true)
+  const [selectedStdVoiceId, setSelectedStdVoiceId] = useState('')
+  const [loadingVoices, setLoadingVoices] = useState(false)
+  const [previewingId, setPreviewingId] = useState('')
+  const [previewNotice, setPreviewNotice] = useState('')
 
   // Step 5 — Save
   const [saving, setSaving] = useState(false)
@@ -120,104 +140,168 @@ export function CreateCompanionPage() {
     }
   }, [photoPreviewUrl, samplePreviewUrl])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoadingVoices(true)
+    fetchStandardVoices(preferredLanguage, voicePreference, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setStdVoices(res.voices || [])
+        setStdNote(res.note || '')
+        setStdNativeSupported(res.native_supported)
+        setSelectedStdVoiceId((prev) => {
+          if (prev && res.voices.some((v) => v.voice_id === prev && v.matches_preference !== false)) {
+            return prev
+          }
+          const matched = res.voices.find((v) => v.matches_preference) || res.voices[0]
+          return matched?.voice_id || ''
+        })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStdVoices([])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingVoices(false)
+      })
+    return () => controller.abort()
+  }, [preferredLanguage, voicePreference])
+
   const handlePhotoPick = (file: File | null) => {
     if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl)
     setPhotoFile(file)
     setPhotoPreviewUrl(file ? URL.createObjectURL(file) : '')
   }
 
+  // Genuine frame-level speech duration estimate in browser (never alters audio!)
   const inspectAudio = async (file: File) => {
-    setValidatingAudio(true)
-    setError('')
+    setCheckingAudio(true)
+    setLocalCheck(null)
     try {
+      if (file.size === 0) {
+        setLocalCheck({
+          durationSec: 0,
+          speechSec: 0,
+          rms: 0,
+          status: 'silent',
+          message: 'This file is empty. You can record again or continue with a standard voice.',
+        })
+        return
+      }
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!AudioCtx) {
-        setQuality({
+        setLocalCheck({
           durationSec: 0,
-          sampleRate: 0,
+          speechSec: 0,
           rms: 0,
           status: 'warning',
-          note: 'Audio selected. Quality will be checked when saving.',
+          message: 'Audio selected. Speech duration will be checked when saving.',
         })
         return
       }
       const ctx = new AudioCtx()
-      const decoded = await ctx.decodeAudioData(await file.arrayBuffer())
-      const data = decoded.getChannelData(0)
-      let sumSq = 0
-      const stepN = Math.max(1, Math.floor(data.length / 8000))
-      let count = 0
-      for (let i = 0; i < data.length; i += stepN) {
-        sumSq += data[i] * data[i]
-        count++
-      }
-      const rms = count > 0 ? Math.sqrt(sumSq / count) : 0
-      const dur = decoded.duration
-      const sr = decoded.sampleRate
-      await ctx.close()
+      try {
+        const decoded = await ctx.decodeAudioData(await file.arrayBuffer())
+        const data = decoded.getChannelData(0)
+        const sr = decoded.sampleRate
+        const dur = decoded.duration
+        const frameLen = Math.max(1, Math.floor(sr * 0.02))
+        const frameRms: number[] = []
+        let sumSqAll = 0
+        for (let start = 0; start < data.length; start += frameLen) {
+          const end = Math.min(data.length, start + frameLen)
+          let sq = 0
+          for (let i = start; i < end; i++) sq += data[i] * data[i]
+          sumSqAll += sq
+          frameRms.push(Math.sqrt(sq / Math.max(1, end - start)))
+        }
+        const rms = Math.sqrt(sumSqAll / Math.max(1, data.length))
+        const peakRms = frameRms.reduce((m, v) => (v > m ? v : m), 0)
 
-      if (dur < 5) {
-        setQuality({
-          durationSec: dur,
-          sampleRate: sr,
-          rms,
-          status: 'warning',
-          note: 'This recording is shorter than 5 seconds. Aim for 10 to 15 seconds of clear speaking.',
-        })
-      } else if (rms < 0.004) {
-        setQuality({
-          durationSec: dur,
-          sampleRate: sr,
-          rms,
-          status: 'warning',
-          note: 'This recording sounds very quiet. Try recording closer to the microphone.',
-        })
-      } else {
-        setQuality({
-          durationSec: dur,
-          sampleRate: sr,
-          rms,
-          status: 'pass',
-          note: `Clear recording ready (${dur.toFixed(1)} seconds).`,
-        })
+        if (peakRms < 0.008 || rms < 0.0025) {
+          setLocalCheck({
+            durationSec: dur,
+            speechSec: 0,
+            rms,
+            status: 'silent',
+            message: "We couldn't detect speech in this recording. You can retake it or continue with a standard voice.",
+          })
+          return
+        }
+
+        const sorted = [...frameRms].sort((a, b) => a - b)
+        const noiseFloor = sorted[Math.floor(sorted.length * 0.2)] || 0
+        const thresh = Math.max(0.012, Math.min(0.045, noiseFloor * 2.8))
+        let activeFrames = 0
+        for (let i = 0; i < frameRms.length; i++) {
+          if (frameRms[i] >= thresh) activeFrames++
+        }
+        const speechSec = activeFrames * 0.02
+
+        if (speechSec < 0.2) {
+          setLocalCheck({
+            durationSec: dur,
+            speechSec,
+            rms,
+            status: 'silent',
+            message: "We couldn't detect clear speech in this recording. You can continue with a standard voice.",
+          })
+        } else if (speechSec < 4.0) {
+          setLocalCheck({
+            durationSec: dur,
+            speechSec,
+            rms,
+            status: 'short',
+            message: `Recording saved (${dur.toFixed(1)}s clip, ~${speechSec.toFixed(1)}s speech). Too short for voice cloning, so we'll automatically use a standard voice — you can add a longer sample anytime.`,
+          })
+        } else {
+          setLocalCheck({
+            durationSec: dur,
+            speechSec,
+            rms,
+            status: 'ready',
+            message: `Great sample (~${speechSec.toFixed(1)}s of speech detected in a ${dur.toFixed(1)}s clip). Ready to try voice cloning when you save.`,
+          })
+        }
+      } finally {
+        await ctx.close().catch(() => {})
       }
     } catch {
-      setQuality({
+      setLocalCheck({
         durationSec: 0,
-        sampleRate: 0,
+        speechSec: 0,
         rms: 0,
         status: 'warning',
-        note: 'Could not preview audio waveform in this browser, but you can still save the file.',
+        message: 'Could not preview this audio file in your browser, so we will safely check it on save or use a standard voice.',
       })
     } finally {
-      setValidatingAudio(false)
+      setCheckingAudio(false)
     }
   }
 
   const attachVoiceFile = (file: File | null) => {
     if (samplePreviewUrl) URL.revokeObjectURL(samplePreviewUrl)
-    setVoiceProfile(null)
-    setVoiceStatusNote('')
     setSampleFile(file)
     setSamplePreviewUrl(file ? URL.createObjectURL(file) : '')
-    setQuality(null)
-    if (file) {
-      void inspectAudio(file)
-    }
+    setLocalCheck(null)
+    if (file) void inspectAudio(file)
   }
 
   const handleStartRecord = async () => {
     setError('')
     try {
-      const rec = await startWavRecorder(() => {})
+      const rec = await startWavRecorder((lvl) => setMicLevel(lvl))
       recorderRef.current = rec
       setIsRecording(true)
       setRecordSeconds(0)
       timerRef.current = window.setInterval(() => setRecordSeconds((s) => s + 1), 1000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open your microphone.')
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Microphone access is unavailable. Please allow microphone access in your browser settings.',
+      )
     }
   }
 
@@ -230,94 +314,43 @@ export function CreateCompanionPage() {
     const stopped = await recorderRef.current.stop()
     recorderRef.current = null
     setIsRecording(false)
+    setMicLevel(0)
     attachVoiceFile(stopped.file)
   }
 
-  const handleCreateVoiceNow = async () => {
-    if (!sampleFile) {
-      setError('Upload or record a short voice sample first.')
-      return
-    }
-    if (!consentChecked) {
-      setError('Please confirm you have permission before creating a saved voice.')
-      return
-    }
-    const langInfo = getLanguageOption(preferredLanguage)
-    if (langInfo && !langInfo.supportsCloning) {
-      setError(
-        `${langInfo.label} does not support personal voice cloning yet. Pick one of the 12 supported languages in Step 4 or switch to a story-only / narrator option.`,
-      )
-      return
-    }
-
-    setRegisteringVoice(true)
+  const handlePreviewVoice = async (voiceId: string) => {
+    setPreviewingId(voiceId)
+    setPreviewNotice('')
     setError('')
-    setVoiceStatusNote('')
     try {
-      const fd = new FormData()
-      fd.append('file', sampleFile)
-      fd.append('family_member_name', name.trim() || 'Family member')
-      fd.append('relationship', relationship.trim())
-      fd.append('language_code', langInfo?.supportsCloning ? preferredLanguage : 'en-IN')
-      fd.append('consent_granted', 'true')
-      fd.append('consent_rights_confirmed', 'true')
-      fd.append('consent_speaker_name', authorizerName.trim() || name.trim() || 'Family member')
-      fd.append(
-        'consent_statement',
-        isDeceased
-          ? 'Authorized family member confirmed rights to preserve this voice sample as a memorial AI simulation.'
-          : 'User confirmed permission from the speaker to create a private family AI voice profile.',
-      )
-      const created = await createVoiceProfile(fd)
-      setVoiceProfile(created)
-      try {
-        const registered = await registerVoiceProfile(created.id)
-        setVoiceProfile(registered)
-        setVoiceStatusNote(
-          registered.status === 'active'
-            ? 'Personal voice is saved and ready to talk.'
-            : 'Voice sample saved locally. Voice setup can be retried from the profile page.',
-        )
-      } catch (regErr) {
-        setVoiceStatusNote(
-          regErr instanceof Error
-            ? `Voice sample saved locally, but cloud voice creation failed: ${regErr.message}`
-            : 'Voice sample saved locally. You can retry voice creation from their profile.',
-        )
-      }
+      const { buffer } = await previewStandardVoice({
+        language_code: preferredLanguage,
+        voice_preference: voicePreference,
+        voice_id: voiceId,
+      })
+      await playWavThroughAudioContext(buffer)
+      setPreviewNotice('Voice preview played.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save voice sample.')
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Audio could not be played. Check your device's sound settings and try again.",
+      )
     } finally {
-      setRegisteringVoice(false)
+      setPreviewingId('')
     }
-  }
-
-  const handleAddMemory = () => {
-    const t = memTitle.trim()
-    const c = memContent.trim()
-    if (!t || !c) {
-      setError('Enter both a title and a short memory before adding.')
-      return
-    }
-    setError('')
-    setDraftMemories((prev) => [
-      ...prev,
-      { title: t, category: memCategory, content: c, importantDate: memDate.trim() },
-    ])
-    setMemTitle('')
-    setMemDate('')
-    setMemContent('')
   }
 
   const handleSaveCompanion = async () => {
     if (!name.trim()) {
       setStep(0)
-      setError('Please enter your family member’s name first.')
+      setError('Please enter a name before saving.')
       return
     }
     setSaving(true)
     setError('')
     try {
+      // 1. Always create the family profile cleanly — NEVER blocked by voice cloning!
       const fd = new FormData()
       fd.append('name', name.trim())
       fd.append('relationship', relationship.trim())
@@ -325,28 +358,50 @@ export function CreateCompanionPage() {
       fd.append('biography', biography.trim())
       fd.append('birth_year', birthYear.trim())
       fd.append('is_deceased', String(isDeceased))
-      fd.append('voice_mode', voiceMode)
-      fd.append('consent_confirmed', String(consentChecked || voiceMode === 'bulbul_preset'))
-      fd.append('consent_authorizer_name', authorizerName.trim())
-      if (voiceProfile) {
-        fd.append('voice_profile_id', voiceProfile.id)
+      fd.append('voice_mode', 'bulbul_preset')
+      fd.append('voice_preference', voicePreference)
+      if (selectedStdVoiceId) {
+        fd.append('standard_voice_id', selectedStdVoiceId)
+        fd.append('bulbul_speaker', selectedStdVoiceId)
       }
       if (photoFile) {
         fd.append('photo', photoFile)
       }
-
       const created = await createCompanion(fd)
-      for (const item of draftMemories) {
-        await createCompanionFact(created.id, {
-          title: item.title,
-          category: item.category,
-          provenance: 'family_provided',
-          content: item.content,
-          language_code: preferredLanguage,
-          important_date: item.importantDate,
-        })
+
+      // 2. Separately attach optional voice sample (backend handles all 6 cases A-F gracefully)
+      const vfd = new FormData()
+      if (sampleFile) {
+        vfd.append('file', sampleFile)
       }
-      navigate(`/companions/${created.id}`)
+      vfd.append('consent_granted', String(consentChecked))
+      vfd.append('consent_rights_confirmed', String(consentChecked))
+      vfd.append('consent_authorizer_name', authorizerName.trim())
+      vfd.append('language_code', preferredLanguage)
+      vfd.append('voice_preference', voicePreference)
+      if (selectedStdVoiceId) {
+        vfd.append('standard_voice_id', selectedStdVoiceId)
+      }
+
+      let voiceNotice = ''
+      let voiceBadge = 'Standard voice ready'
+      try {
+        const res = await attachOptionalVoiceSample(created.id, vfd)
+        voiceNotice = res.message
+        voiceBadge = res.cloned
+          ? 'Cloned voice ready'
+          : res.voice_routing_mode === 'STANDARD'
+            ? 'Standard voice ready'
+            : 'Profile saved'
+      } catch {
+        voiceNotice =
+          "Profile saved with a standard voice. You can try adding or cloning a voice sample later from their profile."
+      }
+
+      const params = new URLSearchParams()
+      if (voiceNotice) params.set('voice_notice', voiceNotice)
+      params.set('voice_result', voiceBadge)
+      navigate(`/companions/${created.id}?${params.toString()}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save this family member.')
     } finally {
@@ -357,7 +412,7 @@ export function CreateCompanionPage() {
   const nextStep = () => {
     setError('')
     if (step === 0 && !name.trim()) {
-      setError('Please add a name before continuing.')
+      setError('Please enter a name before continuing.')
       return
     }
     setStep((s) => Math.min(WIZARD_STEPS.length - 1, s + 1))
@@ -366,16 +421,15 @@ export function CreateCompanionPage() {
   const selectedLang = getLanguageOption(preferredLanguage)
 
   return (
-    <div className="pb-20">
+    <div className="pb-24 md:pb-20">
       <section className="band-peach border-b border-[#E4E5DC] pb-10 pt-8 sm:pt-10">
         <div className="archive-shell space-y-6">
           <PageHeader
             eyebrow="New family space"
             title="Add a family member"
-            description="Follow five short steps to save their photo, voice, stories, and preferred language."
+            description="Follow five simple steps. Voice recording is completely optional — you can always start with a standard voice."
           />
 
-          {/* Clear 5-step progress indicator */}
           <ol className="flex flex-wrap gap-2" aria-label="Setup steps">
             {WIZARD_STEPS.map((label, idx) => (
               <li key={label}>
@@ -403,11 +457,17 @@ export function CreateCompanionPage() {
         <ErrorAlert message={error} />
 
         <div className="paper-sheet p-6 sm:p-9">
-          {/* STEP 1 — WHO IS THIS? */}
+          {/* STEP 1 — Name, relationship, optional photo */}
           {step === 0 && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-5">
-                <PersonIdentity name={name || 'New person'} photoUrl={photoPreviewUrl || null} size="xl" />
+                <PersonIdentity
+                  name={name || 'New person'}
+                  photoUrl={photoPreviewUrl || null}
+                  variant="arch"
+                  tone="peach"
+                  size="xl"
+                />
                 <div className="space-y-2">
                   <label className="btn-secondary cursor-pointer">
                     <ImagePlus className="h-4 w-4" aria-hidden="true" />
@@ -433,7 +493,7 @@ export function CreateCompanionPage() {
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., Ammamma Lakshmi"
+                    placeholder="e.g., Ammamma Lakshmi or Chai"
                     className="input-field"
                   />
                 </div>
@@ -460,9 +520,9 @@ export function CreateCompanionPage() {
                       key={rel}
                       type="button"
                       onClick={() => setRelationship(rel)}
-                      className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm transition ${
+                      className={`min-h-[40px] rounded-full border px-4 py-1.5 text-sm transition ${
                         relationship === rel
-                          ? 'border-[#304A39] bg-[#304A39] font-medium text-[#FFFFFF]'
+                          ? 'border-[#304A39] bg-[#304A39] font-semibold text-[#FFFFFF]'
                           : 'border-[#E4E5DC] bg-[#F6F5F0] text-[#28332B] hover:border-[#B7C3A9]'
                       }`}
                     >
@@ -494,133 +554,136 @@ export function CreateCompanionPage() {
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-medium">Memorial profile for someone who has passed away</span>
+                  <span className="font-semibold">Memorial profile for someone who has passed away</span>
                   <span className="block text-xs text-[#747B70]">
-                    Smritiya AI always stays honest that this is an AI keepsake of saved memories, never the real person returning.
+                    Smritiya AI always stays clear that this is an AI keepsake of saved memories, never the real person returning.
                   </span>
                 </span>
               </label>
             </div>
           )}
 
-          {/* STEP 2 — ADD THEIR VOICE */}
+          {/* STEP 2 — Optional voice sample (NO mandatory duration!) */}
           {step === 1 && (
             <div className="space-y-6">
-              <div className="space-y-1">
-                <h2 className="font-editorial text-2xl text-[#28332B]">Add their voice (optional)</h2>
+              <div className="space-y-1.5">
+                <h2 className="font-editorial text-3xl text-[#28332B]">Add a voice sample (optional)</h2>
                 <p className="text-sm text-[#747B70]">
-                  Upload or record 10 to 15 seconds of clear speaking in a quiet room so conversations can use an authorized saved voice.
+                  Record a short voice sample if you have one. You can also continue without a recording.
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setVoiceMode('cloned_voice')}
-                  className={`rounded-2xl border p-4 text-left transition ${
-                    voiceMode === 'cloned_voice'
-                      ? 'border-[#304A39] bg-[#EEF0E8]'
-                      : 'border-[#E4E5DC] bg-[#FFFFFF]'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-[#28332B]">Use their voice sample</p>
-                  <p className="mt-1 text-xs text-[#747B70]">
-                    Requires clear permission from the speaker or authorized family.
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVoiceMode('bulbul_preset')}
-                  className={`rounded-2xl border p-4 text-left transition ${
-                    voiceMode === 'bulbul_preset'
-                      ? 'border-[#304A39] bg-[#EEF0E8]'
-                      : 'border-[#E4E5DC] bg-[#FFFFFF]'
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-[#28332B]">Use a standard narrator voice</p>
-                  <p className="mt-1 text-xs text-[#747B70]">
-                    Easy option when no voice recording is available yet.
-                  </p>
-                </button>
+              <div className="stone-panel space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#28332B]">
+                    {isRecording ? `Recording · ${formatDuration(recordSeconds)}` : 'Microphone ready'}
+                  </span>
+                  <ArchiveLabel tone={isRecording ? 'peach' : 'olive'}>
+                    {isRecording ? 'Listening now' : 'Optional'}
+                  </ArchiveLabel>
+                </div>
+
+                <AudioLevelVisualizer
+                  mode={isRecording ? 'listening' : 'idle'}
+                  level={isRecording ? micLevel : 0}
+                  label={
+                    isRecording
+                      ? 'Speak naturally into your microphone'
+                      : 'Real microphone waveform appears while recording'
+                  }
+                />
+
+                <div className="flex flex-wrap justify-center gap-3">
+                  {!isRecording ? (
+                    <button type="button" onClick={() => void handleStartRecord()} className="btn-primary">
+                      <Mic className="h-4 w-4" aria-hidden="true" />
+                      {sampleFile ? 'Retake recording' : 'Record voice sample'}
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => void handleStopRecord()} className="btn-coral">
+                      <Square className="h-4 w-4" aria-hidden="true" />
+                      Stop recording ({formatDuration(recordSeconds)})
+                    </button>
+                  )}
+
+                  <label className="btn-secondary cursor-pointer">
+                    <FileAudio className="h-4 w-4" aria-hidden="true" />
+                    <span>{sampleFile ? 'Choose another file' : 'Upload audio file'}</span>
+                    <input
+                      type="file"
+                      accept=".wav,.mp3,.m4a,.ogg,.webm,.flac,.aac"
+                      className="sr-only"
+                      onChange={(e) => attachVoiceFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      attachVoiceFile(null)
+                      setConsentChecked(false)
+                      setStep(2)
+                    }}
+                    className="btn-quiet"
+                  >
+                    Continue without voice
+                  </button>
+                </div>
               </div>
 
-              {voiceMode === 'cloned_voice' && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap gap-3">
-                    <label className="btn-secondary cursor-pointer">
-                      <FileAudio className="h-4 w-4" aria-hidden="true" />
-                      <span>{sampleFile ? 'Replace audio file' : 'Upload audio file'}</span>
-                      <input
-                        type="file"
-                        accept=".wav,.mp3,.m4a,.ogg,.webm,.flac,.aac"
-                        className="sr-only"
-                        onChange={(e) => attachVoiceFile(e.target.files?.[0] || null)}
-                      />
-                    </label>
-
-                    {!isRecording ? (
-                      <button type="button" onClick={() => void handleStartRecord()} className="btn-secondary">
-                        <Mic className="h-4 w-4" aria-hidden="true" />
-                        Record with microphone
-                      </button>
-                    ) : (
-                      <button type="button" onClick={() => void handleStopRecord()} className="btn-terracotta">
-                        <Square className="h-4 w-4" aria-hidden="true" />
-                        Stop recording ({formatDuration(recordSeconds)})
-                      </button>
-                    )}
-
-                    {sampleFile && (
+              {sampleFile && samplePreviewUrl && (
+                <div className="space-y-4 rounded-2xl border border-[#E4E5DC] bg-[#F6F5F0]/70 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-semibold text-[#28332B]">{sampleFile.name}</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-[#747B70]">{formatBytes(sampleFile.size)}</span>
                       <button
                         type="button"
                         onClick={() => attachVoiceFile(null)}
-                        className="btn-danger-outline"
+                        className="btn-danger-outline px-3 py-1 text-xs"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Remove
                       </button>
-                    )}
+                    </div>
                   </div>
 
-                  <p className="text-xs text-[#747B70]">
-                    Accepted formats: WAV, MP3, M4A, OGG, WebM, FLAC (up to 25 MB, ideally 10–15 seconds of one speaker).
-                  </p>
+                  <AudioWaveformPlayer src={samplePreviewUrl} title="Voice sample preview" />
 
-                  {sampleFile && samplePreviewUrl && (
-                    <div className="stone-panel space-y-3 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span className="font-medium text-[#28332B]">{sampleFile.name}</span>
-                        <span className="text-xs text-[#747B70]">{formatBytes(sampleFile.size)}</span>
-                      </div>
-                      <AudioWaveformPlayer src={samplePreviewUrl} title="Original voice sample" />
-                      {validatingAudio && (
-                        <p className="flex items-center gap-2 text-xs text-[#747B70]">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                          Checking sound clarity...
-                        </p>
-                      )}
-                      {quality && (
-                        <p className={`text-xs font-medium ${quality.status === 'pass' ? 'text-[#304A39]' : 'text-[#8E4C35]'}`}>
-                          {quality.note}
-                        </p>
-                      )}
-                    </div>
+                  {checkingAudio && (
+                    <p className="flex items-center gap-2 text-xs text-[#747B70]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Checking speech duration and clarity...
+                    </p>
+                  )}
+
+                  {localCheck && (
+                    <p
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                        localCheck.status === 'ready'
+                          ? 'border-[#304A39]/25 bg-[#EEF0E8] text-[#304A39]'
+                          : 'border-[#D78F77]/50 bg-[#F3DCD0]/65 text-[#8E4C35]'
+                      }`}
+                    >
+                      {localCheck.message}
+                    </p>
                   )}
 
                   <div className="space-y-3 border-t border-[#E4E5DC] pt-4">
                     <div>
                       <label htmlFor="auth-name" className="field-label">
-                        Who gave permission? (optional)
+                        Name of person giving permission (optional)
                       </label>
                       <input
                         id="auth-name"
                         type="text"
                         value={authorizerName}
                         onChange={(e) => setAuthorizerName(e.target.value)}
-                        placeholder="Your name or the speaker's name"
+                        placeholder="Your name or authorized speaker"
                         className="input-field max-w-md"
                       />
                     </div>
+
                     <label className="flex items-start gap-3 text-sm text-[#28332B]">
                       <input
                         type="checkbox"
@@ -628,151 +691,49 @@ export function CreateCompanionPage() {
                         onChange={(e) => setConsentChecked(e.target.checked)}
                         className="mt-0.5"
                       />
-                      <span>
-                        I confirm I have permission from {name || 'this person'} or authorized family to create this private AI voice profile. I understand generated speech is an AI simulation, not original audio.
-                      </span>
+                      <span className="leading-relaxed">{NEUTRAL_CONSENT_COPY}</span>
                     </label>
-
-                    {sampleFile && (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          type="button"
-                          disabled={registeringVoice || !consentChecked}
-                          onClick={() => void handleCreateVoiceNow()}
-                          className="btn-primary"
-                        >
-                          {registeringVoice ? (
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                          )}
-                          {registeringVoice
-                            ? 'Saving voice...'
-                            : voiceProfile?.status === 'active'
-                              ? 'Voice ready'
-                              : 'Save & prepare voice'}
-                        </button>
-                        {voiceProfile && (
-                          <ArchiveLabel tone={voiceProfile.status === 'active' ? 'forest' : 'terracotta'}>
-                            {voiceProfile.status === 'active' ? 'Voice ready' : voiceProfile.status.replace('_', ' ')}
-                          </ArchiveLabel>
-                        )}
-                      </div>
-                    )}
-                    {voiceStatusNote && (
-                      <p className="text-xs text-[#747B70]">{voiceStatusNote}</p>
-                    )}
                   </div>
                 </div>
               )}
+
+              <p className="text-xs text-[#747B70]">
+                Short clips are always preserved — if a recording doesn&apos;t have enough speech for voice cloning, we automatically select a standard voice so you can keep going right away.
+              </p>
             </div>
           )}
 
-          {/* STEP 3 — ADD MEMORIES */}
+          {/* STEP 3 — Voice preference & language */}
           {step === 2 && (
             <div className="space-y-6">
-              <div className="space-y-1">
-                <h2 className="font-editorial text-2xl text-[#28332B]">Add memories (optional)</h2>
+              <div className="space-y-1.5">
+                <h2 className="font-editorial text-3xl text-[#28332B]">Choose voice preference &amp; language</h2>
                 <p className="text-sm text-[#747B70]">
-                  Conversations only remember stories and facts you add. You can add more anytime later.
+                  We never guess voice style from a name, relationship, or photo — choose what sounds right to you.
                 </p>
               </div>
 
-              <div className="stone-panel space-y-4 p-5">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label htmlFor="m-title" className="field-label">Memory title</label>
-                    <input
-                      id="m-title"
-                      type="text"
-                      value={memTitle}
-                      onChange={(e) => setMemTitle(e.target.value)}
-                      placeholder="e.g., Sunday mango pickle recipe"
-                      className="input-field"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="m-cat" className="field-label">Type</label>
-                    <select
-                      id="m-cat"
-                      value={memCategory}
-                      onChange={(e) => setMemCategory(e.target.value)}
-                      className="input-field"
-                    >
-                      <option value="story">Family story</option>
-                      <option value="childhood">Childhood memory</option>
-                      <option value="saying">Favorite saying</option>
-                      <option value="tradition">Festival or tradition</option>
-                      <option value="event">Important date</option>
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="m-date" className="field-label">Date or year (optional)</label>
-                  <input
-                    id="m-date"
-                    type="text"
-                    value={memDate}
-                    onChange={(e) => setMemDate(e.target.value)}
-                    placeholder="e.g., 1984 or Every Ugadi"
-                    className="input-field max-w-xs"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="m-body" className="field-label">Details</label>
-                  <textarea
-                    id="m-body"
-                    rows={3}
-                    value={memContent}
-                    onChange={(e) => setMemContent(e.target.value)}
-                    placeholder="Write what happened in your own words..."
-                    className="input-field min-h-[96px]"
-                  />
-                </div>
-                <button type="button" onClick={handleAddMemory} className="btn-secondary">
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Add to list
-                </button>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {VOICE_PREFERENCE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={voicePreference === opt.value}
+                    onClick={() => setVoicePreference(opt.value)}
+                    className={`rounded-2xl border p-5 text-left transition ${
+                      voicePreference === opt.value
+                        ? 'border-[#304A39] bg-[#EEF0E8] shadow-subtle'
+                        : 'border-[#E4E5DC] bg-[#FFFFFF] hover:border-[#B7C3A9]'
+                    }`}
+                  >
+                    <p className="text-sm font-semibold text-[#28332B]">{opt.title}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#747B70]">{opt.hint}</p>
+                  </button>
+                ))}
               </div>
 
-              {draftMemories.length > 0 && (
-                <ul className="space-y-2.5">
-                  {draftMemories.map((m, idx) => (
-                    <li
-                      key={`${m.title}-${idx}`}
-                      className="flex items-start justify-between gap-3 rounded-xl border border-[#E4E5DC] bg-[#FFFFFF] p-4"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-[#28332B]">{m.title}</p>
-                        <p className="mt-0.5 text-sm text-[#747B70]">{m.content}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setDraftMemories((prev) => prev.filter((_, i) => i !== idx))}
-                        aria-label={`Remove ${m.title}`}
-                        className="btn-danger-outline shrink-0"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {/* STEP 4 — LANGUAGE */}
-          {step === 3 && (
-            <div className="space-y-5">
-              <div className="space-y-1">
-                <h2 className="font-editorial text-2xl text-[#28332B]">Preferred language</h2>
-                <p className="text-sm text-[#747B70]">
-                  Choose the language you most often speak together. You can switch anytime during a conversation.
-                </p>
-              </div>
-
-              <div>
-                <label htmlFor="fam-lang" className="field-label">Language</label>
+              <div className="space-y-2 border-t border-[#E4E5DC] pt-5">
+                <label htmlFor="fam-lang" className="field-label">Preferred language</label>
                 <select
                   id="fam-lang"
                   value={preferredLanguage}
@@ -782,34 +743,101 @@ export function CreateCompanionPage() {
                   {ALL_23_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
                       {l.label} ({l.nativeName})
-                      {l.supportsBulbul ? '' : l.supportsCloning ? ' — Voice clone ready, text-assisted' : ' — Written replies only'}
+                      {l.supportsBulbul ? '' : ' — Written replies'}
                     </option>
                   ))}
                 </select>
+                {selectedLang && !selectedLang.supportsBulbul && (
+                  <p className="text-xs text-[#8E4C35]">
+                    Standard spoken voices aren&apos;t available directly in {selectedLang.label} yet. Written conversations and stories work smoothly.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4 — Preview compatible standard voices */}
+          {step === 3 && (
+            <div className="space-y-6">
+              <div className="space-y-1.5">
+                <h2 className="font-editorial text-3xl text-[#28332B]">Preview a standard voice</h2>
+                <p className="text-sm text-[#747B70]">
+                  Listen to compatible standard voices for {getLanguageLabel(preferredLanguage)}. This voice is used when no voice sample is uploaded or as a reliable backup.
+                </p>
               </div>
 
-              {selectedLang && (
-                <div className="stone-panel space-y-1 p-4 text-sm">
-                  <p className="font-semibold text-[#28332B]">
-                    {selectedLang.label} ({selectedLang.nativeName})
-                  </p>
-                  <p className="text-[#747B70]">
-                    {selectedLang.supportsBulbul
-                      ? 'Spoken conversations, saved voice playback, and written memories are supported.'
-                      : selectedLang.supportsCloning
-                        ? 'Personal voice saving is supported; written conversation replies are translation-assisted.'
-                        : 'Stories and written replies are supported. Spoken voice replies are not available yet in this language.'}
-                  </p>
+              {stdNote && (
+                <p className="rounded-2xl border border-[#D78F77]/45 bg-[#F3DCD0]/55 px-4 py-3 text-xs text-[#8E4C35]">
+                  {stdNote}
+                </p>
+              )}
+
+              {previewNotice && (
+                <p role="status" className="rounded-2xl border border-[#B7C3A9] bg-[#EEF0E8] px-4 py-3 text-xs font-medium text-[#304A39]">
+                  {previewNotice}
+                </p>
+              )}
+
+              {loadingVoices ? (
+                <div className="grid gap-3 sm:grid-cols-2" role="status" aria-label="Loading voices">
+                  <div className="skeleton-stone h-20 rounded-2xl" />
+                  <div className="skeleton-stone h-20 rounded-2xl" />
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {stdVoices.map((v) => {
+                    const selected = selectedStdVoiceId === v.voice_id
+                    return (
+                      <div
+                        key={v.voice_id}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border p-4 transition ${
+                          selected
+                            ? 'border-[#304A39] bg-[#EEF0E8]'
+                            : 'border-[#E4E5DC] bg-[#FFFFFF]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStdVoiceId(v.voice_id)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <p className="truncate text-sm font-semibold text-[#28332B]">{v.label}</p>
+                          <p className="mt-0.5 text-xs capitalize text-[#747B70]">
+                            {v.presentation} voice{selected ? ' · Selected' : ''}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={previewingId === v.voice_id || !stdNativeSupported}
+                          onClick={() => void handlePreviewVoice(v.voice_id)}
+                          className="btn-quiet shrink-0 px-3.5 py-2 text-xs"
+                        >
+                          {previewingId === v.voice_id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          Preview
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
           )}
 
-          {/* STEP 5 — REVIEW & SAVE */}
+          {/* STEP 5 — Review & Save */}
           {step === 4 && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-4">
-                <PersonIdentity name={name || 'New person'} photoUrl={photoPreviewUrl || null} size="lg" />
+                <PersonIdentity
+                  name={name || 'New person'}
+                  photoUrl={photoPreviewUrl || null}
+                  variant="arch"
+                  tone="sage"
+                  size="lg"
+                />
                 <div>
                   <h2 className="font-editorial text-3xl text-[#28332B]">{name || 'Unnamed family member'}</h2>
                   <p className="text-sm text-[#747B70]">
@@ -818,33 +846,39 @@ export function CreateCompanionPage() {
                 </div>
               </div>
 
-              <dl className="divide-y divide-[#E4E5DC] rounded-xl border border-[#E4E5DC] bg-[#F6F5F0]/60 px-5 text-sm">
+              <dl className="divide-y divide-[#E4E5DC] rounded-2xl border border-[#E4E5DC] bg-[#F6F5F0]/70 px-5 text-sm">
                 <div className="flex items-center justify-between gap-4 py-3.5">
-                  <dt className="text-[#747B70]">Voice readiness</dt>
-                  <dd className="font-medium text-[#28332B]">
-                    {voiceMode === 'bulbul_preset'
-                      ? 'Ready with narrator voice'
-                      : voiceProfile?.status === 'active'
-                        ? 'Personal saved voice ready'
-                        : sampleFile
-                          ? 'Sample saved (finish setup on profile)'
-                          : 'Story profile only (add voice anytime)'}
+                  <dt className="text-[#747B70]">Voice setup</dt>
+                  <dd className="font-semibold text-[#28332B]">
+                    {sampleFile
+                      ? localCheck?.status === 'ready' && consentChecked
+                        ? 'Will try voice cloning (standard voice backup ready)'
+                        : 'Sample will be saved · Standard voice ready'
+                      : 'Standard voice ready'}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-3.5">
-                  <dt className="text-[#747B70]">Memories ready to save</dt>
-                  <dd className="font-medium text-[#28332B]">{draftMemories.length}</dd>
+                  <dt className="text-[#747B70]">Standard voice preference</dt>
+                  <dd className="font-semibold capitalize text-[#28332B]">
+                    {voicePreference === 'choose' ? 'Selected voice' : `${voicePreference}-sounding`}
+                  </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-3.5">
-                  <dt className="text-[#747B70]">Type</dt>
-                  <dd className="font-medium text-[#28332B]">
-                    {isDeceased ? 'Memorial archive profile' : 'Living family member profile'}
+                  <dt className="text-[#747B70]">Selected backup voice</dt>
+                  <dd className="font-semibold text-[#28332B]">
+                    {stdVoices.find((v) => v.voice_id === selectedStdVoiceId)?.label || 'Automatic compatible voice'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <dt className="text-[#747B70]">Profile type</dt>
+                  <dd className="font-semibold text-[#28332B]">
+                    {isDeceased ? 'Memorial keepsake profile' : 'Living family profile'}
                   </dd>
                 </div>
               </dl>
 
               <p className="text-xs leading-relaxed text-[#747B70]">
-                AI conversations are gentle simulations built strictly from the details and authorized voice samples you provide.
+                Saving creates this profile immediately. If a voice sample is too short or cloning isn&apos;t available, your recording stays saved and a standard voice is used automatically.
               </p>
             </div>
           )}
@@ -870,14 +904,14 @@ export function CreateCompanionPage() {
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSaveCompanion()}
-                className="btn-primary px-7"
+                className="btn-coral px-7"
               >
                 {saving ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 )}
-                {saving ? 'Saving...' : 'Save family member'}
+                {saving ? 'Saving family member...' : 'Save family member'}
               </button>
             )}
           </div>

@@ -188,8 +188,19 @@ def test_transcribe_and_analyze_fail_honestly_without_api_key(client: ASGITestCl
 
 
 def test_voice_cloning_consent_and_revocation(client: ASGITestClient):
+    import math
+    import struct
+
     short_wav = make_wav_bytes(2.0)
-    valid_wav = make_wav_bytes(6.0)
+    # Generate 6.0s of real 220 Hz voiced tone so frame-level VAD recognizes audible signal
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        vals = [int(0.3 * math.sin(2.0 * math.pi * 220.0 * (i / 16000.0)) * 32767) for i in range(16000 * 6)]
+        wf.writeframes(struct.pack(f"<{len(vals)}h", *vals))
+    valid_wav = buf.getvalue()
 
     # Reject without consent
     no_consent = client.post(
@@ -204,7 +215,7 @@ def test_voice_cloning_consent_and_revocation(client: ASGITestClient):
     )
     assert no_consent.status_code == 400
 
-    # Reject short clip < 5s
+    # Short 2.0s silent fixture is preserved (never hard-fails) and honestly classified as silent
     too_short = client.post(
         "/api/voice-profiles",
         files={"file": ("short.wav", short_wav, "audio/wav")},
@@ -215,8 +226,10 @@ def test_voice_cloning_consent_and_revocation(client: ASGITestClient):
             "consent_rights_confirmed": "true",
         },
     )
-    assert too_short.status_code == 400
-    assert "5 seconds" in too_short.json()["detail"]
+    assert too_short.status_code == 201
+    assert too_short.json()["status"] == "short_sample"
+    assert too_short.json()["failure_category"] == "silent"
+    assert "standard voice" in too_short.json()["error_message"].lower()
 
     # Valid profile saves consent locally awaiting API key
     ok = client.post(

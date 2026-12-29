@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  CheckCircle2,
   ImagePlus,
   Loader2,
   Mic,
@@ -9,26 +10,30 @@ import {
   Plus,
   Star,
   Trash2,
+  Volume2,
 } from 'lucide-react'
 import {
+  attachOptionalVoiceSample,
   createCompanionFact,
   createCompanionFactWithPhoto,
-  createVoiceProfile,
   deleteCompanionFact,
   deleteVoiceProfile,
   fetchCompanion,
   fetchCompanionFacts,
   fetchConversations,
   fetchMemories,
+  fetchStandardVoices,
   fetchVoiceProfiles,
+  previewStandardVoice,
   registerVoiceProfile,
   synthesizeVoiceTestPhrase,
   updateCompanion,
   updateCompanionFact,
   uploadCompanionPhoto,
 } from '../lib/api'
-import { getLanguageLabel } from '../lib/languages'
-import type { Companion, CompanionFact, Conversation, Memory, VoiceProfile } from '../types'
+import { playWavThroughAudioContext } from '../lib/realtimeAudio'
+import { ALL_23_LANGUAGES, getLanguageLabel } from '../lib/languages'
+import type { Companion, CompanionFact, Conversation, Memory, StandardVoiceOption, VoiceProfile } from '../types'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ConsentModal } from '../components/ConsentModal'
@@ -39,6 +44,7 @@ import { EditorialDivider } from '../components/archive/EditorialDivider'
 
 export function CompanionDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
 
   const [companion, setCompanion] = useState<Companion | null>(null)
@@ -48,6 +54,10 @@ export function CompanionDetailPage() {
   const [voiceProfile, setVoiceProfile] = useState<VoiceProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [voiceNotice, setVoiceNotice] = useState(searchParams.get('voice_notice') || '')
+  const [stdVoices, setStdVoices] = useState<StandardVoiceOption[]>([])
+  const [stdNote, setStdNote] = useState('')
+  const [previewingVoice, setPreviewingVoice] = useState(false)
 
   const [factCategoryFilter, setFactCategoryFilter] = useState('all')
   const [newTitle, setNewTitle] = useState('')
@@ -94,6 +104,23 @@ export function CompanionDetailPage() {
   useEffect(() => {
     void loadWorkspace()
   }, [id])
+
+  useEffect(() => {
+    if (!companion) return
+    const controller = new AbortController()
+    fetchStandardVoices(
+      companion.preferred_language || 'en-IN',
+      companion.voice_preference || 'choose',
+      controller.signal,
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setStdVoices(res.voices || [])
+        setStdNote(res.note || '')
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [companion?.preferred_language, companion?.voice_preference])
 
   const handleAddFact = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -168,35 +195,65 @@ export function CompanionDetailPage() {
     if (!newVoiceSample || !companion) return
     setVoiceBusy(true)
     setError('')
+    setVoiceNotice('')
     try {
       const fd = new FormData()
       fd.append('file', newVoiceSample)
-      fd.append('companion_id', companion.id)
-      fd.append('family_member_name', companion.name)
-      fd.append('relationship', companion.relationship)
-      fd.append('language_code', companion.preferred_language)
       fd.append('consent_granted', 'true')
       fd.append('consent_rights_confirmed', String(details.rightsConfirmed))
-      fd.append('consent_speaker_name', details.speakerName)
-      fd.append('register_with_sarvam', 'true')
-      const created = await createVoiceProfile(fd)
-      setVoiceProfile(created)
-      setCompanion((prev) =>
-        prev
-          ? {
-              ...prev,
-              voice_profile_id: created.id,
-              voice_mode: 'cloned_voice',
-              voice_status: created.status,
-              sarvam_voice_id: created.sarvam_voice_id,
-            }
-          : prev,
-      )
+      fd.append('consent_authorizer_name', details.speakerName)
+      fd.append('language_code', companion.preferred_language)
+      fd.append('voice_preference', companion.voice_preference || 'choose')
+      if (companion.standard_voice_id || companion.bulbul_speaker) {
+        fd.append('standard_voice_id', companion.standard_voice_id || companion.bulbul_speaker)
+      }
+      const res = await attachOptionalVoiceSample(companion.id, fd)
+      setCompanion(res.companion)
+      setVoiceNotice(res.message)
       setNewVoiceSample(null)
+      const vpList = await fetchVoiceProfiles(companion.id)
+      setVoiceProfile(vpList.find((v) => v.id === res.companion.voice_profile_id) || vpList[0] || null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Voice cloning registration failed.')
+      setError(err instanceof Error ? err.message : 'Unable to save this voice sample right now.')
     } finally {
       setVoiceBusy(false)
+    }
+  }
+
+  const handlePreferenceOrVoiceChange = async (patch: Partial<Companion>) => {
+    if (!companion) return
+    setError('')
+    setVoiceNotice('')
+    try {
+      const updated = await updateCompanion(companion.id, patch)
+      setCompanion(updated)
+      setVoiceNotice('Voice settings updated.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update voice settings.')
+    }
+  }
+
+  const handlePreviewCurrentStdVoice = async (voiceId?: string) => {
+    if (!companion) return
+    setPreviewingVoice(true)
+    setError('')
+    setVoiceNotice('')
+    try {
+      const { buffer } = await previewStandardVoice({
+        language_code: companion.preferred_language || 'en-IN',
+        voice_preference: companion.voice_preference || 'choose',
+        voice_id: voiceId || companion.standard_voice_id || companion.bulbul_speaker || '',
+      })
+      await playWavThroughAudioContext(buffer)
+      setVoiceNotice('Standard voice preview played.')
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Audio could not be played. Check your device's sound settings.",
+      )
+    } finally {
+      setPreviewingVoice(false)
     }
   }
 
@@ -344,10 +401,10 @@ export function CompanionDetailPage() {
             <div className="min-w-0 flex-1 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center rounded-full border border-[#F6F5F0]/25 bg-[#FFFFFF]/10 px-3 py-0.5 text-xs font-semibold text-[#F3DCD0]">
-                  {companion.voice_mode === 'bulbul_preset'
-                    ? 'Narrator voice ready'
-                    : companion.voice_status === 'active'
-                      ? 'Saved voice ready'
+                  {companion.voice_routing_mode === 'CLONED'
+                    ? 'Cloned voice ready'
+                    : companion.voice_routing_mode === 'STANDARD'
+                      ? 'Standard voice ready'
                       : 'Story profile'}
                 </span>
                 {companion.is_deceased && (
@@ -385,14 +442,39 @@ export function CompanionDetailPage() {
               )}
 
               <p className="max-w-3xl rounded-2xl border border-[#F6F5F0]/15 bg-[#FFFFFF]/10 px-4 py-2.5 font-sans text-xs text-[#EEF0E8]/85">
-                Authorized by {companion.consent_authorizer_name || 'family'}. AI voice companions are gentle simulations based strictly on saved memories.
+                {companion.consent_status === 'granted'
+                  ? 'Voice permission confirmed. Generated speech is AI-generated and is not the original recording.'
+                  : 'Conversations use a private AI simulation based strictly on saved memories and do not replace the real person.'}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="archive-wide mt-10 space-y-8">
+      <div className="archive-wide mt-10 space-y-6">
+        {voiceNotice && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B7C3A9] bg-[#EEF0E8] px-5 py-3.5 text-sm text-[#28332B]"
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#304A39]" aria-hidden="true" />
+              {voiceNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceNotice('')
+                if (searchParams.has('voice_notice') || searchParams.has('voice_result')) {
+                  setSearchParams({}, { replace: true })
+                }
+              }}
+              className="text-xs font-semibold text-[#304A39] hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <ErrorAlert message={error} />
 
         <div className="grid gap-10 lg:grid-cols-12">
@@ -597,9 +679,9 @@ export function CompanionDetailPage() {
                 <button
                   type="button"
                   onClick={() => void handleVoiceModeSwitch('cloned_voice')}
-                  className={`rounded-lg border px-3 py-2 font-sans text-xs transition ${
+                  className={`rounded-full border px-3 py-2 font-sans text-xs transition ${
                     companion.voice_mode === 'cloned_voice'
-                      ? 'border-[#304A39] bg-[#304A39] font-medium text-[#FFFFFF]'
+                      ? 'border-[#304A39] bg-[#304A39] font-semibold text-[#FFFFFF]'
                       : 'border-[#E4E5DC] bg-[#FFFFFF] text-[#747B70] hover:text-[#28332B]'
                   }`}
                 >
@@ -608,69 +690,175 @@ export function CompanionDetailPage() {
                 <button
                   type="button"
                   onClick={() => void handleVoiceModeSwitch('bulbul_preset')}
-                  className={`rounded-lg border px-3 py-2 font-sans text-xs transition ${
+                  className={`rounded-full border px-3 py-2 font-sans text-xs transition ${
                     companion.voice_mode === 'bulbul_preset'
-                      ? 'border-[#304A39] bg-[#304A39] font-medium text-[#FFFFFF]'
+                      ? 'border-[#304A39] bg-[#304A39] font-semibold text-[#FFFFFF]'
                       : 'border-[#E4E5DC] bg-[#FFFFFF] text-[#747B70] hover:text-[#28332B]'
                   }`}
                 >
-                  Bulbul narrator
+                  Standard voice
                 </button>
+              </div>
+
+              {/* Language & Standard Voice Controls (always accessible) */}
+              <div className="stone-panel space-y-3 p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1 text-xs font-semibold text-[#28332B]">
+                    <span>Language</span>
+                    <select
+                      value={companion.preferred_language}
+                      onChange={(e) => void handlePreferenceOrVoiceChange({ preferred_language: e.target.value })}
+                      className="input-field py-2 text-xs"
+                    >
+                      {ALL_23_LANGUAGES.map((l) => (
+                        <option key={l.code} value={l.code}>
+                          {l.label} ({l.nativeName})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs font-semibold text-[#28332B]">
+                    <span>Voice preference</span>
+                    <select
+                      value={companion.voice_preference || 'choose'}
+                      onChange={(e) =>
+                        void handlePreferenceOrVoiceChange({
+                          voice_preference: e.target.value as 'feminine' | 'masculine' | 'choose',
+                        })
+                      }
+                      className="input-field py-2 text-xs"
+                    >
+                      <option value="feminine">Feminine-sounding</option>
+                      <option value="masculine">Masculine-sounding</option>
+                      <option value="choose">Let me choose</option>
+                    </select>
+                  </label>
+                </div>
+
+                {stdNote && <p className="text-[11px] text-[#8E4C35]">{stdNote}</p>}
+
+                {stdVoices.length > 0 && (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-[160px] flex-1 space-y-1 text-xs font-semibold text-[#28332B]">
+                      <span>Standard voice</span>
+                      <select
+                        value={companion.standard_voice_id || companion.bulbul_speaker || stdVoices[0]?.voice_id}
+                        onChange={(e) =>
+                          void handlePreferenceOrVoiceChange({
+                            standard_voice_id: e.target.value,
+                            bulbul_speaker: e.target.value,
+                          })
+                        }
+                        className="input-field py-2 text-xs"
+                      >
+                        {stdVoices.map((v) => (
+                          <option key={v.voice_id} value={v.voice_id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={previewingVoice}
+                      onClick={() => void handlePreviewCurrentStdVoice()}
+                      className="btn-quiet px-3.5 py-2 text-xs"
+                    >
+                      {previewingVoice ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      Preview
+                    </button>
+                  </div>
+                )}
               </div>
 
               {voiceProfile ? (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <ArchiveLabel tone={voiceProfile.status === 'active' ? 'forest' : 'terracotta'}>
-                      Status: {voiceProfile.status.replace('_', ' ')}
+                    <ArchiveLabel tone={voiceProfile.status === 'active' ? 'forest' : 'peach'}>
+                      {voiceProfile.status === 'active'
+                        ? 'Cloned voice ready'
+                        : voiceProfile.status === 'short_sample'
+                          ? 'Sample saved (too short to clone)'
+                          : 'Using standard voice'}
                     </ArchiveLabel>
-                    {voiceProfile.status !== 'active' && (
-                      <button
-                        type="button"
-                        disabled={voiceBusy}
-                        onClick={async () => {
-                          setVoiceBusy(true)
-                          setError('')
-                          try {
-                            const updated = await registerVoiceProfile(voiceProfile.id)
-                            setVoiceProfile(updated)
-                            setCompanion((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    voice_profile_id: updated.id,
-                                    voice_status: updated.status,
-                                    sarvam_voice_id: updated.sarvam_voice_id,
-                                  }
-                                : prev,
-                            )
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : 'Registration failed.')
-                          } finally {
-                            setVoiceBusy(false)
-                          }
-                        }}
-                        className="btn-secondary px-3 py-1.5 text-xs"
-                      >
-                        Retry registration
-                      </button>
-                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {voiceProfile.status !== 'active' && (
+                        <button
+                          type="button"
+                          disabled={voiceBusy}
+                          onClick={async () => {
+                            setVoiceBusy(true)
+                            setError('')
+                            setVoiceNotice('')
+                            try {
+                              const updated = await registerVoiceProfile(voiceProfile.id)
+                              setVoiceProfile(updated)
+                              setCompanion((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      voice_profile_id: updated.id,
+                                      voice_status: updated.status,
+                                      voice_mode: updated.status === 'active' ? 'cloned_voice' : 'bulbul_preset',
+                                      sarvam_voice_id: updated.sarvam_voice_id,
+                                    }
+                                  : prev,
+                              )
+                              setVoiceNotice('Cloned voice ready.')
+                            } catch (err) {
+                              setVoiceNotice(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Your sample could not be cloned yet. Continuing with the standard voice.',
+                              )
+                            } finally {
+                              setVoiceBusy(false)
+                            }
+                          }}
+                          className="btn-secondary px-3 py-1.5 text-xs"
+                        >
+                          Try cloning again
+                        </button>
+                      )}
+                      <label className="btn-quiet cursor-pointer px-3 py-1.5 text-xs">
+                        Replace sample
+                        <input
+                          type="file"
+                          accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null
+                            if (f) {
+                              setNewVoiceSample(f)
+                              setConsentOpen(true)
+                            }
+                            e.target.value = ''
+                          }}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   {voiceProfile.error_message && (
-                    <p className="font-sans text-xs text-[#8E3F35]">{voiceProfile.error_message}</p>
+                    <p className="rounded-xl border border-[#D78F77]/45 bg-[#F3DCD0]/50 px-3 py-2 font-sans text-xs text-[#8E4C35]">
+                      {voiceProfile.error_message}
+                    </p>
                   )}
 
                   <AudioWaveformPlayer
                     src={voiceProfile.reference_audio_url}
-                    title="Original uploaded voice sample"
+                    title="Saved voice sample"
                     providerLabel={voiceProfile.reference_filename}
                   />
 
                   {voiceProfile.status === 'active' && (
                     <div className="stone-panel space-y-3 p-4">
                       <label htmlFor="detail-test-phrase" className="field-label">
-                        Test saved voice
+                        Test cloned voice
                       </label>
                       <input
                         id="detail-test-phrase"
@@ -688,15 +876,15 @@ export function CompanionDetailPage() {
                         {voiceBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                         ) : null}
-                        Synthesize test preview
+                        Test cloned voice
                       </button>
 
                       {voiceProfile.test_phrase_audio_url && (
                         <AudioWaveformPlayer
                           src={voiceProfile.test_phrase_audio_url}
-                          title="AI-synthesized voice preview"
+                          title="AI-generated voice preview"
                           isAiGenerated
-                          providerLabel="Sarvam cloned voice"
+                          providerLabel="Cloned voice preview"
                         />
                       )}
                     </div>
@@ -707,25 +895,26 @@ export function CompanionDetailPage() {
                     onClick={() => setRevokeOpen(true)}
                     className="btn-danger-outline w-full text-xs"
                   >
-                    Revoke voice consent
+                    Remove saved voice sample
                   </button>
                 </div>
               ) : (
                 <div className="stone-panel space-y-3 p-4">
                   <p className="font-sans text-xs leading-relaxed text-[#747B70]">
-                    Upload an authorized speaking clip to register a reusable Sarvam voice profile for {companion.name}.
+                    Optional: upload a short voice recording if you&apos;d like to try voice cloning. If it&apos;s too short, your standard voice stays ready.
                   </p>
                   <label className="btn-secondary w-full cursor-pointer text-xs">
-                    Select voice recording
+                    Add voice sample (optional)
                     <input
                       type="file"
-                      accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+                      accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac,.aac"
                       onChange={(e) => {
                         const f = e.target.files?.[0] || null
                         if (f) {
                           setNewVoiceSample(f)
                           setConsentOpen(true)
                         }
+                        e.target.value = ''
                       }}
                       className="sr-only"
                     />

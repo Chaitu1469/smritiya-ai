@@ -438,15 +438,16 @@ def test_audio_test_endpoints_tts_lang_norm_and_voice_isolation(tmp_path: Path):
         # Without key
         assert client.post(f"/api/companions/{comp_a['id']}/test-audio").status_code == 503
 
-        # With key present, cloned_voice companion WITHOUT registered active voice refuses silent Bulbul fallback
+        # With key present and no active clone, companion test-audio falls back cleanly to STANDARD Bulbul
+        # (and with a dummy key fails honestly at the Sarvam API boundary with HTTP 502)
         os.environ["SARVAM_API_KEY"] = "sk_dummy_key_for_gate_test"
         from app.config import get_settings
 
         get_settings.cache_clear()
         try:
             r_no_clone = client.post(f"/api/companions/{comp_a['id']}/test-audio")
-            assert r_no_clone.status_code == 400
-            assert "cloned voice" in r_no_clone.json()["detail"].lower()
+            assert r_no_clone.status_code == 502
+            assert "sarvam" in r_no_clone.json()["detail"].lower()
 
             # Cross-companion voice profile isolation guard
             with get_db() as conn:

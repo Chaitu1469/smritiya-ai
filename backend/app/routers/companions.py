@@ -21,15 +21,47 @@ from ..models import (
     CompanionUpdateIn,
 )
 from ..services.sarvam_client import SarvamServiceError, get_sarvam_client
-from ..services.storage_service import safe_unlink, save_validated_image_upload
-from ..services.voice_bridge_service import DEFAULT_BULBUL_SPEAKER_BY_LANG
-from ..services.voice_cloning_service import SUPPORTED_CLONING_LANGUAGES
+from ..services.standard_voice_catalog import (
+    NEUTRAL_VOICE_CONSENT_TEXT,
+    get_voice_model_for_speaker,
+    list_standard_voices,
+    normalize_voice_preference,
+    select_standard_voice,
+)
+from ..services.storage_service import (
+    compute_file_sha256,
+    safe_unlink,
+    save_validated_audio_upload,
+    save_validated_image_upload,
+)
+from ..services.voice_cloning_service import (
+    SUPPORTED_CLONING_LANGUAGES,
+    analyze_voice_sample,
+    classify_voice_error,
+    create_sarvam_voice_profile,
+    resolve_voice_route,
+)
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/companions", tags=["companions"])
 
 
+class StandardVoicePreviewIn(BaseModel):
+    language_code: str = "en-IN"
+    voice_preference: str = "choose"
+    voice_id: str = ""
+    text: str = ""
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _col(row, key: str, default=""):
+    try:
+        return row[key] if key in row.keys() and row[key] is not None else default
+    except Exception:
+        return default
 
 
 _COMPANION_SELECT_SQL = """
@@ -47,23 +79,45 @@ _COMPANION_SELECT_SQL = """
 
 def _joined_row_to_companion(row) -> CompanionOut:
     cid = row["id"]
+    pref_lang = row["preferred_language"] or "te-IN"
+    voice_pref = normalize_voice_preference(_col(row, "voice_preference", "choose"))
+    voice_mode = row["voice_mode"] or "bulbul_preset"
+    vp_status = row["joined_voice_status"] or "none"
+    sarvam_vid = row["joined_sarvam_voice_id"] or ""
+    std_vid = _col(row, "standard_voice_id", "") or row["bulbul_speaker"] or ""
+    std_resolved = select_standard_voice(pref_lang, voice_pref, std_vid)
+    if voice_mode == "cloned_voice" and vp_status == "active" and sarvam_vid:
+        routing_mode = "CLONED"
+    elif std_resolved["supported"] and std_resolved["voice_id"]:
+        routing_mode = "STANDARD"
+    else:
+        routing_mode = "UNAVAILABLE"
+
     return CompanionOut(
         id=cid,
         name=row["name"],
         relationship=row["relationship"],
         photo_url=f"/api/companions/{cid}/photo" if row["photo_path"] else None,
         photo_filename=row["photo_filename"],
-        preferred_language=row["preferred_language"],
+        preferred_language=pref_lang,
         biography=row["biography"],
         birth_year=row["birth_year"],
         life_notes=row["life_notes"],
         is_deceased=bool(row["is_deceased"]),
         is_legacy_self=bool(row["is_legacy_self"]),
         voice_profile_id=row["voice_profile_id"],
-        voice_mode=row["voice_mode"],
-        bulbul_speaker=row["bulbul_speaker"],
-        voice_status=row["joined_voice_status"],
-        sarvam_voice_id=row["joined_sarvam_voice_id"],
+        voice_mode=voice_mode,
+        voice_routing_mode=routing_mode,
+        voice_preference=voice_pref,
+        bulbul_speaker=row["bulbul_speaker"] or std_resolved["voice_id"],
+        standard_voice_id=std_vid or std_resolved["voice_id"],
+        voice_language=_col(row, "voice_language", "") or pref_lang,
+        voice_creation_status=_col(row, "voice_creation_status", "standard_default"),
+        last_voice_error=_col(row, "last_voice_error", ""),
+        voice_status=vp_status,
+        sarvam_voice_id=sarvam_vid,
+        consent_status=_col(row, "consent_status", "not_requested"),
+        consent_timestamp=_col(row, "consent_timestamp", "") or row["consent_authorized_at"],
         consent_authorizer_name=row["consent_authorizer_name"],
         consent_authorizer_relation=row["consent_authorizer_relation"],
         consent_scope=row["consent_scope"],
@@ -109,6 +163,80 @@ def _row_to_fact(row) -> CompanionFactOut:
     )
 
 
+@router.get("/voices/standard")
+def get_standard_voice_options(
+    language_code: str = "en-IN",
+    voice_preference: Optional[str] = None,
+) -> dict[str, object]:
+    """Return SDK-verified Sarvam Bulbul standard voice options compatible with the chosen language."""
+    return list_standard_voices(language_code=language_code, voice_preference=voice_preference)
+
+
+@router.post("/voices/standard/preview")
+def preview_standard_voice(payload: StandardVoicePreviewIn) -> Response:
+    """Synthesize a genuine short Sarvam Bulbul WAV clip directly (no /tmp file dependency)."""
+    import base64
+    from ..services.sarvam_client import format_sarvam_api_error
+
+    settings = get_settings()
+    if not settings.has_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Voice preview isn't available yet because the voice service is not connected.",
+        )
+
+    chosen = select_standard_voice(
+        payload.language_code,
+        payload.voice_preference,
+        payload.voice_id,
+    )
+    if not chosen["supported"] or not chosen["voice_id"]:
+        raise HTTPException(
+            status_code=400,
+            detail=chosen["note"] or "Standard spoken voice is not available for this language yet.",
+        )
+
+    sample_phrases = {
+        "te-IN": "నమస్కారం, ఇది మీ కుటుంబ సహాయకుని కోసం ఎంపిక చేసిన ప్రామాణిక స్వరం.",
+        "hi-IN": "नमस्ते, यह आपके परिवार के साथी के लिए चुना गया मानक स्वर है।",
+        "ta-IN": "வணக்கம், இது உங்கள் குடும்பத் துணைக்காக தேர்ந்தெடுக்கப்பட்ட குரல்.",
+        "kn-IN": "ನಮಸ್ಕಾರ, ಇದು ನಿಮ್ಮ ಕುಟುಂಬ ಸಂಗಾತಿಗಾಗಿ ಆಯ್ಕೆ ಮಾಡಿದ ಧ್ವನಿ.",
+        "mr-IN": "नमस्कार, हा तुमच्या कुटुंब सोबतीसाठी निवडलेला आवाज आहे.",
+        "bn-IN": "নমস্কার, এটি আপনার পারিবারিক সঙ্গীর জন্য নির্বাচিত কণ্ঠস্বর।",
+        "gu-IN": "નમસ્તે, આ તમારા પરિવાર સાથી માટે પસંદ કરેલો અવાજ છે.",
+        "pa-IN": "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਇਹ ਤੁਹਾਡੇ ਪਰਿਵਾਰਕ ਸਾਥੀ ਲਈ ਚੁਣੀ ਆਵਾਜ਼ ਹੈ।",
+        "ml-IN": "നമസ്കാരം, ഇത് നിങ്ങളുടെ കുടുംബ സഹായിക്കായി തിരഞ്ഞെടുത്ത ശബ്ദമാണ്.",
+        "od-IN": "ନମସ୍କାର, ଏହା ଆପଣଙ୍କ ପରିବାର ସାଥୀ ପାଇଁ ବଛାଯାଇଥିବା ସ୍ୱର।",
+    }
+    phrase = (payload.text or "").strip()[:240] or sample_phrases.get(
+        chosen["language_code"],
+        "Hello, this is a preview of the selected standard voice for your family companion.",
+    )
+    try:
+        client = get_sarvam_client()
+        resp = client.text_to_speech.convert(
+            text=phrase,
+            language_code=chosen["language_code"],
+            model=chosen["model"],
+            speaker=chosen["voice_id"],
+            output_audio_codec="wav",
+            enable_preprocessing=True,
+        )
+        wav_bytes = base64.b64decode(resp.audios[0])
+        return Response(
+            content=wav_bytes,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Audio-Provider": chosen["model"],
+                "X-Voice-Id": chosen["voice_id"],
+                "X-Voice-Mode": "STANDARD",
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Standard Voice Preview")))
+
+
 @router.get("", response_model=list[CompanionOut])
 def list_companions(include_archived: bool = False) -> list[CompanionOut]:
     with get_db() as conn:
@@ -134,8 +262,10 @@ async def create_companion(
     is_deceased: bool = Form(default=False),
     is_legacy_self: bool = Form(default=False),
     voice_profile_id: str = Form(default=""),
-    voice_mode: str = Form(default="cloned_voice"),
+    voice_mode: str = Form(default="bulbul_preset"),
+    voice_preference: str = Form(default="choose"),
     bulbul_speaker: str = Form(default=""),
+    standard_voice_id: str = Form(default=""),
     consent_authorizer_name: str = Form(default=""),
     consent_authorizer_relation: str = Form(default=""),
     consent_scope: str = Form(default="private_family_companion"),
@@ -146,17 +276,22 @@ async def create_companion(
 ) -> CompanionOut:
     clean_name = name.strip()
     if not clean_name:
-        raise HTTPException(status_code=400, detail="Companion name is required.")
-    if voice_mode == "cloned_voice" and voice_profile_id.strip() and not consent_confirmed:
-        raise HTTPException(
-            status_code=400,
-            detail="Documented authorization and consent confirmation are required before linking a cloned voice profile.",
-        )
-    if is_deceased and voice_profile_id.strip() and not consent_evidence_note.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="For a deceased loved one with voice cloning, document lawful family authorization or prior consent details.",
-        )
+        raise HTTPException(status_code=400, detail="Please enter a name for this family member.")
+
+    vp_id = voice_profile_id.strip() or None
+    pref_lang = preferred_language.strip() or "te-IN"
+    voice_pref = normalize_voice_preference(voice_preference)
+    requested_std = standard_voice_id.strip() or bulbul_speaker.strip()
+    std_voice = select_standard_voice(pref_lang, voice_pref, requested_std)
+    chosen_std_id = std_voice["voice_id"] if std_voice["supported"] else ""
+
+    # Never block companion creation because voice cloning wasn't completed or consented yet;
+    # simply fall back cleanly to standard voice unless a consented active clone is linked.
+    resolved_mode = "bulbul_preset"
+    voice_creation_status = "standard_no_audio" if std_voice["supported"] else "unavailable_language"
+    consent_status = "granted" if consent_confirmed else "not_requested"
+    if vp_id and not consent_confirmed:
+        vp_id = None
 
     settings = get_settings()
     cid = str(uuid.uuid4())
@@ -170,8 +305,7 @@ async def create_companion(
         photo_filename = safe_name
 
     now = _now_iso()
-    vp_id = voice_profile_id.strip() or None
-    authorizer = consent_authorizer_name.strip() or clean_name
+    authorizer = consent_authorizer_name.strip() or ""
 
     with get_db() as conn:
         dup = conn.execute(
@@ -187,23 +321,32 @@ async def create_companion(
             safe_unlink(photo_path)
             raise HTTPException(
                 status_code=409,
-                detail=f"An active companion profile for '{clean_name}' ({relationship.strip() or 'family'}) already exists.",
+                detail=f"An active profile for '{clean_name}' ({relationship.strip() or 'family'}) already exists.",
             )
         if vp_id:
-            vp = conn.execute("SELECT id FROM voice_profiles WHERE id = ?", (vp_id,)).fetchone()
+            vp = conn.execute(
+                "SELECT id, status, sarvam_voice_id FROM voice_profiles WHERE id = ?", (vp_id,)
+            ).fetchone()
             if not vp:
-                safe_unlink(photo_path)
-                raise HTTPException(status_code=404, detail="Linked voice profile not found.")
+                vp_id = None
+            elif voice_mode == "cloned_voice" and vp["status"] == "active" and vp["sarvam_voice_id"]:
+                resolved_mode = "cloned_voice"
+                voice_creation_status = "cloned_ready"
+            else:
+                voice_creation_status = "fallback_pending_clone"
+
         conn.execute(
             """
             INSERT INTO companions (
                 id, name, relationship, photo_path, photo_filename, preferred_language,
                 biography, birth_year, life_notes, is_deceased, is_legacy_self,
-                voice_profile_id, voice_mode, bulbul_speaker,
+                voice_profile_id, voice_mode, voice_preference, bulbul_speaker,
+                standard_voice_id, voice_language, voice_creation_status, last_voice_error,
+                consent_status, consent_timestamp,
                 consent_authorizer_name, consent_authorizer_relation, consent_scope,
                 consent_authorized_at, consent_evidence_note, access_rule,
                 last_conversation_at, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
             """,
             (
                 cid,
@@ -211,15 +354,21 @@ async def create_companion(
                 relationship.strip(),
                 photo_path,
                 photo_filename,
-                preferred_language.strip() or "te-IN",
+                pref_lang,
                 biography.strip(),
                 birth_year.strip(),
                 life_notes.strip(),
                 1 if is_deceased else 0,
                 1 if is_legacy_self else 0,
                 vp_id,
-                voice_mode if voice_mode in ("cloned_voice", "bulbul_preset") else "cloned_voice",
-                bulbul_speaker.strip(),
+                resolved_mode,
+                voice_pref,
+                chosen_std_id,
+                chosen_std_id,
+                pref_lang,
+                voice_creation_status,
+                consent_status,
+                now if consent_confirmed else "",
                 authorizer,
                 consent_authorizer_relation.strip(),
                 consent_scope.strip() or "private_family_companion",
@@ -237,8 +386,8 @@ async def create_companion(
             "companion_created",
             "companion",
             cid,
-            actor=authorizer,
-            detail=f"Created companion '{clean_name}' (voice_mode={voice_mode}, deceased={is_deceased})",
+            actor=authorizer or "owner",
+            detail=f"Created companion '{clean_name}' (voice_mode={resolved_mode}, pref={voice_pref})",
         )
         return _fetch_companion_out(conn, cid)
 
@@ -285,6 +434,22 @@ def update_companion(companion_id: str, payload: CompanionUpdateIn) -> Companion
 
         sets = []
         params = []
+        # Keep standard_voice_id and bulbul_speaker aligned when preference/language/speaker changes
+        if "voice_preference" in updates or "preferred_language" in updates or "standard_voice_id" in updates or "bulbul_speaker" in updates:
+            next_lang = str(updates.get("preferred_language") or row["preferred_language"] or "te-IN")
+            next_pref = normalize_voice_preference(updates.get("voice_preference") or _col(row, "voice_preference", "choose"))
+            explicit_vid = str(
+                updates.get("standard_voice_id")
+                or updates.get("bulbul_speaker")
+                or ("" if ("voice_preference" in updates or "preferred_language" in updates) else (_col(row, "standard_voice_id", "") or row["bulbul_speaker"] or ""))
+            )
+            chosen_std = select_standard_voice(next_lang, next_pref, explicit_vid)
+            updates["voice_preference"] = next_pref
+            updates["voice_language"] = next_lang
+            if chosen_std["supported"]:
+                updates["standard_voice_id"] = chosen_std["voice_id"]
+                updates["bulbul_speaker"] = chosen_std["voice_id"]
+
         for k, v in updates.items():
             if k in ("is_deceased", "is_legacy_self", "is_archived"):
                 sets.append(f"{k} = ?")
@@ -564,80 +729,495 @@ def delete_companion_fact(companion_id: str, fact_id: str) -> dict[str, object]:
     return {"deleted": True, "fact_id": fact_id}
 
 
+@router.post("/{companion_id}/voice-sample")
+async def attach_optional_voice_sample(
+    companion_id: str,
+    file: Optional[UploadFile] = File(default=None),
+    consent_granted: bool = Form(default=False),
+    consent_rights_confirmed: bool = Form(default=False),
+    consent_authorizer_name: str = Form(default=""),
+    language_code: str = Form(default=""),
+    voice_preference: str = Form(default=""),
+    standard_voice_id: str = Form(default=""),
+) -> dict[str, object]:
+    """
+    Separated, non-blocking optional voice sample pipeline handling ALL 6 cases:
+      - A: Sufficient real speech + consent + Sarvam ok -> CLONED
+      - B: Short speech (1-3.9s) or Sarvam vocal_duration 422 -> sample preserved, STANDARD fallback
+      - C: No file / empty file -> cloning skipped, STANDARD selected
+      - D: Silent audio -> cloning skipped, STANDARD selected
+      - E: Corrupted / unsupported format -> cloning skipped, STANDARD selected, profile preserved
+      - F: Sarvam cloning failure -> sample preserved, error classified, STANDARD fallback
+    Never deletes or fails the family profile itself.
+    """
+    settings = get_settings()
+    with get_db() as conn:
+        comp = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Family member profile not found.")
+        comp_dict = dict(comp)
+
+    lang = (language_code or comp_dict.get("preferred_language") or "te-IN").strip()
+    pref = normalize_voice_preference(voice_preference or comp_dict.get("voice_preference") or "choose")
+    explicit_std = standard_voice_id.strip() or comp_dict.get("standard_voice_id") or comp_dict.get("bulbul_speaker") or ""
+    std_voice = select_standard_voice(lang, pref, explicit_std)
+    chosen_std_id = std_voice["voice_id"] if std_voice["supported"] else ""
+    now = _now_iso()
+
+    def _apply_standard_fallback(
+        creation_status: str,
+        user_message: str,
+        failure_category: str = "",
+        saved_vp_id: Optional[str] = None,
+        consent_state: str = "not_requested",
+        authorizer: str = "",
+    ) -> dict[str, object]:
+        with get_db() as conn:
+            vp_to_store = saved_vp_id if saved_vp_id is not None else comp_dict.get("voice_profile_id")
+            conn.execute(
+                """
+                UPDATE companions
+                SET voice_mode = 'bulbul_preset',
+                    voice_preference = ?,
+                    standard_voice_id = ?,
+                    bulbul_speaker = ?,
+                    voice_language = ?,
+                    voice_creation_status = ?,
+                    last_voice_error = ?,
+                    voice_profile_id = ?,
+                    consent_status = ?,
+                    consent_timestamp = CASE WHEN ? != '' THEN ? ELSE consent_timestamp END,
+                    consent_authorizer_name = CASE WHEN ? != '' THEN ? ELSE consent_authorizer_name END,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    pref,
+                    chosen_std_id,
+                    chosen_std_id,
+                    lang,
+                    creation_status,
+                    failure_category and user_message or "",
+                    vp_to_store,
+                    consent_state,
+                    now if consent_state == "granted" else "",
+                    now,
+                    authorizer,
+                    authorizer,
+                    now,
+                    companion_id,
+                ),
+            )
+            record_audit_event(
+                conn,
+                "voice_standard_fallback",
+                "companion",
+                companion_id,
+                detail=f"{creation_status}: {failure_category or 'no_clone_requested'}",
+            )
+            updated_comp = _fetch_companion_out(conn, companion_id)
+        return {
+            "companion": updated_comp.model_dump(),
+            "voice_routing_mode": "STANDARD" if chosen_std_id else "UNAVAILABLE",
+            "voice_creation_status": creation_status,
+            "condition": failure_category or creation_status,
+            "sample_saved": bool(saved_vp_id),
+            "cloned": False,
+            "fallback_used": True,
+            "standard_voice_id": chosen_std_id,
+            "standard_voice_label": std_voice.get("label", ""),
+            "message": user_message,
+        }
+
+    # CASE C — No audio uploaded
+    if file is None or not file.filename:
+        return _apply_standard_fallback(
+            creation_status="standard_no_audio",
+            user_message="No voice recording was provided. We've selected a standard voice for this companion. You can add a voice sample anytime.",
+            failure_category="empty",
+        )
+
+    # Read safely so empty/unsupported files never fail the request with HTTP 400/500
+    raw_bytes = await file.read()
+    if len(raw_bytes) == 0:
+        return _apply_standard_fallback(
+            creation_status="standard_no_audio",
+            user_message="No voice recording was provided. We've selected a standard voice for this companion. You can add a voice sample anytime.",
+            failure_category="empty",
+        )
+
+    from ..services.storage_service import ALLOWED_AUDIO_EXTENSIONS, sanitize_filename
+
+    safe_name = sanitize_filename(file.filename or "sample.wav")
+    ext = Path(safe_name).suffix.lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        return _apply_standard_fallback(
+            creation_status="fallback_unsupported_format",
+            user_message="This audio format isn't supported for voice cloning. We've selected a standard voice instead, and your profile is saved.",
+            failure_category="format",
+        )
+
+    if len(raw_bytes) > settings.max_upload_bytes:
+        return _apply_standard_fallback(
+            creation_status="fallback_file_too_large",
+            user_message="This audio file is larger than 25 MB. We've selected a standard voice instead.",
+            failure_category="format",
+        )
+
+    # Save valid candidate sample first so short/failed recordings are preserved honestly
+    vp_id = str(uuid.uuid4())
+    settings.voice_samples_dir.mkdir(parents=True, exist_ok=True)
+    saved_path = settings.voice_samples_dir / f"{vp_id}{ext}"
+    saved_path.write_bytes(raw_bytes)
+    analysis = analyze_voice_sample(saved_path)
+    condition = analysis["condition"]
+
+    # CASE E — Corrupted WAV / container header
+    if condition == "corrupted":
+        safe_unlink(str(saved_path))
+        return _apply_standard_fallback(
+            creation_status="fallback_corrupted_audio",
+            user_message="This audio file couldn't be read. Your profile is saved with a standard voice, and you can retry with another recording anytime.",
+            failure_category="format",
+        )
+
+    # CASE C/D — Empty or silent audio (do not save useless empty/silent audio for cloning)
+    if condition in ("empty", "silent"):
+        safe_unlink(str(saved_path))
+        return _apply_standard_fallback(
+            creation_status="fallback_silent_audio",
+            user_message="We couldn't detect speech in this recording. You can continue with a standard voice.",
+            failure_category="silent",
+        )
+
+    # Verify neutral consent before saving voice sample for cloning
+    authorizer = consent_authorizer_name.strip()
+    if not (consent_granted and consent_rights_confirmed):
+        safe_unlink(str(saved_path))
+        return _apply_standard_fallback(
+            creation_status="standard_consent_pending",
+            user_message="Permission confirmation is needed before saving a personal voice sample. We've selected a standard voice for now.",
+            failure_category="consent",
+            consent_state="not_requested",
+        )
+
+    file_hash = compute_file_sha256(saved_path)
+    measured_dur = analysis.get("duration_seconds")
+    vocal_dur = analysis.get("vocal_duration_seconds")
+    quality_note = str(analysis.get("quality_note") or "")
+
+    # CASE B — Short speech (< 4s actual vocal duration): preserve recording, NEVER pad silence, fall back to STANDARD
+    if condition == "short_speech":
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO voice_profiles (
+                    id, companion_id, family_member_name, relationship, language_code, sarvam_voice_id,
+                    reference_audio_path, reference_filename, file_hash, reference_text, provider_metadata_json,
+                    sample_duration_seconds, vocal_duration_seconds, speech_detected, failure_category, sample_quality_note,
+                    consent_granted, consent_speaker_name, consent_rights_confirmed,
+                    consent_statement, consent_granted_at, status, error_message, created_at
+                ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, '', '{}', ?, ?, 1, 'vocal_duration', ?, 1, ?, 1, ?, ?, 'short_sample', ?, ?)
+                """,
+                (
+                    vp_id,
+                    companion_id,
+                    comp_dict["name"],
+                    comp_dict.get("relationship", ""),
+                    lang,
+                    str(saved_path),
+                    safe_name,
+                    file_hash,
+                    measured_dur,
+                    vocal_dur,
+                    quality_note,
+                    authorizer,
+                    NEUTRAL_VOICE_CONSENT_TEXT,
+                    now,
+                    "Sample is too short for voice cloning (<4s detected speech). Standard voice selected.",
+                    now,
+                ),
+            )
+        return _apply_standard_fallback(
+            creation_status="fallback_short_sample",
+            user_message="Your voice sample is saved. This sample is too short for voice cloning, so we've selected a standard voice. You can add another sample later.",
+            failure_category="vocal_duration",
+            saved_vp_id=vp_id,
+            consent_state="granted",
+            authorizer=authorizer,
+        )
+
+    # Check API key & cloning support before calling Sarvam
+    if not settings.has_api_key or not (settings.content_studio_enabled and settings.voice_cloning_enabled):
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO voice_profiles (
+                    id, companion_id, family_member_name, relationship, language_code, sarvam_voice_id,
+                    reference_audio_path, reference_filename, file_hash, reference_text, provider_metadata_json,
+                    sample_duration_seconds, vocal_duration_seconds, speech_detected, failure_category, sample_quality_note,
+                    consent_granted, consent_speaker_name, consent_rights_confirmed,
+                    consent_statement, consent_granted_at, status, error_message, created_at
+                ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, '', '{}', ?, ?, 1, 'service_unavailable', ?, 1, ?, 1, ?, ?, 'pending_registration', ?, ?)
+                """,
+                (
+                    vp_id,
+                    companion_id,
+                    comp_dict["name"],
+                    comp_dict.get("relationship", ""),
+                    lang,
+                    str(saved_path),
+                    safe_name,
+                    file_hash,
+                    measured_dur,
+                    vocal_dur,
+                    quality_note,
+                    authorizer,
+                    NEUTRAL_VOICE_CONSENT_TEXT,
+                    now,
+                    "Saved locally; voice cloning service not currently enabled.",
+                    now,
+                ),
+            )
+        return _apply_standard_fallback(
+            creation_status="fallback_service_unavailable",
+            user_message="Your voice sample is saved, and we've selected a standard voice for now. You can try voice cloning later.",
+            failure_category="service_error",
+            saved_vp_id=vp_id,
+            consent_state="granted",
+            authorizer=authorizer,
+        )
+
+    # CASE A / CASE F — Real Sarvam Instant Voice Cloning call
+    sarvam_voice_id = ""
+    reference_text = ""
+    provider_meta_json = "{}"
+    failure_cat = ""
+    friendly_err = ""
+    raw_err = ""
+
+    try:
+        res = create_sarvam_voice_profile(saved_path, comp_dict["name"], lang)
+        sarvam_voice_id = res["sarvam_voice_id"]
+        reference_text = res["reference_text"]
+        provider_meta_json = res["provider_metadata_json"]
+    except Exception as exc:
+        failure_cat, friendly_err = classify_voice_error(exc)
+        raw_err = str(exc)[:500]
+
+    if sarvam_voice_id:
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO voice_profiles (
+                    id, companion_id, family_member_name, relationship, language_code, sarvam_voice_id,
+                    reference_audio_path, reference_filename, file_hash, reference_text, provider_metadata_json,
+                    sample_duration_seconds, vocal_duration_seconds, speech_detected, failure_category, sample_quality_note,
+                    consent_granted, consent_speaker_name, consent_rights_confirmed,
+                    consent_statement, consent_granted_at, status, error_message, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?, 1, ?, 1, ?, ?, 'active', '', ?)
+                """,
+                (
+                    vp_id,
+                    companion_id,
+                    comp_dict["name"],
+                    comp_dict.get("relationship", ""),
+                    lang,
+                    sarvam_voice_id,
+                    str(saved_path),
+                    safe_name,
+                    file_hash,
+                    reference_text,
+                    provider_meta_json,
+                    measured_dur,
+                    vocal_dur,
+                    quality_note,
+                    authorizer,
+                    NEUTRAL_VOICE_CONSENT_TEXT,
+                    now,
+                ),
+            )
+            conn.execute(
+                """
+                UPDATE companions
+                SET voice_profile_id = ?,
+                    voice_mode = 'cloned_voice',
+                    voice_preference = ?,
+                    standard_voice_id = ?,
+                    bulbul_speaker = ?,
+                    voice_language = ?,
+                    voice_creation_status = 'cloned_ready',
+                    last_voice_error = '',
+                    consent_status = 'granted',
+                    consent_timestamp = ?,
+                    consent_authorized_at = ?,
+                    consent_authorizer_name = CASE WHEN ? != '' THEN ? ELSE consent_authorizer_name END,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    vp_id,
+                    pref,
+                    chosen_std_id,
+                    chosen_std_id,
+                    lang,
+                    now,
+                    now,
+                    authorizer,
+                    authorizer,
+                    now,
+                    companion_id,
+                ),
+            )
+            record_audit_event(
+                conn,
+                "voice_clone_created",
+                "companion",
+                companion_id,
+                actor=authorizer or "owner",
+                detail=f"Cloned voice profile created for '{comp_dict['name']}'",
+            )
+            updated_comp = _fetch_companion_out(conn, companion_id)
+        return {
+            "companion": updated_comp.model_dump(),
+            "voice_routing_mode": "CLONED",
+            "voice_creation_status": "cloned_ready",
+            "condition": "sufficient",
+            "sample_saved": True,
+            "cloned": True,
+            "fallback_used": False,
+            "standard_voice_id": chosen_std_id,
+            "standard_voice_label": std_voice.get("label", ""),
+            "message": "Cloned voice ready. A standard voice is also saved as a backup.",
+        }
+
+    # CASE F — Preserve recording & fall back to standard voice cleanly
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO voice_profiles (
+                id, companion_id, family_member_name, relationship, language_code, sarvam_voice_id,
+                reference_audio_path, reference_filename, file_hash, reference_text, provider_metadata_json,
+                sample_duration_seconds, vocal_duration_seconds, speech_detected, failure_category, sample_quality_note,
+                consent_granted, consent_speaker_name, consent_rights_confirmed,
+                consent_statement, consent_granted_at, status, error_message, created_at
+            ) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, '', '{}', ?, ?, 1, ?, ?, 1, ?, 1, ?, ?, ?, ?, ?)
+            """,
+            (
+                vp_id,
+                companion_id,
+                comp_dict["name"],
+                comp_dict.get("relationship", ""),
+                lang,
+                str(saved_path),
+                safe_name,
+                file_hash,
+                measured_dur,
+                vocal_dur,
+                failure_cat,
+                quality_note,
+                authorizer,
+                NEUTRAL_VOICE_CONSENT_TEXT,
+                now,
+                "short_sample" if failure_cat == "vocal_duration" else "failed",
+                raw_err or friendly_err,
+                now,
+            ),
+        )
+    return _apply_standard_fallback(
+        creation_status="fallback_short_sample" if failure_cat == "vocal_duration" else f"fallback_{failure_cat}",
+        user_message=friendly_err,
+        failure_category=failure_cat,
+        saved_vp_id=vp_id,
+        consent_state="granted",
+        authorizer=authorizer,
+    )
+
+
 @router.post("/{companion_id}/test-audio")
 def test_companion_audio_output(companion_id: str) -> Response:
     """
     Generate a genuine, short Sarvam WAV check specifically for verifying browser speaker playback.
-    Uses ONLY that companion's saved cloned voice ID when voice_mode == 'cloned_voice' (never silent Bulbul fallback).
+    Uses centralized `resolve_voice_route` and falls back honestly to the verified standard voice
+    if the saved clone fails during TTS (never silently claiming standard audio is cloned).
     """
     import base64
     from ..services.sarvam_client import format_sarvam_api_error
 
     settings = get_settings()
     if not settings.has_api_key:
-        raise HTTPException(status_code=503, detail="SARVAM_API_KEY is not configured in backend/.env.")
+        raise HTTPException(
+            status_code=503,
+            detail="Voice service is not connected yet. Check your server configuration.",
+        )
 
     with get_db() as conn:
         comp = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
         if not comp:
-            raise HTTPException(status_code=404, detail="Companion profile not found.")
-        voice_mode = comp["voice_mode"] or "cloned_voice"
+            raise HTTPException(status_code=404, detail="Family member profile not found.")
+        comp_dict = dict(comp)
         vp = None
-        if comp["voice_profile_id"]:
-            vp = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (comp["voice_profile_id"],)).fetchone()
+        if comp_dict.get("voice_profile_id"):
+            vp_row = conn.execute(
+                "SELECT * FROM voice_profiles WHERE id = ?", (comp_dict["voice_profile_id"],)
+            ).fetchone()
+            vp = dict(vp_row) if vp_row else None
 
-    lang = (comp["preferred_language"] or "en-IN").strip()
-    if lang == "or-IN":
-        lang = "od-IN"
-    if lang not in SUPPORTED_CLONING_LANGUAGES:
-        lang = "en-IN"
-
+    lang = (comp_dict.get("preferred_language") or "en-IN").strip()
+    route = resolve_voice_route(comp_dict, vp, lang)
+    phrase_lang = route["language_code"] if route["mode"] != "UNAVAILABLE" else "en-IN"
     phrase = (
-        f"నమస్కారం, ఇది {comp['name']} గొంతు పరీక్ష."
-        if lang == "te-IN"
-        else f"Hello, this is a live speaker check for {comp['name']}."
+        f"నమస్కారం, ఇది {comp_dict['name']} గొంతు పరీక్ష."
+        if phrase_lang == "te-IN"
+        else f"Hello, this is a live speaker check for {comp_dict['name']}."
     )
 
-    if voice_mode == "cloned_voice":
-        if not vp or not (vp["consent_granted"] and vp["consent_rights_confirmed"]):
-            raise HTTPException(status_code=400, detail="Consented cloned voice profile is required before testing cloned speech.")
-        if vp["status"] != "active" or not vp["sarvam_voice_id"]:
-            raise HTTPException(status_code=400, detail="Sarvam cloned voice ID is not active yet. Register the voice sample first.")
+    client = get_sarvam_client()
+    clone_error = ""
+    if route["mode"] == "CLONED" and route["cloned_voice_id"]:
         try:
-            client = get_sarvam_client()
             resp = client.voice_cloning.convert(
-                voice_id=vp["sarvam_voice_id"],
+                voice_id=route["cloned_voice_id"],
                 text=phrase,
-                language_code=lang,
+                language_code=route["language_code"],
                 output_audio_codec="wav",
                 speech_sample_rate=22050,
                 enable_text_normalization=True,
             )
             audio_b64 = getattr(resp, "audio_b64", None) or getattr(resp, "audio", None)
-            if not audio_b64:
-                raise HTTPException(status_code=502, detail="Sarvam voice cloning returned no audio.")
-            wav_bytes = base64.b64decode(audio_b64)
-            return Response(
-                content=wav_bytes,
-                media_type="audio/wav",
-                headers={
-                    "Cache-Control": "no-store",
-                    "X-Audio-Provider": "content-studio-ivc",
-                    "X-Voice-Id": vp["sarvam_voice_id"],
-                },
-            )
-        except HTTPException:
-            raise
+            if audio_b64:
+                wav_bytes = base64.b64decode(audio_b64)
+                return Response(
+                    content=wav_bytes,
+                    media_type="audio/wav",
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Audio-Provider": "content-studio-ivc",
+                        "X-Voice-Mode": "CLONED",
+                        "X-Fallback-Used": "false",
+                    },
+                )
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Sarvam Cloned Voice Test")))
+            clone_error = str(format_sarvam_api_error(exc, "Sarvam Cloned Voice Test"))
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE companions SET last_voice_error = ? WHERE id = ?",
+                    (clone_error[:400], companion_id),
+                )
 
-    speaker = (comp["bulbul_speaker"] or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(lang, "shubh_en_narration_gentle")).lower()
-    model = "bulbul:v4-flash" if "_" in speaker else "bulbul:v3"
+    std = route["standard_voice"]
+    if not std.get("supported") or not std.get("voice_id"):
+        raise HTTPException(
+            status_code=400,
+            detail=std.get("note") or "No compatible standard voice is available for this language.",
+        )
+
+    speaker = std["voice_id"]
+    model = std["model"] or get_voice_model_for_speaker(speaker)
     try:
-        client = get_sarvam_client()
         resp = client.text_to_speech.convert(
             text=phrase,
-            language_code="od-IN" if lang == "or-IN" else lang,
+            language_code=std["language_code"],
             model=model,
             speaker=speaker,
             output_audio_codec="wav",
@@ -650,8 +1230,9 @@ def test_companion_audio_output(companion_id: str) -> Response:
             headers={
                 "Cache-Control": "no-store",
                 "X-Audio-Provider": model,
-                "X-Voice-Id": speaker,
+                "X-Voice-Mode": "STANDARD",
+                "X-Fallback-Used": "true" if clone_error else "false",
             },
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Sarvam Bulbul Test")))
+        raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Sarvam Standard Voice Test")))

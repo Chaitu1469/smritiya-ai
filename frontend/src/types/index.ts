@@ -17,9 +17,17 @@ export interface Companion {
   is_legacy_self: boolean
   voice_profile_id: string | null
   voice_mode: 'cloned_voice' | 'bulbul_preset'
+  voice_routing_mode?: 'CLONED' | 'STANDARD' | 'UNAVAILABLE'
+  voice_preference?: 'feminine' | 'masculine' | 'choose'
   bulbul_speaker: string
+  standard_voice_id?: string
+  voice_language?: string
+  voice_creation_status?: string
+  last_voice_error?: string
   voice_status: string
   sarvam_voice_id: string
+  consent_status?: string
+  consent_timestamp?: string
   consent_authorizer_name: string
   consent_authorizer_relation: string
   consent_scope: string
@@ -100,6 +108,9 @@ export interface VoiceProfile {
   reference_text: string
   provider_metadata?: Record<string, unknown>
   sample_duration_seconds?: number | null
+  vocal_duration_seconds?: number | null
+  speech_detected?: boolean
+  failure_category?: string
   sample_quality_note?: string
   test_phrase_audio_url?: string | null
   consent_granted: boolean
@@ -107,7 +118,7 @@ export interface VoiceProfile {
   consent_rights_confirmed: boolean
   consent_statement: string
   consent_granted_at: string
-  status: 'pending_registration' | 'active' | 'failed' | 'revoked'
+  status: 'pending_registration' | 'active' | 'short_sample' | 'failed' | 'revoked'
   error_message: string
   revoked_at: string
   created_at: string
@@ -274,6 +285,73 @@ export interface MemoryContribution {
   promoted_fact_id: string
   created_at: string
   updated_at: string
+}
+
+export interface StandardVoiceOption {
+  voice_id: string
+  label: string
+  presentation: 'feminine' | 'masculine' | 'neutral'
+  model: string
+  language_code: string
+  matches_preference?: boolean
+}
+
+export interface StandardVoiceListResponse {
+  language_code: string
+  tts_language_code: string
+  native_supported: boolean
+  note: string
+  voices: StandardVoiceOption[]
+}
+
+export interface VoiceSampleAttachResponse {
+  companion: Companion
+  voice_routing_mode: 'CLONED' | 'STANDARD' | 'UNAVAILABLE'
+  voice_creation_status: string
+  condition: string
+  sample_saved: boolean
+  cloned: boolean
+  fallback_used: boolean
+  standard_voice_id: string
+  standard_voice_label: string
+  message: string
+}
+
+export interface BackendHealthInfo {
+  status: string
+  environment: string
+  database_available: boolean
+  storage_available: boolean
+  storage_ephemeral: boolean
+  websocket_supported?: boolean
+  transport_mode?: 'websocket_realtime' | 'http_turns'
+  sarvam_api_configured: boolean
+  sarvam_auth_state: string
+  sarvam_note: string
+}
+
+export interface HttpTurnResponse {
+  user_turn_id: string
+  user_transcript?: string
+  detected_language?: string
+  warning?: string
+  voice_mode_used?: 'CLONED' | 'STANDARD' | 'UNAVAILABLE'
+  fallback_used?: boolean
+  audio_b64?: string | null
+  audio_mime?: string | null
+  metrics?: Record<string, unknown>
+  assistant_turn: {
+    id: string
+    text: string
+    detected_language?: string
+    audio_url?: string | null
+    audio_b64?: string | null
+    audio_mime?: string | null
+    audio_provider?: string
+    voice_mode_used?: string
+    fallback_used?: boolean
+    retrieved_memory_ids?: string[]
+  }
 }
 
 export interface FamilyRelationship {

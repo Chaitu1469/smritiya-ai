@@ -140,7 +140,7 @@ def test_multi_companion_creation_isolation_and_memory_retrieval(tmp_path: Path)
 
 def test_deceased_companion_voice_cloning_gate_and_sample_duration(tmp_path: Path):
     with _fresh_client(tmp_path) as client:
-        # Short voice sample (<5s) must fail cleanly
+        # Short 2.0s silent fixture is preserved honestly with short_sample status and silent category
         too_short = client.post(
             "/api/voice-profiles",
             data={
@@ -151,7 +151,9 @@ def test_deceased_companion_voice_cloning_gate_and_sample_duration(tmp_path: Pat
             },
             files={"file": ("short.wav", _make_wav_bytes(seconds=2.0), "audio/wav")},
         )
-        assert too_short.status_code == 400
+        assert too_short.status_code == 201
+        assert too_short.json()["status"] == "short_sample"
+        assert too_short.json()["failure_category"] == "silent"
 
         # Valid 6s sample succeeds locally and reports honest pending_registration without API key
         ok_vp = client.post(
@@ -168,8 +170,8 @@ def test_deceased_companion_voice_cloning_gate_and_sample_duration(tmp_path: Pat
         vp_id = ok_vp.json()["id"]
         assert ok_vp.json()["sample_duration_seconds"] == 6.0
 
-        # Deceased companion linking cloned voice WITHOUT evidence note must fail
-        blocked = client.post(
+        # Deceased companion profile is ALWAYS saveable; unactivated voice falls back to STANDARD cleanly
+        fallback_comp = client.post(
             "/api/companions",
             data={
                 "name": "Thatha",
@@ -180,9 +182,10 @@ def test_deceased_companion_voice_cloning_gate_and_sample_duration(tmp_path: Pat
                 "consent_evidence_note": "",
             },
         )
-        assert blocked.status_code == 400
+        assert fallback_comp.status_code == 201
+        assert fallback_comp.json()["voice_routing_mode"] == "STANDARD"
 
-        # Generating test phrase without active sarvam_voice_id fails cleanly (never fakes Bulbul!)
+        # Generating cloned test phrase without active sarvam_voice_id fails cleanly (never fakes cloning!)
         test_phrase = client.post(f"/api/voice-profiles/{vp_id}/test-phrase", json={"text": "Hello"})
         assert test_phrase.status_code == 400
 

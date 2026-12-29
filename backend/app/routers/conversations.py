@@ -258,6 +258,7 @@ async def send_text_turn(conversation_id: str, payload: ConversationTurnIn) -> d
             companion_id=companion_id,
             user_text=payload.text,
             detected_language=lang,
+            output_language=payload.output_language or lang,
             retain_audio=retain_audio,
             retain_transcript=retain_transcript,
             response_length=payload.response_length,
@@ -271,6 +272,8 @@ async def send_audio_turn(
     conversation_id: str,
     file: UploadFile = File(...),
     language_code: str = Form(default="unknown"),
+    output_language: str = Form(default=""),
+    response_length: str = Form(default="balanced"),
 ) -> dict[str, object]:
     settings = get_settings()
     with get_db() as conn:
@@ -287,27 +290,37 @@ async def send_audio_turn(
         file, settings.conversation_audio_dir, f"turn-in-{temp_id}"
     )
     try:
+        stt_t0 = time.perf_counter()
         stt = transcribe_audio_with_saaras(
             audio_path=temp_path,
             language_code=language_code or conv_lang or "unknown",
             mode="transcribe",
             duration_seconds=dur,
         )
+        stt_ms = round((time.perf_counter() - stt_t0) * 1000, 1)
         transcript_text = stt["transcript"]
         detected_lang = stt["language_code"] or conv_lang
         if not transcript_text:
-            raise HTTPException(status_code=400, detail="Saaras could not detect spoken words in the clip.")
+            raise HTTPException(
+                status_code=400,
+                detail="We couldn't hear clear speech in that clip. Try speaking closer to the microphone or write a message.",
+            )
         result = await generate_companion_turn(
             conversation_id=conversation_id,
             companion_id=companion_id,
             user_text=transcript_text,
             detected_language=detected_lang,
+            output_language=output_language or detected_lang or conv_lang,
             retain_audio=retain_audio,
             retain_transcript=retain_transcript,
+            response_length=response_length or "balanced",
+            stt_latency_ms=stt_ms,
         )
         result["user_transcript"] = transcript_text
         result["detected_language"] = detected_lang
         return result
+    except HTTPException:
+        raise
     except (SarvamConfigurationError, SarvamServiceError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     finally:

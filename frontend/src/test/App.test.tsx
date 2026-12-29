@@ -82,6 +82,26 @@ describe('Smritiya AI — Living Family Archive UI', () => {
   })
 
   it('renders simplified 5-step CreateCompanionPage wizard', () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        language_code: 'en-IN',
+        tts_language_code: 'en-IN',
+        native_supported: true,
+        note: '',
+        voices: [
+          {
+            voice_id: 'aparna_en_companion',
+            label: 'Aparna (Warm companion)',
+            presentation: 'feminine',
+            model: 'bulbul:v4-flash',
+            language_code: 'en-IN',
+            matches_preference: true,
+          },
+        ],
+      }),
+    } as Response)
+
     render(
       <MemoryRouter>
         <CreateCompanionPage />
@@ -89,12 +109,13 @@ describe('Smritiya AI — Living Family Archive UI', () => {
     )
 
     expect(screen.getByText('Add a family member')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '1. Who is this?' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '2. Add their voice' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '3. Add memories' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '4. Language' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '5. Review & save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1. Details & photo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2. Optional voice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '3. Voice preference' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '4. Preview voice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '5. Save & finish' })).toBeInTheDocument()
     expect(screen.getByText(/Memorial profile for someone who has passed away/i)).toBeInTheDocument()
+    vi.restoreAllMocks()
   })
 
   it('renders TimelinePage and FamilyHubPage cleanly without synthetic seed records', async () => {

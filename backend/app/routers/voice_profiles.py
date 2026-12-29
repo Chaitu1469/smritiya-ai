@@ -15,12 +15,14 @@ from ..services.storage_service import (
     safe_unlink,
     save_validated_audio_upload,
 )
+from ..services.standard_voice_catalog import NEUTRAL_VOICE_CONSENT_TEXT
 from ..services.voice_cloning_service import (
+    analyze_voice_sample,
+    classify_voice_error,
     create_sarvam_voice_profile,
     delete_sarvam_voice_profile,
     generate_cloned_test_phrase,
     get_sarvam_voice_details,
-    validate_voice_sample_quality,
 )
 
 router = APIRouter(prefix="/api/voice-profiles", tags=["voice-profiles"])
@@ -53,6 +55,9 @@ def _row_to_profile(row) -> VoiceProfileOut:
         reference_text=row["reference_text"],
         provider_metadata=_parse_meta(row["provider_metadata_json"]),
         sample_duration_seconds=row["sample_duration_seconds"],
+        vocal_duration_seconds=row["vocal_duration_seconds"] if "vocal_duration_seconds" in row.keys() else None,
+        speech_detected=bool(row["speech_detected"]) if "speech_detected" in row.keys() and row["speech_detected"] is not None else True,
+        failure_category=row["failure_category"] if "failure_category" in row.keys() and row["failure_category"] else "",
         sample_quality_note=row["sample_quality_note"],
         test_phrase_audio_url=f"/api/voice-profiles/{pid}/test-audio" if has_test else None,
         consent_granted=bool(row["consent_granted"]),
@@ -110,26 +115,26 @@ async def create_voice_profile(
     )
     file_hash = compute_file_sha256(saved_path)
 
-    try:
-        quality = validate_voice_sample_quality(saved_path)
-    except ValueError as val_exc:
+    quality = analyze_voice_sample(saved_path)
+    condition = quality["condition"]
+    if condition == "corrupted":
         safe_unlink(str(saved_path))
-        raise HTTPException(status_code=400, detail=str(val_exc))
+        raise HTTPException(status_code=400, detail=str(quality["quality_note"]))
 
     measured_duration = quality["duration_seconds"] if quality["duration_seconds"] is not None else duration_seconds
+    vocal_duration = quality.get("vocal_duration_seconds")
+    speech_detected = bool(quality.get("speech_detected", True))
     quality_note = str(quality["quality_note"])
 
     now = _now_iso()
     speaker_name = consent_speaker_name.strip() or family_member_name.strip()
-    statement = (
-        consent_statement.strip()
-        or f"Confirmed explicit permission from {speaker_name} to create and use an AI voice clone solely for family memories."
-    )
+    statement = consent_statement.strip() or NEUTRAL_VOICE_CONSENT_TEXT
 
     sarvam_voice_id = ""
     reference_text = ""
     provider_meta_json = "{}"
     status = "pending_registration"
+    failure_cat = ""
     error_message = ""
 
     cid_val = companion_id.strip() or None
@@ -146,19 +151,28 @@ async def create_voice_profile(
                     detail=f"Duplicate voice sample clip already linked to '{dup['family_member_name']}'.",
                 )
 
-    if register_with_sarvam and settings.has_api_key and settings.content_studio_enabled and settings.voice_cloning_enabled:
+    if condition == "short_speech":
+        status = "short_sample"
+        failure_cat = "vocal_duration"
+        error_message = "Your voice sample is saved, but it is too short for voice cloning. We've selected a standard voice instead."
+    elif condition in ("empty", "silent"):
+        status = "short_sample"
+        failure_cat = "silent"
+        error_message = "We couldn't detect speech in this recording. You can continue with a standard voice."
+    elif register_with_sarvam and settings.has_api_key and settings.content_studio_enabled and settings.voice_cloning_enabled:
         try:
             res = create_sarvam_voice_profile(saved_path, family_member_name.strip(), language_code)
             sarvam_voice_id = res["sarvam_voice_id"]
             reference_text = res["reference_text"]
             provider_meta_json = res["provider_metadata_json"]
             status = "active"
-        except (SarvamServiceError, RuntimeError) as exc:
-            status = "failed"
-            error_message = str(exc)
+        except (SarvamServiceError, RuntimeError, ValueError) as exc:
+            failure_cat, friendly = classify_voice_error(exc)
+            status = "short_sample" if failure_cat == "vocal_duration" else "failed"
+            error_message = friendly
     elif register_with_sarvam and not settings.has_api_key:
         status = "pending_registration"
-        error_message = "Saved consent locally; Sarvam voice registration awaits SARVAM_API_KEY in .env."
+        error_message = "Voice sample saved locally. Voice cloning is not connected yet."
 
     with get_db() as conn:
         conn.execute(
@@ -166,10 +180,10 @@ async def create_voice_profile(
             INSERT INTO voice_profiles (
                 id, companion_id, family_member_name, relationship, language_code, sarvam_voice_id,
                 reference_audio_path, reference_filename, file_hash, reference_text, provider_metadata_json,
-                sample_duration_seconds, sample_quality_note,
+                sample_duration_seconds, vocal_duration_seconds, speech_detected, failure_category, sample_quality_note,
                 consent_granted, consent_speaker_name, consent_rights_confirmed,
                 consent_statement, consent_granted_at, status, error_message, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 profile_id,
@@ -184,6 +198,9 @@ async def create_voice_profile(
                 reference_text,
                 provider_meta_json,
                 measured_duration,
+                vocal_duration,
+                1 if speech_detected else 0,
+                failure_cat,
                 quality_note,
                 1,
                 speaker_name,
@@ -195,7 +212,12 @@ async def create_voice_profile(
                 now,
             ),
         )
-        if cid_val:
+        if cid_val and status == "active":
+            conn.execute(
+                "UPDATE companions SET voice_profile_id = ?, voice_mode = 'cloned_voice', voice_creation_status = 'cloned_ready', updated_at = ? WHERE id = ?",
+                (profile_id, now, cid_val),
+            )
+        elif cid_val:
             conn.execute(
                 "UPDATE companions SET voice_profile_id = ?, updated_at = ? WHERE id = ?",
                 (profile_id, now, cid_val),

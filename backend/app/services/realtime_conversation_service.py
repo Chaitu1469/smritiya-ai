@@ -40,6 +40,7 @@ from .model_registry import (
 from .sarvam_advanced_services import translate_text_with_sarvam
 from .sarvam_client import format_sarvam_api_error, get_async_sarvam_client
 from .voice_bridge_service import DEFAULT_BULBUL_SPEAKER_BY_LANG
+from .voice_cloning_service import resolve_voice_route
 
 SUPPORTED_SPEECH_LANGS = VOICE_CLONING_12_CODES
 
@@ -423,6 +424,67 @@ async def _stream_bulbul_tts_from_queue(
     return pcm16_to_wav_bytes(bytes(pcm_buffer), sample_rate=sample_rate), sample_rate, model
 
 
+async def _synthesize_bulbul_tts_rest_fallback(
+    text: str,
+    target_language: str,
+    speaker: str = "",
+    model: str = "",
+    on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
+) -> tuple[bytes, int, str]:
+    """REST fallback for Bulbul TTS when WS streaming drops or serverless environment prefers HTTP."""
+    chosen_lang = normalize_for_service(target_language, "tts")
+    if not chosen_lang or not is_supported_for(target_language, "bulbul"):
+        raise RuntimeError(f"Bulbul TTS does not support {target_language} yet.")
+    chosen_speaker = (speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(chosen_lang, "shubh")).lower()
+    chosen_model = model or (MODEL_BULBUL_V4_FLASH if "_" in chosen_speaker else MODEL_BULBUL_V3)
+    sample_rate = 22050
+    pcm_buffer = bytearray()
+    clean_text = re.sub(r"\s+", " ", text or "").strip()
+    if not clean_text:
+        return b"", sample_rate, chosen_model
+
+    client = get_async_sarvam_client()
+    segments: list[str] = []
+    remaining = clean_text
+    while remaining:
+        if len(remaining) <= 1800:
+            segments.append(remaining)
+            break
+        split_at = max(remaining.rfind(". ", 0, 1800), remaining.rfind("? ", 0, 1800), remaining.rfind("! ", 0, 1800))
+        if split_at < 200:
+            split_at = remaining.rfind(" ", 0, 1800)
+        if split_at <= 0:
+            split_at = 1800
+        else:
+            split_at += 1
+        segments.append(remaining[:split_at].strip())
+        remaining = remaining[split_at:].strip()
+
+    for seg in segments:
+        resp = await client.text_to_speech.convert(
+            text=seg,
+            language_code=chosen_lang,
+            model=chosen_model,
+            speaker=chosen_speaker,
+            output_audio_codec="wav",
+            speech_sample_rate=sample_rate,
+            enable_preprocessing=True,
+        )
+        if not getattr(resp, "audios", None):
+            continue
+        wav_part = base64.b64decode(resp.audios[0])
+        with wave.open(io.BytesIO(wav_part), "rb") as wf:
+            sample_rate = wf.getframerate() or sample_rate
+            pcm_part = wf.readframes(wf.getnframes())
+        pcm_buffer.extend(pcm_part)
+        if on_audio_chunk and pcm_part:
+            for offset in range(0, len(pcm_part), 16384):
+                chunk_b64 = base64.b64encode(pcm_part[offset : offset + 16384]).decode("ascii")
+                await on_audio_chunk(chunk_b64, sample_rate, chosen_model)
+
+    return pcm16_to_wav_bytes(bytes(pcm_buffer), sample_rate=sample_rate), sample_rate, chosen_model
+
+
 def _pop_complete_phrases(buffer: str) -> tuple[list[str], str]:
     """Split completed sentences or comma-separated clauses once long enough for low-latency TTS."""
     phrases: list[str] = []
@@ -559,31 +621,27 @@ async def generate_companion_turn(
 
     in_lang = canonical_language_code(detected_language or companion.get("preferred_language") or "en-IN")
     desired_out_lang = canonical_language_code(output_language or in_lang or companion.get("preferred_language") or "en-IN")
-    voice_mode = companion.get("voice_mode") or "cloned_voice"
+    voice_route = resolve_voice_route(companion, voice_profile, desired_out_lang)
+    effective_voice_mode = (
+        "cloned_voice" if voice_route["mode"] == "CLONED" else ("bulbul_preset" if voice_route["mode"] == "STANDARD" else "text_only")
+    )
     routing = route_conversation_pipeline(
         input_language=in_lang,
         output_language=desired_out_lang,
-        voice_mode=voice_mode,
+        voice_mode=effective_voice_mode if effective_voice_mode != "text_only" else "bulbul_preset",
         complexity=response_length,
         requested_model=requested_model,
     )
     target_lang = routing["output_language"]
+    std_voice_info = voice_route["standard_voice"]
+    fallback_used = False
+    voice_mode_used = voice_route["mode"]
 
-    # 1. Fail immediately if SARVAM_API_KEY is missing, 2. Pre-validate voice cloning consent BEFORE spending LLM tokens
+    # Fail fast only if SARVAM_API_KEY is missing — never hard-fail a whole turn just because cloning isn't active
     async_client = get_async_sarvam_client()
-    if voice_mode == "cloned_voice" and routing["tts_supported"]:
-        if not voice_profile or not (
-            voice_profile.get("consent_granted") and voice_profile.get("consent_rights_confirmed")
-        ):
-            raise RuntimeError(
-                f"Cannot generate cloned speech: no consented voice profile is linked to {companion['name']}. "
-                "Complete voice cloning consent or switch voice mode to Bulbul Preset in Companion Settings."
-            )
-        if voice_profile.get("status") != "active" or not voice_profile.get("sarvam_voice_id"):
-            raise RuntimeError(
-                f"{companion['name']}'s voice clone is not yet active in Sarvam ({voice_profile.get('status')}). "
-                "Register the reference clip with Sarvam Content Studio first (never silently falling back to a generic voice)."
-            )
+    voice_mode = effective_voice_mode
+    if (companion.get("voice_mode") or "") == "cloned_voice" and voice_route["mode"] == "STANDARD":
+        fallback_used = True
 
     llm_user_text = clean_user
     if routing["needs_input_pivot"]:
@@ -663,7 +721,7 @@ async def generate_companion_turn(
                 _stream_bulbul_tts_from_queue(
                     phrase_queue=phrase_queue,
                     target_language=target_lang,
-                    speaker=companion.get("bulbul_speaker") or "",
+                    speaker=std_voice_info.get("voice_id") or companion.get("bulbul_speaker") or "",
                     on_audio_chunk=_wrapped_audio_chunk,
                 )
             )
@@ -851,11 +909,36 @@ async def generate_companion_turn(
                 except asyncio.CancelledError:
                     raise
                 except Exception as rest_exc:
-                    tts_warning = str(format_sarvam_api_error(rest_exc, "Sarvam Cloned Voice (POST /voices/clone)"))
+                    clone_err_msg = str(format_sarvam_api_error(rest_exc, "Sarvam Cloned Voice (POST /voices/clone)"))
+                    with get_db() as conn:
+                        conn.execute(
+                            "UPDATE companions SET last_voice_error = ? WHERE id = ?",
+                            (clone_err_msg[:400], companion_id),
+                        )
+            # If cloned or Bulbul WS failed before emitting audio, attempt verified Bulbul REST fallback
+            if not wav_bytes and std_voice_info.get("supported") and std_voice_info.get("voice_id"):
+                try:
+                    wav_bytes, _sr, audio_provider = await _synthesize_bulbul_tts_rest_fallback(
+                        text=reply_text,
+                        target_language=target_lang,
+                        speaker=std_voice_info["voice_id"],
+                        model=std_voice_info.get("model", ""),
+                        on_audio_chunk=_wrapped_audio_chunk,
+                    )
+                    if wav_bytes:
+                        voice_mode_used = "STANDARD"
+                        if voice_mode == "cloned_voice":
+                            fallback_used = True
+                            tts_warning = "Using a standard voice for this reply because your saved voice clone is temporarily unavailable."
+                except asyncio.CancelledError:
+                    raise
+                except Exception as std_exc:
+                    tts_warning = str(format_sarvam_api_error(std_exc, "Sarvam Standard Voice"))
             if not wav_bytes and not tts_warning:
                 tts_warning = str(tts_exc)
             if not wav_bytes:
                 audio_provider = "text_only"
+                voice_mode_used = "UNAVAILABLE"
 
     assistant_turn_id = str(uuid.uuid4())
     assistant_created_at = now_iso()
@@ -917,6 +1000,26 @@ async def generate_companion_turn(
             (assistant_created_at, assistant_created_at, companion_id),
         )
 
+    if not wav_bytes and routing["tts_supported"] and std_voice_info.get("supported") and std_voice_info.get("voice_id") and voice_mode == "bulbul_preset" and tts_task is None:
+        try:
+            wav_bytes, _sr, audio_provider = await _synthesize_bulbul_tts_rest_fallback(
+                text=reply_text,
+                target_language=target_lang,
+                speaker=std_voice_info["voice_id"],
+                model=std_voice_info.get("model", ""),
+                on_audio_chunk=_wrapped_audio_chunk,
+            )
+            voice_mode_used = "STANDARD"
+        except Exception as std_exc:
+            tts_warning = str(format_sarvam_api_error(std_exc, "Sarvam Standard Voice"))
+
+    if fallback_used and not tts_warning and voice_route.get("note"):
+        tts_warning = voice_route["note"]
+
+    inline_audio_b64 = ""
+    if wav_bytes and len(wav_bytes) <= 4 * 1024 * 1024:
+        inline_audio_b64 = base64.b64encode(wav_bytes).decode("ascii")
+
     measured_metrics = {
         "stt_latency_ms": stt_latency_ms,
         "retrieval_ms": ret_metrics["retrieval_ms"],
@@ -931,12 +1034,18 @@ async def generate_companion_turn(
         "output_language": target_lang,
         "output_dir": routing["output_dir"],
         "tts_supported": routing["tts_supported"],
+        "voice_mode_used": voice_mode_used,
+        "fallback_used": fallback_used,
         "semantic_embeddings_active": ret_metrics.get("semantic_embeddings_active", False),
     }
 
     return {
         "user_turn_id": user_turn_id,
         "warning": tts_warning,
+        "voice_mode_used": voice_mode_used,
+        "fallback_used": fallback_used,
+        "audio_b64": inline_audio_b64 or None,
+        "audio_mime": "audio/wav" if inline_audio_b64 else None,
         "metrics": measured_metrics,
         "assistant_turn": {
             "id": assistant_turn_id,
@@ -951,7 +1060,11 @@ async def generate_companion_turn(
                 if saved_audio_path
                 else None
             ),
+            "audio_b64": inline_audio_b64 or None,
+            "audio_mime": "audio/wav" if inline_audio_b64 else None,
             "audio_provider": audio_provider,
+            "voice_mode_used": voice_mode_used,
+            "fallback_used": fallback_used,
             "is_ai_generated": True,
             "retrieved_memory_ids": mem_ids,
             "unknown_acknowledged": unknown_ack,

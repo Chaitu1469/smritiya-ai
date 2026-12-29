@@ -20,10 +20,18 @@ class CompanionOut(BaseModel):
     is_deceased: bool
     is_legacy_self: bool
     voice_profile_id: Optional[str] = None
-    voice_mode: str = "cloned_voice"
+    voice_mode: str = "bulbul_preset"
+    voice_routing_mode: str = "STANDARD"
+    voice_preference: str = "choose"
     bulbul_speaker: str = ""
+    standard_voice_id: str = ""
+    voice_language: str = ""
+    voice_creation_status: str = "standard_default"
+    last_voice_error: str = ""
     voice_status: str = "none"
     sarvam_voice_id: str = ""
+    consent_status: str = "not_requested"
+    consent_timestamp: str = ""
     consent_authorizer_name: str
     consent_authorizer_relation: str
     consent_scope: str
@@ -49,7 +57,10 @@ class CompanionUpdateIn(BaseModel):
     is_legacy_self: Optional[bool] = None
     voice_profile_id: Optional[str] = None
     voice_mode: Optional[str] = None
+    voice_preference: Optional[str] = None
     bulbul_speaker: Optional[str] = None
+    standard_voice_id: Optional[str] = None
+    voice_language: Optional[str] = None
     access_rule: Optional[str] = None
     is_archived: Optional[bool] = None
 
@@ -157,6 +168,9 @@ class VoiceProfileOut(BaseModel):
     reference_text: str
     provider_metadata: dict[str, Any] = Field(default_factory=dict)
     sample_duration_seconds: Optional[float] = None
+    vocal_duration_seconds: Optional[float] = None
+    speech_detected: bool = True
+    failure_category: str = ""
     sample_quality_note: str = ""
     test_phrase_audio_url: Optional[str] = None
     consent_granted: bool
@@ -210,6 +224,7 @@ class ConversationCreateIn(BaseModel):
 class ConversationTurnIn(BaseModel):
     text: str
     language_code: Optional[str] = None
+    output_language: Optional[str] = None
     response_length: str = "balanced"
 
 

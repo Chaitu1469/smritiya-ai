@@ -1,6 +1,7 @@
 import type {
   ArchiveDocument,
   AuditEvent,
+  BackendHealthInfo,
   CallLog,
   CallPrompt,
   CapabilitiesStatus,
@@ -11,6 +12,7 @@ import type {
   FamilyEvent,
   FamilyGraphData,
   FamilyRelationship,
+  HttpTurnResponse,
   LegacyMessage,
   Memory,
   MemoryAsset,
@@ -19,9 +21,11 @@ import type {
   RoutePreviewResponse,
   ServiceHealthCheck,
   SettingsState,
+  StandardVoiceListResponse,
   UserJournal,
   VoiceBridgeOutput,
   VoiceProfile,
+  VoiceSampleAttachResponse,
   WorkspaceSummary,
 } from '../types'
 
@@ -42,6 +46,62 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export async function fetchCapabilities(): Promise<CapabilitiesStatus> {
   return handleResponse<CapabilitiesStatus>(await fetch('/api/capabilities'))
+}
+
+export async function fetchBackendHealth(signal?: AbortSignal): Promise<BackendHealthInfo> {
+  return handleResponse<BackendHealthInfo>(await fetch('/api/health', { signal }))
+}
+
+export async function fetchStandardVoices(
+  languageCode: string,
+  voicePreference?: string,
+  signal?: AbortSignal,
+): Promise<StandardVoiceListResponse> {
+  const sp = new URLSearchParams({ language_code: languageCode })
+  if (voicePreference) sp.set('voice_preference', voicePreference)
+  return handleResponse<StandardVoiceListResponse>(
+    await fetch(`/api/companions/voices/standard?${sp.toString()}`, { signal }),
+  )
+}
+
+export async function previewStandardVoice(payload: {
+  language_code: string
+  voice_preference: string
+  voice_id?: string
+  text?: string
+}): Promise<{ buffer: ArrayBuffer; voiceId: string; provider: string }> {
+  const res = await fetch('/api/companions/voices/standard/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    let message = 'Could not play a voice preview right now.'
+    try {
+      const data = (await res.json()) as { detail?: string }
+      if (data?.detail) message = data.detail
+    } catch {
+      // ignore
+    }
+    throw new Error(message)
+  }
+  return {
+    buffer: await res.arrayBuffer(),
+    voiceId: res.headers.get('X-Voice-Id') || '',
+    provider: res.headers.get('X-Audio-Provider') || 'bulbul',
+  }
+}
+
+export async function attachOptionalVoiceSample(
+  companionId: string,
+  formData: FormData,
+): Promise<VoiceSampleAttachResponse> {
+  return handleResponse<VoiceSampleAttachResponse>(
+    await fetch(`/api/companions/${companionId}/voice-sample`, {
+      method: 'POST',
+      body: formData,
+    }),
+  )
 }
 
 // ---------- Family Companions (Module 1 & 2) ----------
@@ -393,6 +453,40 @@ export async function createConversation(payload: {
 export async function endConversation(conversationId: string): Promise<Conversation> {
   return handleResponse<Conversation>(
     await fetch(`/api/conversations/${conversationId}/end`, { method: 'POST' }),
+  )
+}
+
+export async function sendHttpTextTurn(
+  conversationId: string,
+  payload: {
+    text: string
+    language_code?: string
+    output_language?: string
+    response_length?: 'concise' | 'balanced' | 'detailed'
+  },
+  signal?: AbortSignal,
+): Promise<HttpTurnResponse> {
+  return handleResponse<HttpTurnResponse>(
+    await fetch(`/api/conversations/${conversationId}/turns/text`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    }),
+  )
+}
+
+export async function sendHttpAudioTurn(
+  conversationId: string,
+  formData: FormData,
+  signal?: AbortSignal,
+): Promise<HttpTurnResponse> {
+  return handleResponse<HttpTurnResponse>(
+    await fetch(`/api/conversations/${conversationId}/turns/audio`, {
+      method: 'POST',
+      body: formData,
+      signal,
+    }),
   )
 }
 
@@ -748,7 +842,13 @@ export async function deleteJournal(journalId: string): Promise<void> {
 
 export async function fetchCompanionTestAudioWav(
   companionId: string,
-): Promise<{ buffer: ArrayBuffer; provider: string; voiceId: string }> {
+): Promise<{
+  buffer: ArrayBuffer
+  provider: string
+  voiceId: string
+  voiceMode: string
+  fallbackUsed: boolean
+}> {
   const res = await fetch(`/api/companions/${companionId}/test-audio`, { method: 'POST' })
   if (!res.ok) {
     let message = `Request failed (${res.status})`
@@ -764,6 +864,8 @@ export async function fetchCompanionTestAudioWav(
     buffer: await res.arrayBuffer(),
     provider: res.headers.get('X-Audio-Provider') || 'sarvam',
     voiceId: res.headers.get('X-Voice-Id') || '',
+    voiceMode: res.headers.get('X-Voice-Mode') || '',
+    fallbackUsed: res.headers.get('X-Fallback-Used') === 'true',
   }
 }
 

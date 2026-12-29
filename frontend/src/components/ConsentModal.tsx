@@ -111,7 +111,7 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
           />
         </div>
 
-        <label className="flex items-start gap-3 rounded-md border border-[#E4E5DC] bg-[#F6F5F0]/60 p-3.5 transition hover:border-[#A38B62]">
+        <label className="flex items-start gap-3 rounded-xl border border-[#E4E5DC] bg-[#F6F5F0]/60 p-3.5 transition hover:border-[#687B5A]">
           <input
             type="checkbox"
             checked={hasPermission}
@@ -119,11 +119,11 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             className="mt-1 h-4 w-4 rounded"
           />
           <span className="leading-relaxed text-[#747B70]">
-            I confirm that <strong className="text-[#28332B]">{name.trim() || 'the speaker'}</strong> provided explicit consent or lawful family authorization for private voice preservation, and I hold rights to use this recording.
+            I confirm that I have the necessary permission or authorization to create this private AI voice profile. I understand that generated speech is AI-generated and is not the person&apos;s original recording.
           </span>
         </label>
 
-        <label className="flex items-start gap-3 rounded-md border border-[#E4E5DC] bg-[#F6F5F0]/60 p-3.5 transition hover:border-[#A38B62]">
+        <label className="flex items-start gap-3 rounded-xl border border-[#E4E5DC] bg-[#F6F5F0]/60 p-3.5 transition hover:border-[#687B5A]">
           <input
             type="checkbox"
             checked={understandsAiLabel}
@@ -131,7 +131,7 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
             className="mt-1 h-4 w-4 rounded"
           />
           <span className="leading-relaxed text-[#747B70]">
-            I understand synthesized speech is always clearly marked as <strong className="text-[#28332B]">AI-generated speech</strong>, stored separately from original recordings, and revocable at any time.
+            I understand this private voice profile is saved separately from original recordings and can be removed at any time.
           </span>
         </label>
 
