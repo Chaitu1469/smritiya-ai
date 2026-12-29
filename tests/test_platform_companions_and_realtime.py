@@ -256,3 +256,84 @@ def test_conversations_ws_and_promotion_approval_and_legacy(tmp_path: Path):
         assert client.get(f"/api/legacy/{leg_id}/audio").status_code == 200
         assert client.delete(f"/api/legacy/{leg_id}").status_code == 200
         assert client.get("/api/legacy").json() == []
+
+
+def test_ws_speech_end_pads_trailing_silence_before_flush(tmp_path: Path, monkeypatch):
+    import asyncio
+    import base64
+    from app.routers import conversations as conv_router
+
+    sent_ops: list[tuple[str, int]] = []
+
+    class FakeSttWs:
+        async def recv(self):
+            await asyncio.sleep(60)
+
+        async def send_realtime_audio_input(self, payload):
+            raw = base64.b64decode(payload.audio)
+            sent_ops.append(("audio", len(raw)))
+            assert raw == b"\x00" * len(raw)
+
+        async def send_realtime_flush(self, payload):
+            sent_ops.append(("flush", 0))
+
+        async def send_realtime_end(self, payload):
+            sent_ops.append(("end", 0))
+
+    class FakeSttCtx:
+        async def __aenter__(self):
+            return FakeSttWs()
+
+        async def __aexit__(self, *args):
+            return False
+
+    class FakeRtStreaming:
+        def connect(self, **kwargs):
+            return FakeSttCtx()
+
+    class FakeAsyncClient:
+        speech_to_text_realtime_streaming = FakeRtStreaming()
+
+    with _fresh_client(tmp_path) as client:
+        comp = client.post(
+            "/api/companions",
+            data={
+                "name": "Test Silence",
+                "relationship": "Grandmother",
+                "preferred_language": "en-IN",
+                "voice_mode": "bulbul_preset",
+                "consent_confirmed": "true",
+            },
+        )
+        assert comp.status_code == 201
+        cid = comp.json()["id"]
+
+        monkeypatch.setenv("SARVAM_API_KEY", "sk_test_dummy")
+        from app.config import get_settings
+
+        get_settings.cache_clear()
+        monkeypatch.setattr(conv_router, "get_async_sarvam_client", lambda: FakeAsyncClient())
+
+        with client.websocket_connect(f"/api/ws/conversations/{cid}") as ws:
+            ws.send_json({"type": "start", "language_code": "en-IN"})
+            while True:
+                msg = ws.receive_json()
+                if msg.get("type") == "session.ready":
+                    assert msg["stt_connected"] is True
+                    break
+            ws.send_json({"type": "speech_end"})
+            while True:
+                msg = ws.receive_json()
+                if msg.get("type") == "state" and msg.get("state") == "transcribing":
+                    break
+            ws.send_json({"type": "end"})
+            while True:
+                msg = ws.receive_json()
+                if msg.get("type") == "state" and msg.get("state") == "ended":
+                    break
+
+    audio_ops = [op for op in sent_ops if op[0] == "audio"]
+    flush_idx = next(i for i, op in enumerate(sent_ops) if op[0] == "flush")
+    assert len(audio_ops) == 15
+    assert sum(sz for _, sz in audio_ops) == 15 * 2048
+    assert all(op[0] == "audio" for op in sent_ops[:flush_idx])

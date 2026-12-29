@@ -4,7 +4,7 @@ import time
 import uuid
 import wave
 from datetime import datetime, timezone
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -445,3 +445,32 @@ def export_user_archive() -> JSONResponse:
         content=json.loads(json.dumps(export_payload)),
         headers={"Content-Disposition": 'attachment; filename="smritiya-archive-export.json"'},
     )
+
+
+@router.post("/system/test-audio")
+def generate_system_speaker_test_wav() -> Response:
+    """Return a genuine Sarvam Bulbul WAV clip so the user can test browser speaker playback in Settings."""
+    import base64
+
+    settings = get_settings()
+    if not settings.has_api_key:
+        raise HTTPException(status_code=503, detail="SARVAM_API_KEY is missing in backend/.env.")
+
+    try:
+        client = get_sarvam_client()
+        resp = client.text_to_speech.convert(
+            text="Smritiya AI browser audio check is working cleanly.",
+            language_code="en-IN",
+            model="bulbul:v4-flash",
+            speaker="shubh_en_narration_gentle",
+            output_audio_codec="wav",
+            enable_preprocessing=True,
+        )
+        wav_bytes = base64.b64decode(resp.audios[0])
+        return Response(
+            content=wav_bytes,
+            media_type="audio/wav",
+            headers={"Cache-Control": "no-store", "X-Audio-Provider": "bulbul:v4-flash"},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Sarvam Audio Output Test")))

@@ -621,9 +621,20 @@ export function CompanionDetailPage() {
                         disabled={voiceBusy}
                         onClick={async () => {
                           setVoiceBusy(true)
+                          setError('')
                           try {
                             const updated = await registerVoiceProfile(voiceProfile.id)
                             setVoiceProfile(updated)
+                            setCompanion((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    voice_profile_id: updated.id,
+                                    voice_status: updated.status,
+                                    sarvam_voice_id: updated.sarvam_voice_id,
+                                  }
+                                : prev,
+                            )
                           } catch (err) {
                             setError(err instanceof Error ? err.message : 'Registration failed.')
                           } finally {

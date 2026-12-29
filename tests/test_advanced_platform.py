@@ -396,3 +396,92 @@ def test_sarvam_client_builders_instantiate_with_environment(monkeypatch):
     finally:
         clear_client_caches()
         get_settings.cache_clear()
+
+
+def test_audio_test_endpoints_tts_lang_norm_and_voice_isolation(tmp_path: Path):
+    import asyncio
+    from app.database import get_db
+    from app.services.realtime_conversation_service import (
+        generate_companion_turn,
+        normalize_tts_language,
+    )
+
+    assert normalize_tts_language("or-IN") == "od-IN"
+    assert normalize_tts_language("te-IN") == "te-IN"
+
+    with _fresh_client(tmp_path) as client:
+        # Missing API key returns 503 honestly on system and companion speaker tests
+        assert client.post("/api/system/test-audio").status_code == 503
+
+        comp_a = client.post(
+            "/api/companions",
+            data={
+                "name": "Dadaji",
+                "relationship": "Grandfather",
+                "preferred_language": "hi-IN",
+                "voice_mode": "cloned_voice",
+                "consent_confirmed": "true",
+            },
+        ).json()
+        comp_b = client.post(
+            "/api/companions",
+            data={
+                "name": "Nani",
+                "relationship": "Grandmother",
+                "preferred_language": "te-IN",
+                "voice_mode": "cloned_voice",
+                "consent_confirmed": "true",
+            },
+        ).json()
+
+        # Without key
+        assert client.post(f"/api/companions/{comp_a['id']}/test-audio").status_code == 503
+
+        # With key present, cloned_voice companion WITHOUT registered active voice refuses silent Bulbul fallback
+        os.environ["SARVAM_API_KEY"] = "sk_dummy_key_for_gate_test"
+        from app.config import get_settings
+
+        get_settings.cache_clear()
+        try:
+            r_no_clone = client.post(f"/api/companions/{comp_a['id']}/test-audio")
+            assert r_no_clone.status_code == 400
+            assert "cloned voice" in r_no_clone.json()["detail"].lower()
+
+            # Cross-companion voice profile isolation guard
+            with get_db() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO voice_profiles (
+                        id, companion_id, family_member_name, relationship, language_code,
+                        sarvam_voice_id, reference_audio_path, reference_filename,
+                        consent_granted, consent_rights_confirmed, status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, '', 'ref.wav', 1, 1, 'active', '2026-01-01T00:00:00Z')
+                    """,
+                    ("vp-b-only", comp_b["id"], "Nani", "Grandmother", "te-IN", "svc-nani-real"),
+                )
+                conn.execute(
+                    "UPDATE companions SET voice_profile_id = 'vp-b-only' WHERE id = ?",
+                    (comp_a["id"],),
+                )
+                conn.execute(
+                    "INSERT INTO conversations (id, companion_id, language_code, started_at) VALUES ('c-iso', ?, 'hi-IN', '2026-01-01T00:00:00Z')",
+                    (comp_a["id"],),
+                )
+
+            try:
+                asyncio.run(
+                    generate_companion_turn(
+                        conversation_id="c-iso",
+                        companion_id=comp_a["id"],
+                        user_text="Hello?",
+                        detected_language="hi-IN",
+                        retain_audio=False,
+                        retain_transcript=False,
+                    )
+                )
+                raise AssertionError("Expected cross-companion voice isolation check to raise")
+            except RuntimeError as exc:
+                assert "isolation" in str(exc).lower()
+        finally:
+            os.environ["SARVAM_API_KEY"] = ""
+            get_settings.cache_clear()

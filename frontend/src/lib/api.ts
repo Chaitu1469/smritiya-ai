@@ -742,3 +742,39 @@ export async function transcribeJournal(journalId: string): Promise<UserJournal>
 export async function deleteJournal(journalId: string): Promise<void> {
   await handleResponse(await fetch(`/api/journals/${journalId}`, { method: 'DELETE' }))
 }
+
+export async function fetchCompanionTestAudioWav(
+  companionId: string,
+): Promise<{ buffer: ArrayBuffer; provider: string; voiceId: string }> {
+  const res = await fetch(`/api/companions/${companionId}/test-audio`, { method: 'POST' })
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    try {
+      const data = await res.json()
+      if (data?.detail) message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+    } catch {
+      // ignore non-json error body
+    }
+    throw new Error(message)
+  }
+  return {
+    buffer: await res.arrayBuffer(),
+    provider: res.headers.get('X-Audio-Provider') || 'sarvam',
+    voiceId: res.headers.get('X-Voice-Id') || '',
+  }
+}
+
+export async function fetchSystemTestAudioWav(): Promise<ArrayBuffer> {
+  const res = await fetch('/api/system/test-audio', { method: 'POST' })
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    try {
+      const data = await res.json()
+      if (data?.detail) message = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+    } catch {
+      // ignore non-json error body
+    }
+    throw new Error(message)
+  }
+  return res.arrayBuffer()
+}

@@ -12,7 +12,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { buildConversationWsUrl, fetchCompanion, fetchSettingsState } from '../lib/api'
+import {
+  buildConversationWsUrl,
+  fetchCompanion,
+  fetchCompanionTestAudioWav,
+  fetchSettingsState,
+} from '../lib/api'
 import { formatDuration } from '../lib/audioRecorder'
 import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
 import {
@@ -22,6 +27,7 @@ import {
 } from '../lib/realtimeAudio'
 import type { Companion } from '../types'
 import { AudioLevelVisualizer, type AudioVisualState } from '../components/AudioLevelVisualizer'
+import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { PersonIdentity } from '../components/PersonIdentity'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
@@ -46,6 +52,7 @@ interface LiveFeedEntry {
   text: string
   provider?: string
   language?: string
+  audioUrl?: string | null
 }
 
 interface RetrievedCitation {
@@ -122,6 +129,10 @@ export function LiveCallPage() {
   const [lastMetrics, setLastMetrics] = useState<TurnMetrics | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [typedInput, setTypedInput] = useState('')
+  const [audioBlocked, setAudioBlocked] = useState(false)
+  const [audioBlockedReason, setAudioBlockedReason] = useState('')
+  const [testingSpeaker, setTestingSpeaker] = useState(false)
+  const [speakerTestNotice, setSpeakerTestNotice] = useState('')
 
   const wsRef = useRef<WebSocket | null>(null)
   const micRef = useRef<ActivePcmMicStreamer | null>(null)
@@ -137,6 +148,7 @@ export function LiveCallPage() {
   const dropIncomingAudioRef = useRef(false)
   const pendingServerStateRef = useRef<CallState | null>(null)
   const streamingReplyRef = useRef('')
+  const sttNeedsReconnectRef = useRef(false)
 
   useEffect(() => {
     callStateRef.current = callState
@@ -163,6 +175,19 @@ export function LiveCallPage() {
   useEffect(() => {
     let active = true
     if (!companionId) return
+    setCompanion(null)
+    setConversationId('')
+    setFeed([])
+    setCitations([])
+    setElapsedSeconds(0)
+    setLastMetrics(null)
+    setPartialText('')
+    setStreamingReply('')
+    streamingReplyRef.current = ''
+    setAudioBlocked(false)
+    setAudioBlockedReason('')
+    setSpeakerTestNotice('')
+    setErrorMessage('')
     Promise.all([
       fetchCompanion(companionId),
       fetchSettingsState().catch(() => null),
@@ -241,9 +266,24 @@ export function LiveCallPage() {
           }
         }
       },
+      onAudioBlockedChange: (blocked, reason) => {
+        if (!mounted) return
+        setAudioBlocked(blocked)
+        setAudioBlockedReason(reason || '')
+      },
+      onError: (msg) => {
+        if (!mounted) return
+        setErrorMessage(msg)
+      },
     })
     player.setSpeakerMuted(speakerMuted)
     playerRef.current = player
+
+    const unlockFromInteraction = () => {
+      void player.unlock()
+    }
+    window.addEventListener('pointerdown', unlockFromInteraction, { passive: true })
+    window.addEventListener('keydown', unlockFromInteraction, { passive: true })
 
     const ws = new WebSocket(buildConversationWsUrl(companionId))
     wsRef.current = ws
@@ -257,6 +297,7 @@ export function LiveCallPage() {
           response_length: responseLength,
           retain_audio: retainAudioRef.current,
           retain_transcript: retainTranscriptRef.current,
+          auto_barge_in: autoBargeInRef.current,
         }),
       )
       timerRef.current = window.setInterval(() => {
@@ -266,8 +307,16 @@ export function LiveCallPage() {
       setCallState('waiting_permission')
       try {
         const mic = await startPcmMicStreamer({
+          isAiSpeaking: () => callStateRef.current === 'playing_audio' || playingAudioRef.current,
+          bargeInThreshold: 0.085,
+          bargeInFrames: 5,
+          bargeInGraceMs: 500,
           onPcmBase64: (pcmB64) => {
-            if (ws.readyState === WebSocket.OPEN) {
+            if (
+              ws.readyState === WebSocket.OPEN &&
+              !micMutedRef.current &&
+              (!playingAudioRef.current || autoBargeInRef.current)
+            ) {
               ws.send(JSON.stringify({ type: 'audio_input', audio: pcmB64 }))
             }
           },
@@ -328,10 +377,14 @@ export function LiveCallPage() {
         const t = String(payload.type || '')
 
         if (t === 'session.ready') {
+          sttNeedsReconnectRef.current = payload.stt_connected === false
           setConversationId(String(payload.conversation_id || ''))
           setCallState(String(payload.state || 'listening') as CallState)
         } else if (t === 'state') {
           const nextState = String(payload.state || 'listening') as CallState
+          if (nextState === 'listening') {
+            sttNeedsReconnectRef.current = false
+          }
           if (
             nextState === 'understanding' ||
             nextState === 'retrieving_memories' ||
@@ -419,7 +472,9 @@ export function LiveCallPage() {
           if (!player.isPlaying() && !playingAudioRef.current) {
             setAudioLevel(0)
           }
-          const turn = payload.assistant_turn as { id?: string; text?: string; audio_provider?: string } | undefined
+          const turn = payload.assistant_turn as
+            | { id?: string; text?: string; audio_provider?: string; audio_url?: string | null }
+            | undefined
           if (turn?.text) {
             setFeed((prev) => [
               ...prev,
@@ -428,6 +483,7 @@ export function LiveCallPage() {
                 role: 'companion',
                 text: turn.text || '',
                 provider: turn.audio_provider,
+                audioUrl: turn.audio_url ?? null,
               },
             ])
           }
@@ -437,7 +493,14 @@ export function LiveCallPage() {
           if (!player.isPlaying() && !playingAudioRef.current) {
             setAudioLevel(0)
           }
-          setErrorMessage(String(payload.message || 'Voice conversation error'))
+          const msg = String(payload.message || 'Voice conversation error')
+          if (msg.includes('Saaras Realtime')) {
+            sttNeedsReconnectRef.current = true
+            if (micMutedRef.current && (msg.includes('1008') || msg.toLowerCase().includes('inactivity'))) {
+              return
+            }
+          }
+          setErrorMessage(msg)
           if (payload.recoverable === false) {
             setCallState('error')
           }
@@ -464,17 +527,55 @@ export function LiveCallPage() {
 
     return () => {
       mounted = false
+      window.removeEventListener('pointerdown', unlockFromInteraction)
+      window.removeEventListener('keydown', unlockFromInteraction)
       void cleanupMediaAndSocket()
     }
   }, [companionId, companion?.id, sessionSeed])
 
+  const handleUnlockAudio = async () => {
+    setErrorMessage('')
+    const ok = await playerRef.current?.unlock()
+    if (!ok) {
+      setErrorMessage('Browser blocked audio output. Click inside the page and try again.')
+    }
+  }
+
+  const handleTestSpeakerAudio = async () => {
+    if (!companion) return
+    setTestingSpeaker(true)
+    setSpeakerTestNotice('')
+    setErrorMessage('')
+    try {
+      await playerRef.current?.unlock()
+      const { buffer, provider, voiceId } = await fetchCompanionTestAudioWav(companion.id)
+      await playerRef.current?.playWavArrayBuffer(buffer)
+      setSpeakerTestNotice(
+        `Audio test played via ${provider}${voiceId ? ` (${voiceId})` : ''}.`,
+      )
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to test browser audio output.',
+      )
+    } finally {
+      setTestingSpeaker(false)
+    }
+  }
+
   const handleToggleMic = () => {
+    void playerRef.current?.unlock()
     const next = !micMuted
     setMicMuted(next)
     micRef.current?.setMuted(next)
+    if (!next && sttNeedsReconnectRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+      sttNeedsReconnectRef.current = false
+      setErrorMessage('')
+      wsRef.current.send(JSON.stringify({ type: 'reconnect_stt' }))
+    }
   }
 
   const handleToggleSpeaker = () => {
+    void playerRef.current?.unlock()
     const next = !speakerMuted
     setSpeakerMuted(next)
     playerRef.current?.setSpeakerMuted(next)
@@ -492,6 +593,7 @@ export function LiveCallPage() {
   }
 
   const handleFlushSpeech = () => {
+    void playerRef.current?.unlock()
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'speech_end' }))
     }
@@ -499,6 +601,7 @@ export function LiveCallPage() {
 
   const handleSendTextTurn = (e: React.FormEvent) => {
     e.preventDefault()
+    void playerRef.current?.unlock()
     const clean = typedInput.trim()
     if (!clean) return
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
@@ -521,9 +624,14 @@ export function LiveCallPage() {
     setTypedInput('')
   }
 
-  const handleLanguageOrLengthUpdate = (nextLang: string, nextLen: 'concise' | 'balanced' | 'detailed') => {
+  const handleLanguageOrLengthUpdate = (
+    nextLang: string,
+    nextLen: 'concise' | 'balanced' | 'detailed',
+    nextBargeIn = autoBargeInEnabled,
+  ) => {
     setSelectedLang(nextLang)
     setResponseLength(nextLen)
+    setAutoBargeInEnabled(nextBargeIn)
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(
         JSON.stringify({
@@ -532,6 +640,7 @@ export function LiveCallPage() {
           response_length: nextLen,
           retain_audio: retainAudioRef.current,
           retain_transcript: retainTranscriptRef.current,
+          auto_barge_in: nextBargeIn,
         }),
       )
     }
@@ -581,9 +690,18 @@ export function LiveCallPage() {
             </Link>
             <ArchiveLabel tone="olive">AI companion simulation · Not the real person</ArchiveLabel>
           </div>
-          <div className="flex items-center gap-3 font-sans text-xs text-[#77786E]">
+          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-[#77786E]">
             <span className="tabular-nums">{formatDuration(elapsedSeconds)}</span>
             {companion && <span>{getLanguageLabel(selectedLang)}</span>}
+            {companion && (
+              <ArchiveLabel tone={companion.voice_status === 'active' ? 'forest' : 'olive'}>
+                {companion.voice_mode === 'bulbul_preset'
+                  ? `Bulbul narrator (${companion.bulbul_speaker || 'default'})`
+                  : companion.sarvam_voice_id
+                    ? `Cloned ID: ${companion.sarvam_voice_id.slice(0, 14)}`
+                    : 'Voice clone not ready'}
+              </ArchiveLabel>
+            )}
           </div>
         </div>
 
@@ -622,6 +740,33 @@ export function LiveCallPage() {
                   <span className="font-medium">{companion?.name}:</span> {streamingReply}
                 </p>
               )}
+            </div>
+          )}
+
+          {audioBlocked && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A38B62]/60 bg-[#A38B62]/15 p-3.5 font-sans text-xs text-[#5D4C2F]"
+            >
+              <span>
+                {audioBlockedReason || 'Browser autoplay protection paused speaker output.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleUnlockAudio()}
+                className="btn-primary px-3.5 py-1.5 text-xs"
+              >
+                Enable audio
+              </button>
+            </div>
+          )}
+
+          {speakerTestNotice && (
+            <div
+              role="status"
+              className="rounded-lg border border-[#35483A]/35 bg-[#35483A]/10 p-3 font-sans text-xs text-[#35483A]"
+            >
+              {speakerTestNotice}
             </div>
           )}
 
@@ -692,6 +837,16 @@ export function LiveCallPage() {
                 <Volume2 className="h-4 w-4" aria-hidden="true" />
               )}
               {speakerMuted ? 'Speaker muted' : 'Speaker on'}
+            </button>
+
+            <button
+              type="button"
+              disabled={!companion || testingSpeaker}
+              onClick={() => void handleTestSpeakerAudio()}
+              className="btn-secondary text-xs"
+            >
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              {testingSpeaker ? 'Testing audio...' : 'Test audio'}
             </button>
 
             <button type="button" onClick={() => void handleEndCall()} className="btn-terracotta text-xs">
@@ -767,7 +922,9 @@ export function LiveCallPage() {
                 <input
                   type="checkbox"
                   checked={autoBargeInEnabled}
-                  onChange={(e) => setAutoBargeInEnabled(e.target.checked)}
+                  onChange={(e) =>
+                    handleLanguageOrLengthUpdate(selectedLang, responseLength, e.target.checked)
+                  }
                 />
                 Interrupt on speak
               </label>
@@ -803,6 +960,16 @@ export function LiveCallPage() {
                       {entry.provider && <span>{entry.provider}</span>}
                     </div>
                     <p className="leading-relaxed text-[#292D28]">{entry.text}</p>
+                    {entry.role === 'companion' && entry.audioUrl && (
+                      <div className="mt-3">
+                        <AudioWaveformPlayer
+                          src={entry.audioUrl}
+                          title="Spoken response"
+                          isAiGenerated
+                          providerLabel={entry.provider}
+                        />
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

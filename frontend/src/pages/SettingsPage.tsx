@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, RefreshCw } from 'lucide-react'
-import { fetchSettingsState, runSarvamHealthProbe, updateSettingsState } from '../lib/api'
+import { CheckCircle2, Loader2, RefreshCw, Volume2 } from 'lucide-react'
+import { fetchSettingsState, fetchSystemTestAudioWav, runSarvamHealthProbe, updateSettingsState } from '../lib/api'
+import { playWavThroughAudioContext } from '../lib/realtimeAudio'
 import { formatBytes } from '../lib/audioRecorder'
 import { SUPPORTED_LANGUAGES } from '../lib/languages'
 import type { ServiceHealthCheck, SettingsState } from '../types'
@@ -12,6 +13,7 @@ export function SettingsPage() {
   const [state, setState] = useState<SettingsState | null>(null)
   const [loading, setLoading] = useState(true)
   const [probing, setProbing] = useState(false)
+  const [testingAudio, setTestingAudio] = useState(false)
   const [savingPrefs, setSavingPrefs] = useState(false)
   const [probeBanner, setProbeBanner] = useState('')
   const [error, setError] = useState('')
@@ -51,6 +53,23 @@ export function SettingsPage() {
     }
   }
 
+  const handleTestBrowserAudio = async () => {
+    setTestingAudio(true)
+    setError('')
+    setProbeBanner('')
+    try {
+      const wavBuf = await fetchSystemTestAudioWav()
+      await playWavThroughAudioContext(wavBuf)
+      setProbeBanner('Browser speaker playback succeeded using genuine Sarvam Bulbul speech audio.')
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Browser failed to decode or play speaker test audio.',
+      )
+    } finally {
+      setTestingAudio(false)
+    }
+  }
+
   const handlePrefToggle = async (patch: Partial<SettingsState['preferences']>) => {
     if (!state) return
     setSavingPrefs(true)
@@ -76,19 +95,34 @@ export function SettingsPage() {
           title="Settings"
           description="Verify server-side Sarvam connectivity, review local storage, inspect supported Indian languages, and adjust archive retention defaults."
           actions={
-            <button
-              type="button"
-              onClick={() => void handleRunProbe()}
-              disabled={probing}
-              className="btn-primary"
-            >
-              {probing ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              )}
-              {probing ? 'Checking connectivity...' : 'Verify Sarvam connectivity'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void handleTestBrowserAudio()}
+                disabled={testingAudio}
+                className="btn-secondary"
+              >
+                {testingAudio ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                {testingAudio ? 'Playing speaker check...' : 'Test browser audio'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRunProbe()}
+                disabled={probing}
+                className="btn-primary"
+              >
+                {probing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                )}
+                {probing ? 'Checking connectivity...' : 'Verify Sarvam connectivity'}
+              </button>
+            </div>
           }
         />
 

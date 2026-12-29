@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import contextlib
 import json
 import time
@@ -450,8 +451,14 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
     response_length = "balanced"
     retain_audio = True
     retain_transcript = True
+    auto_barge_in = True
     endpointing_mode = "vad"
     last_speech_end_t0: Optional[float] = None
+    active_turn_started_at: float = 0.0
+    last_partial_text: str = ""
+    last_dispatched_text: str = ""
+    last_dispatched_at: float = 0.0
+    transcribing_watchdog: Optional[asyncio.Task] = None
 
     keyterms_list = [comp["name"]] + [t.strip()[:60] for t in fact_titles if t and t.strip()]
     keyterms_json = json.dumps([k for k in keyterms_list[:15] if k])
@@ -505,15 +512,28 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
         lang: str,
         stt_latency_ms: Optional[float] = None,
     ) -> None:
-        nonlocal active_turn_task
+        nonlocal active_turn_task, active_turn_started_at, last_dispatched_text, last_dispatched_at, last_partial_text, transcribing_watchdog
+        now_m = time.monotonic()
+        clean_u = (text or "").strip()
+        if not clean_u:
+            await safe_send({"type": "state", "state": "listening"})
+            return
+        if clean_u == last_dispatched_text and (now_m - last_dispatched_at) < 1.5:
+            return
+        last_dispatched_text = clean_u
+        last_dispatched_at = now_m
+        last_partial_text = ""
+        if transcribing_watchdog and not transcribing_watchdog.done():
+            transcribing_watchdog.cancel()
         await cancel_active_turn()
+        active_turn_started_at = time.monotonic()
 
         async def _run() -> None:
             try:
                 res = await generate_companion_turn(
                     conversation_id=conv_id,
                     companion_id=companion_id,
-                    user_text=text,
+                    user_text=clean_u,
                     detected_language=lang or language_code,
                     retain_audio=retain_audio,
                     retain_transcript=retain_transcript,
@@ -548,21 +568,33 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
         active_turn_task = asyncio.create_task(_run())
 
     async def read_saaras_loop(ws_client) -> None:
-        nonlocal last_speech_end_t0, stt_ws
+        nonlocal last_speech_end_t0, stt_ws, last_partial_text, transcribing_watchdog
         try:
             while True:
                 msg = await ws_client.recv()
                 ev = getattr(msg, "event", None) or (msg.get("event") if isinstance(msg, dict) else None)
                 if ev == "transcript.partial":
                     text = getattr(msg, "text", "") or ""
+                    last_partial_text = text
                     lang = getattr(msg, "language", None) or language_code
                     await safe_send({"type": "transcript.partial", "text": text, "language": lang})
                 elif ev == "vad.speech_start":
                     last_speech_end_t0 = None
-                    if active_turn_task and not active_turn_task.done():
+                    if (
+                        auto_barge_in
+                        and active_turn_task
+                        and not active_turn_task.done()
+                        and (
+                            time.monotonic() - active_turn_started_at >= 0.75
+                            or len(last_partial_text.strip()) >= 3
+                        )
+                    ):
                         await cancel_active_turn()
                         await safe_send({"type": "interrupted"})
+                        await safe_send({"type": "state", "state": "listening"})
                 elif ev == "transcript.final":
+                    if transcribing_watchdog and not transcribing_watchdog.done():
+                        transcribing_watchdog.cancel()
                     text = (getattr(msg, "text", "") or "").strip()
                     lang = getattr(msg, "language", None) or language_code
                     stt_ms = (
@@ -571,10 +603,14 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                         else None
                     )
                     last_speech_end_t0 = None
+                    last_partial_text = ""
                     if text:
                         await safe_send({"type": "transcript.final", "text": text, "language": lang, "stt_latency_ms": stt_ms})
                         await safe_send({"type": "state", "state": "understanding"})
                         await handle_final_utterance(text, lang, stt_latency_ms=stt_ms)
+                    else:
+                        await safe_send({"type": "transcript.partial", "text": "", "language": lang})
+                        await safe_send({"type": "state", "state": "listening"})
                 elif ev == "error":
                     err_msg = getattr(msg, "message", "Realtime STT error")
                     is_fatal = bool(getattr(msg, "is_fatal", False))
@@ -635,6 +671,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                         response_length = first_raw.get("response_length") or response_length
                         retain_audio = bool(first_raw.get("retain_audio", retain_audio))
                         retain_transcript = bool(first_raw.get("retain_transcript", retain_transcript))
+                        auto_barge_in = bool(first_raw.get("auto_barge_in", auto_barge_in))
                         with get_db() as conn:
                             conn.execute(
                                 "UPDATE conversations SET language_code = ?, retain_audio = ?, retain_transcript = ? WHERE id = ?",
@@ -679,6 +716,7 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 response_length = raw.get("response_length") or response_length
                 retain_audio = bool(raw.get("retain_audio", retain_audio))
                 retain_transcript = bool(raw.get("retain_transcript", retain_transcript))
+                auto_barge_in = bool(raw.get("auto_barge_in", auto_barge_in))
                 with get_db() as conn:
                     conn.execute(
                         "UPDATE conversations SET language_code = ?, retain_audio = ?, retain_transcript = ? WHERE id = ?",
@@ -708,10 +746,29 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 if stt_ws is not None:
                     last_speech_end_t0 = time.perf_counter()
                     await safe_send({"type": "state", "state": "transcribing"})
+                    if transcribing_watchdog and not transcribing_watchdog.done():
+                        transcribing_watchdog.cancel()
+
+                    async def _reset_on_silence() -> None:
+                        await asyncio.sleep(6.0)
+                        if not active_turn_task or active_turn_task.done():
+                            await safe_send({"type": "state", "state": "listening"})
+
+                    transcribing_watchdog = asyncio.create_task(_reset_on_silence())
                     try:
+                        # Saaras VAD mode (`silence_duration_ms=750`) ignores `RealtimeFlush()`,
+                        # so pad ~960ms of 16 kHz zero-PCM chunks to trigger clean finalization.
+                        silence_b64 = base64.b64encode(b"\x00" * 2048).decode("ascii")
+                        for _ in range(15):
+                            await stt_ws.send_realtime_audio_input(
+                                RealtimeAudioInput(audio=silence_b64)
+                            )
                         await stt_ws.send_realtime_flush(RealtimeFlush())
                     except Exception:
                         stt_ws = None
+                        if transcribing_watchdog and not transcribing_watchdog.done():
+                            transcribing_watchdog.cancel()
+                        await safe_send({"type": "state", "state": "listening"})
             elif msg_type == "text_turn":
                 text = (raw.get("text") or "").strip()
                 lang = raw.get("language_code") or language_code
@@ -737,6 +794,8 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
     except WebSocketDisconnect:
         pass
     finally:
+        if transcribing_watchdog and not transcribing_watchdog.done():
+            transcribing_watchdog.cancel()
         await cancel_active_turn()
         await close_stt_stream()
 

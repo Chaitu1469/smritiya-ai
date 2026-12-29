@@ -33,6 +33,19 @@ SUPPORTED_SPEECH_LANGS = {
     "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
 }
 
+
+def normalize_tts_language(language_code: str, fallback: str = "en-IN") -> str:
+    """Map Saaras codes (`or-IN`) to Sarvam Voice Cloning / Bulbul codes (`od-IN`)."""
+    raw = (language_code or "").strip()
+    if raw == "or-IN":
+        return "od-IN"
+    if raw in SUPPORTED_SPEECH_LANGS:
+        return raw
+    fb = (fallback or "").strip()
+    if fb == "or-IN":
+        return "od-IN"
+    return fb if fb in SUPPORTED_SPEECH_LANGS else "en-IN"
+
 RESPONSE_LENGTH_TOKENS = {
     "concise": 180,
     "balanced": 360,
@@ -129,10 +142,11 @@ async def _stream_cloned_tts_from_queue(
     if not sarvam_voice_id:
         raise RuntimeError("Active Sarvam voice_id is missing for this companion profile.")
 
-    chosen_lang = target_language if target_language in SUPPORTED_SPEECH_LANGS else "en-IN"
+    chosen_lang = normalize_tts_language(target_language)
     pcm_buffer = bytearray()
     sample_rate = 22050
     emitted_any_chunk = False
+    checked_wav_header = False
 
     try:
         client = get_async_sarvam_client()
@@ -197,10 +211,17 @@ async def _stream_cloned_tts_from_queue(
                             data.get("audio") if isinstance(data, dict) else None
                         )
                         if audio_b64:
-                            pcm_buffer.extend(base64.b64decode(audio_b64))
-                            emitted_any_chunk = True
-                            if on_audio_chunk:
-                                await on_audio_chunk(audio_b64, sample_rate, "content-studio-ivc")
+                            raw_bytes = base64.b64decode(audio_b64)
+                            if not checked_wav_header:
+                                checked_wav_header = True
+                                if raw_bytes.startswith(b"RIFF") and len(raw_bytes) > 44:
+                                    raw_bytes = raw_bytes[44:]
+                                    audio_b64 = base64.b64encode(raw_bytes).decode("ascii")
+                            if raw_bytes:
+                                pcm_buffer.extend(raw_bytes)
+                                emitted_any_chunk = True
+                                if on_audio_chunk:
+                                    await on_audio_chunk(audio_b64, sample_rate, "content-studio-ivc")
                     elif msg_type == "event":
                         data = getattr(msg, "data", None) or (
                             msg.get("data") if isinstance(msg, dict) else None
@@ -241,7 +262,7 @@ async def _synthesize_cloned_tts_rest_fallback(
     when the beta WebSocket endpoint drops or times out before emitting audio.
     Never substitutes a preset Bulbul voice.
     """
-    chosen_lang = target_language if target_language in SUPPORTED_SPEECH_LANGS else "en-IN"
+    chosen_lang = normalize_tts_language(target_language)
     sample_rate = 22050
     pcm_buffer = bytearray()
     clean_text = re.sub(r"\s+", " ", text or "").strip()
@@ -297,7 +318,7 @@ async def _stream_bulbul_tts_from_queue(
     speaker: str = "",
     on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
 ) -> tuple[bytes, int, str]:
-    chosen_lang = target_language if target_language in SUPPORTED_SPEECH_LANGS else "en-IN"
+    chosen_lang = normalize_tts_language(target_language)
     chosen_speaker = (speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(chosen_lang, "shubh")).lower()
     model = "bulbul:v4-flash" if "_" in chosen_speaker else "bulbul:v3"
     sample_rate = 22050
@@ -458,7 +479,13 @@ async def generate_companion_turn(
                 "SELECT * FROM voice_profiles WHERE id = ?", (companion["voice_profile_id"],)
             ).fetchone()
             if vp:
-                voice_profile = dict(vp)
+                vp_dict = dict(vp)
+                linked_cid = (vp_dict.get("companion_id") or "").strip()
+                if linked_cid and linked_cid != companion_id:
+                    raise RuntimeError(
+                        "Voice isolation check failed: linked voice profile belongs to a different family member."
+                    )
+                voice_profile = vp_dict
 
         recent_rows = conn.execute(
             """
@@ -509,13 +536,10 @@ async def generate_companion_turn(
             ]
         )
 
-    target_lang = (
-        detected_language
-        if detected_language in SUPPORTED_SPEECH_LANGS
-        else (companion.get("preferred_language") or "en-IN")
+    target_lang = normalize_tts_language(
+        detected_language,
+        fallback=companion.get("preferred_language") or "en-IN",
     )
-    if target_lang not in SUPPORTED_SPEECH_LANGS:
-        target_lang = "en-IN"
 
     # 1. Fail immediately if SARVAM_API_KEY is missing, 2. Pre-validate voice cloning consent BEFORE spending LLM tokens
     async_client = get_async_sarvam_client()

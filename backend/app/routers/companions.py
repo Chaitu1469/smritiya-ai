@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from ..config import get_settings
@@ -20,7 +20,10 @@ from ..models import (
     CompanionOut,
     CompanionUpdateIn,
 )
+from ..services.sarvam_client import SarvamServiceError, get_sarvam_client
 from ..services.storage_service import safe_unlink, save_validated_image_upload
+from ..services.voice_bridge_service import DEFAULT_BULBUL_SPEAKER_BY_LANG
+from ..services.voice_cloning_service import SUPPORTED_CLONING_LANGUAGES
 
 router = APIRouter(prefix="/api/companions", tags=["companions"])
 
@@ -559,3 +562,96 @@ def delete_companion_fact(companion_id: str, fact_id: str) -> dict[str, object]:
         )
         delete_fact_fts(conn, fact_id)
     return {"deleted": True, "fact_id": fact_id}
+
+
+@router.post("/{companion_id}/test-audio")
+def test_companion_audio_output(companion_id: str) -> Response:
+    """
+    Generate a genuine, short Sarvam WAV check specifically for verifying browser speaker playback.
+    Uses ONLY that companion's saved cloned voice ID when voice_mode == 'cloned_voice' (never silent Bulbul fallback).
+    """
+    import base64
+    from ..services.sarvam_client import format_sarvam_api_error
+
+    settings = get_settings()
+    if not settings.has_api_key:
+        raise HTTPException(status_code=503, detail="SARVAM_API_KEY is not configured in backend/.env.")
+
+    with get_db() as conn:
+        comp = conn.execute("SELECT * FROM companions WHERE id = ?", (companion_id,)).fetchone()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Companion profile not found.")
+        voice_mode = comp["voice_mode"] or "cloned_voice"
+        vp = None
+        if comp["voice_profile_id"]:
+            vp = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (comp["voice_profile_id"],)).fetchone()
+
+    lang = (comp["preferred_language"] or "en-IN").strip()
+    if lang == "or-IN":
+        lang = "od-IN"
+    if lang not in SUPPORTED_CLONING_LANGUAGES:
+        lang = "en-IN"
+
+    phrase = (
+        f"నమస్కారం, ఇది {comp['name']} గొంతు పరీక్ష."
+        if lang == "te-IN"
+        else f"Hello, this is a live speaker check for {comp['name']}."
+    )
+
+    if voice_mode == "cloned_voice":
+        if not vp or not (vp["consent_granted"] and vp["consent_rights_confirmed"]):
+            raise HTTPException(status_code=400, detail="Consented cloned voice profile is required before testing cloned speech.")
+        if vp["status"] != "active" or not vp["sarvam_voice_id"]:
+            raise HTTPException(status_code=400, detail="Sarvam cloned voice ID is not active yet. Register the voice sample first.")
+        try:
+            client = get_sarvam_client()
+            resp = client.voice_cloning.convert(
+                voice_id=vp["sarvam_voice_id"],
+                text=phrase,
+                language_code=lang,
+                output_audio_codec="wav",
+                speech_sample_rate=22050,
+                enable_text_normalization=True,
+            )
+            audio_b64 = getattr(resp, "audio_b64", None) or getattr(resp, "audio", None)
+            if not audio_b64:
+                raise HTTPException(status_code=502, detail="Sarvam voice cloning returned no audio.")
+            wav_bytes = base64.b64decode(audio_b64)
+            return Response(
+                content=wav_bytes,
+                media_type="audio/wav",
+                headers={
+                    "Cache-Control": "no-store",
+                    "X-Audio-Provider": "content-studio-ivc",
+                    "X-Voice-Id": vp["sarvam_voice_id"],
+                },
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Sarvam Cloned Voice Test")))
+
+    speaker = (comp["bulbul_speaker"] or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(lang, "shubh_en_narration_gentle")).lower()
+    model = "bulbul:v4-flash" if "_" in speaker else "bulbul:v3"
+    try:
+        client = get_sarvam_client()
+        resp = client.text_to_speech.convert(
+            text=phrase,
+            language_code="od-IN" if lang == "or-IN" else lang,
+            model=model,
+            speaker=speaker,
+            output_audio_codec="wav",
+            enable_preprocessing=True,
+        )
+        wav_bytes = base64.b64decode(resp.audios[0])
+        return Response(
+            content=wav_bytes,
+            media_type="audio/wav",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Audio-Provider": model,
+                "X-Voice-Id": speaker,
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(format_sarvam_api_error(exc, "Sarvam Bulbul Test")))

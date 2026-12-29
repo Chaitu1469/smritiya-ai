@@ -156,10 +156,23 @@ export function AudioWaveformPlayer({
       setIsPlaying(false)
     } else {
       try {
+        el.muted = false
+        el.volume = 1
+        if (el.readyState === 0) {
+          el.load()
+        }
         await el.play()
         setIsPlaying(true)
-      } catch {
-        setLoadError('Unable to play this audio stream in the current browser.')
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          setLoadError('Browser paused playback. Click Play again to start audio output.')
+        } else {
+          setLoadError(
+            err instanceof Error
+              ? `Unable to play this audio stream: ${err.message}`
+              : 'Unable to play this audio stream in the current browser.',
+          )
+        }
       }
     }
   }
@@ -293,11 +306,26 @@ export function AudioWaveformPlayer({
       <audio
         ref={audioRef}
         src={src}
-        preload="metadata"
+        preload="auto"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
-        onEnded={() => setIsPlaying(false)}
-        onError={() => setLoadError('Audio file could not be loaded.')}
+        onEnded={(e) => {
+          setIsPlaying(false)
+          setCurrentTime(e.currentTarget.duration || 0)
+        }}
+        onError={(e) => {
+          setIsPlaying(false)
+          const code = e.currentTarget.error?.code
+          const detail =
+            code === 2
+              ? 'Network interrupted while fetching audio.'
+              : code === 3
+                ? 'Browser failed to decode the audio format.'
+                : code === 4
+                  ? 'Audio stream format or URL unavailable.'
+                  : 'Audio file could not be loaded.'
+          setLoadError(detail)
+        }}
       />
     </div>
   )
