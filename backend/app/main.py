@@ -11,6 +11,7 @@ from .routers import (
     journals,
     legacy,
     memories,
+    models_languages,
     system,
     timeline_family,
     voice_bridge,
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(legacy.router)
     app.include_router(timeline_family.router)
     app.include_router(journals.router)
+    app.include_router(models_languages.router)
     return app
 
 

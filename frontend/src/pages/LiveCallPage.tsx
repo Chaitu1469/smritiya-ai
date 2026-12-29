@@ -17,15 +17,24 @@ import {
   fetchCompanion,
   fetchCompanionTestAudioWav,
   fetchSettingsState,
+  previewModelRoute,
+  transliterateTextApi,
 } from '../lib/api'
 import { formatDuration } from '../lib/audioRecorder'
-import { getLanguageLabel, SUPPORTED_LANGUAGES } from '../lib/languages'
+import {
+  ALL_23_LANGUAGES,
+  STT_LANGUAGE_OPTIONS,
+  getLanguageDir,
+  getLanguageLabel,
+  getLanguageOption,
+} from '../lib/languages'
 import {
   RealtimePcmPlayer,
+  listAudioDevices,
   startPcmMicStreamer,
   type ActivePcmMicStreamer,
 } from '../lib/realtimeAudio'
-import type { Companion } from '../types'
+import type { Companion, RoutePreviewResponse } from '../types'
 import { AudioLevelVisualizer, type AudioVisualState } from '../components/AudioLevelVisualizer'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { PersonIdentity } from '../components/PersonIdentity'
@@ -70,6 +79,12 @@ interface TurnMetrics {
   total_turn_ms: number | null
   evidence_score: number | null
   evidence_sufficient: boolean
+  llm_model?: string
+  pipeline_mode?: string
+  translation_model?: string | null
+  output_language?: string
+  output_dir?: 'ltr' | 'rtl'
+  tts_supported?: boolean
 }
 
 const STATE_LABELS: Record<CallState, string> = {
@@ -113,6 +128,14 @@ export function LiveCallPage() {
   const [conversationId, setConversationId] = useState('')
   const [callState, setCallState] = useState<CallState>('connecting')
   const [selectedLang, setSelectedLang] = useState('te-IN')
+  const [outputLang, setOutputLang] = useState('te-IN')
+  const [useDeepReasoning, setUseDeepReasoning] = useState(false)
+  const [routePreview, setRoutePreview] = useState<RoutePreviewResponse | null>(null)
+  const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([])
+  const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([])
+  const [selectedMicId, setSelectedMicId] = useState('')
+  const [selectedSpeakerId, setSelectedSpeakerId] = useState('')
+  const [translitMap, setTranslitMap] = useState<Record<string, string>>({})
   const [responseLength, setResponseLength] = useState<'concise' | 'balanced' | 'detailed'>('balanced')
   const [autoVadEnabled, setAutoVadEnabled] = useState(true)
   const [autoBargeInEnabled, setAutoBargeInEnabled] = useState(true)
@@ -201,7 +224,9 @@ export function LiveCallPage() {
           retainTranscriptRef.current = Boolean(settings.preferences.retain_conversation_transcripts)
         }
         setCompanion(c)
-        setSelectedLang(c.preferred_language || settings?.preferences?.default_language || 'te-IN')
+        const initLang = c.preferred_language || settings?.preferences?.default_language || 'te-IN'
+        setSelectedLang(initLang)
+        setOutputLang(initLang)
       })
       .catch((err) => {
         if (active) {
@@ -213,6 +238,29 @@ export function LiveCallPage() {
       active = false
     }
   }, [companionId])
+
+  useEffect(() => {
+    void listAudioDevices()
+      .then(({ inputs, outputs }) => {
+        setAudioInputs(inputs)
+        setAudioOutputs(outputs)
+      })
+      .catch(() => {})
+  }, [sessionSeed])
+
+  useEffect(() => {
+    if (!companion) return
+    const inLang = selectedLang === 'unknown' ? companion.preferred_language || 'en-IN' : selectedLang
+    void previewModelRoute({
+      input_language: inLang,
+      output_language: outputLang,
+      voice_mode: companion.voice_mode,
+      complexity: useDeepReasoning ? 'detailed' : responseLength,
+      requested_model: useDeepReasoning ? 'sarvam-105b' : null,
+    })
+      .then(setRoutePreview)
+      .catch(() => setRoutePreview(null))
+  }, [companion, selectedLang, outputLang, responseLength, useDeepReasoning])
 
   const cleanupMediaAndSocket = async () => {
     setAudioLevel(0)
@@ -294,6 +342,9 @@ export function LiveCallPage() {
         JSON.stringify({
           type: 'start',
           language_code: selectedLang || companion.preferred_language || 'te-IN',
+          input_language: selectedLang || companion.preferred_language || 'te-IN',
+          output_language: outputLang || companion.preferred_language || 'te-IN',
+          requested_model: useDeepReasoning ? 'sarvam-105b' : null,
           response_length: responseLength,
           retain_audio: retainAudioRef.current,
           retain_transcript: retainTranscriptRef.current,
@@ -307,6 +358,7 @@ export function LiveCallPage() {
       setCallState('waiting_permission')
       try {
         const mic = await startPcmMicStreamer({
+          deviceId: selectedMicId || undefined,
           isAiSpeaking: () => callStateRef.current === 'playing_audio' || playingAudioRef.current,
           bargeInThreshold: 0.085,
           bargeInFrames: 5,
@@ -467,6 +519,12 @@ export function LiveCallPage() {
             total_turn_ms: (payload.total_turn_ms as number | null) ?? null,
             evidence_score: (payload.evidence_score as number | null) ?? null,
             evidence_sufficient: Boolean(payload.evidence_sufficient ?? true),
+            llm_model: payload.llm_model ? String(payload.llm_model) : undefined,
+            pipeline_mode: payload.pipeline_mode ? String(payload.pipeline_mode) : undefined,
+            translation_model: (payload.translation_model as string | null) ?? null,
+            output_language: payload.output_language ? String(payload.output_language) : undefined,
+            output_dir: (payload.output_dir as 'ltr' | 'rtl') || undefined,
+            tts_supported: typeof payload.tts_supported === 'boolean' ? payload.tts_supported : undefined,
           })
         } else if (t === 'turn.complete') {
           if (!player.isPlaying() && !playingAudioRef.current) {
@@ -637,12 +695,81 @@ export function LiveCallPage() {
         JSON.stringify({
           type: 'config',
           language_code: nextLang,
+          input_language: nextLang,
+          output_language: outputLang,
+          requested_model: useDeepReasoning ? 'sarvam-105b' : null,
           response_length: nextLen,
           retain_audio: retainAudioRef.current,
           retain_transcript: retainTranscriptRef.current,
           auto_barge_in: nextBargeIn,
         }),
       )
+    }
+  }
+
+  const handleOutputLangChange = (nextOut: string) => {
+    setOutputLang(nextOut)
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'config',
+          input_language: selectedLang,
+          output_language: nextOut,
+          requested_model: useDeepReasoning ? 'sarvam-105b' : null,
+          response_length: responseLength,
+          retain_audio: retainAudioRef.current,
+          retain_transcript: retainTranscriptRef.current,
+          auto_barge_in: autoBargeInEnabled,
+        }),
+      )
+    }
+  }
+
+  const handleDeepReasoningToggle = (checked: boolean) => {
+    setUseDeepReasoning(checked)
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'config',
+          input_language: selectedLang,
+          output_language: outputLang,
+          requested_model: checked ? 'sarvam-105b' : null,
+          response_length: responseLength,
+          retain_audio: retainAudioRef.current,
+          retain_transcript: retainTranscriptRef.current,
+          auto_barge_in: autoBargeInEnabled,
+        }),
+      )
+    }
+  }
+
+  const handleSpeakerDeviceChange = async (sinkId: string) => {
+    setSelectedSpeakerId(sinkId)
+    if (sinkId && playerRef.current) {
+      try {
+        const supported = await playerRef.current.setOutputDeviceId(sinkId)
+        if (!supported) {
+          setSpeakerTestNotice('Output device switching is not supported in this browser; using OS default speaker.')
+        }
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Unable to switch audio output device.')
+      }
+    }
+  }
+
+  const handleTransliterateEntry = async (entry: LiveFeedEntry) => {
+    const srcLang = entry.language || outputLang
+    if (!getLanguageOption(srcLang)?.supportsTransliteration) return
+    const target = srcLang === 'en-IN' ? outputLang : 'en-IN'
+    try {
+      const res = await transliterateTextApi({
+        text: entry.text,
+        source_language: srcLang,
+        target_language: target,
+      })
+      setTranslitMap((prev) => ({ ...prev, [entry.id]: res.transliterated_text }))
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Transliteration failed.')
     }
   }
 
@@ -871,25 +998,41 @@ export function LiveCallPage() {
           </form>
 
           {/* Calm Preferences */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#D9D5CA] pt-4 font-sans text-xs text-[#77786E]">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5">
-                <span>Language</span>
+          <div className="space-y-3 border-t border-[#D9D5CA] pt-4 font-sans text-xs text-[#77786E]">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-1">
+                <span>Input language (23 + Auto)</span>
                 <select
                   value={selectedLang}
                   onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
-                  aria-label="Conversation language"
-                  className="input-field w-auto py-1 text-xs"
+                  aria-label="Conversation input language"
+                  className="input-field py-1.5 text-xs"
                 >
-                  {SUPPORTED_LANGUAGES.map((l) => (
+                  {STT_LANGUAGE_OPTIONS.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {l.label}
+                      {l.code === 'unknown' ? 'Auto-Detect (Saaras v4)' : `${l.label} (${l.nativeName})`}
                     </option>
                   ))}
                 </select>
               </label>
 
-              <label className="flex items-center gap-1.5">
+              <label className="space-y-1">
+                <span>Output language (23)</span>
+                <select
+                  value={outputLang}
+                  onChange={(e) => handleOutputLangChange(e.target.value)}
+                  aria-label="Conversation output language"
+                  className="input-field py-1.5 text-xs"
+                >
+                  {ALL_23_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label} ({l.nativeName}){l.availabilityTier === 'full' ? '' : ' — Assisted'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
                 <span>Replies</span>
                 <select
                   value={responseLength}
@@ -900,34 +1043,103 @@ export function LiveCallPage() {
                     )
                   }
                   aria-label="Response length"
-                  className="input-field w-auto py-1 text-xs"
+                  className="input-field py-1.5 text-xs"
                 >
-                  <option value="concise">Concise</option>
-                  <option value="balanced">Balanced</option>
-                  <option value="detailed">Detailed</option>
+                  <option value="concise">Concise (1-2 sentences)</option>
+                  <option value="balanced">Balanced (2-4 sentences)</option>
+                  <option value="detailed">Detailed (4-7 sentences)</option>
                 </select>
               </label>
+
+              {audioInputs.length > 0 && (
+                <label className="space-y-1">
+                  <span>Microphone device</span>
+                  <select
+                    value={selectedMicId}
+                    onChange={(e) => {
+                      setSelectedMicId(e.target.value)
+                      void handleReconnect()
+                    }}
+                    aria-label="Microphone device"
+                    className="input-field py-1.5 text-xs"
+                  >
+                    <option value="">System default mic</option>
+                    {audioInputs.map((d, idx) => (
+                      <option key={d.deviceId || idx} value={d.deviceId}>
+                        {d.label || `Microphone ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={autoVadEnabled}
-                  onChange={(e) => setAutoVadEnabled(e.target.checked)}
-                />
-                Auto pause detection
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={autoBargeInEnabled}
-                  onChange={(e) =>
-                    handleLanguageOrLengthUpdate(selectedLang, responseLength, e.target.checked)
-                  }
-                />
-                Interrupt on speak
-              </label>
+            {routePreview && (
+              <div className="stone-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[11px] text-[#292D28]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ArchiveLabel tone={routePreview.pipeline_mode === 'native' ? 'forest' : 'olive'}>
+                    {routePreview.pipeline_mode === 'native' ? 'Native route' : 'Translation-assisted'}
+                  </ArchiveLabel>
+                  <span>
+                    {routePreview.stt_model} → {routePreview.llm_model}
+                    {routePreview.translation_model ? ` (+ ${routePreview.translation_model})` : ''}
+                    {' → '}
+                    {routePreview.tts_supported ? routePreview.tts_model : 'text-only'}
+                  </span>
+                </div>
+                {routePreview.tts_limitation && (
+                  <span className="text-[#7D4730]">{routePreview.tts_limitation}</span>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={autoVadEnabled}
+                    onChange={(e) => setAutoVadEnabled(e.target.checked)}
+                  />
+                  Auto pause detection
+                </label>
+                <label className="inline-flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={autoBargeInEnabled}
+                    onChange={(e) =>
+                      handleLanguageOrLengthUpdate(selectedLang, responseLength, e.target.checked)
+                    }
+                  />
+                  Interrupt on speak
+                </label>
+                <label className="inline-flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={useDeepReasoning}
+                    onChange={(e) => handleDeepReasoningToggle(e.target.checked)}
+                  />
+                  Deep reasoning (sarvam-105b)
+                </label>
+              </div>
+              {audioOutputs.length > 0 && (
+                <label className="flex items-center gap-1.5">
+                  <span>Speaker</span>
+                  <select
+                    value={selectedSpeakerId}
+                    onChange={(e) => void handleSpeakerDeviceChange(e.target.value)}
+                    aria-label="Audio output device"
+                    className="input-field w-auto py-1 text-[11px]"
+                  >
+                    <option value="">Default speaker</option>
+                    {audioOutputs.map((d, idx) => (
+                      <option key={d.deviceId || idx} value={d.deviceId}>
+                        {d.label || `Speaker ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
           </div>
         </section>
@@ -959,7 +1171,28 @@ export function LiveCallPage() {
                       </span>
                       {entry.provider && <span>{entry.provider}</span>}
                     </div>
-                    <p className="leading-relaxed text-[#292D28]">{entry.text}</p>
+                    <p
+                      dir={getLanguageDir(entry.language || (entry.role === 'companion' ? outputLang : selectedLang))}
+                      className="leading-relaxed text-[#292D28]"
+                    >
+                      {entry.text}
+                    </p>
+                    {translitMap[entry.id] && (
+                      <p className="mt-1.5 border-t border-[#D9D5CA] pt-1.5 font-sans text-xs italic text-[#77786E]">
+                        Romanized: {translitMap[entry.id]}
+                      </p>
+                    )}
+                    {entry.role === 'companion' &&
+                      getLanguageOption(entry.language || outputLang)?.supportsTransliteration &&
+                      (entry.language || outputLang) !== 'en-IN' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleTransliterateEntry(entry)}
+                          className="mt-1.5 font-sans text-[11px] font-medium text-[#35483A] underline"
+                        >
+                          Show transliteration
+                        </button>
+                      )}
                     {entry.role === 'companion' && entry.audioUrl && (
                       <div className="mt-3">
                         <AudioWaveformPlayer

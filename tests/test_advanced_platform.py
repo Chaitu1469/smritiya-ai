@@ -297,7 +297,8 @@ def test_wal_incremental_fts_sync_privacy_export_and_language_norm(tmp_path: Pat
     from app.services.memory_retrieval_service import retrieve_companion_memories_scored
     from app.services.saaras_service import normalize_saaras_language
 
-    assert normalize_saaras_language("od-IN") == "or-IN"
+    assert normalize_saaras_language("od-IN") == "od-IN"
+    assert normalize_saaras_language("od-IN", allow_auto=True) == "or-IN"
     assert normalize_saaras_language("unknown", allow_auto=True) == "auto"
 
     with _fresh_client(tmp_path) as client:

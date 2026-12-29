@@ -10,6 +10,18 @@ from pydantic import BaseModel
 
 from ..config import get_settings
 from ..database import get_db, record_audit_event
+from ..services.language_registry import list_languages
+from ..services.model_registry import (
+    MODEL_BULBUL_V4_FLASH,
+    MODEL_MAYURA_V1,
+    MODEL_SAARAS_V4,
+    MODEL_SARVAM_105B_CONVERSATIONS,
+    MODEL_SARVAM_TRANSLATE_V1,
+    MODEL_SARVAM_VISION_V1,
+    MODEL_DICTATE_LATEST,
+    MODEL_EMBEDDING_GEMMA_2,
+    MODEL_SARVAM_PRISM,
+)
 from ..services.sarvam_client import format_sarvam_api_error, get_sarvam_client
 from ..services.storage_service import compute_storage_usage
 
@@ -55,20 +67,27 @@ def get_capabilities() -> dict[str, object]:
         if configured
         else "SARVAM_API_KEY is not configured in backend/.env yet. Endpoints are integrated and awaiting API key verification."
     )
+    langs = list_languages()
     return {
         "sarvam_api_configured": configured,
         "sarvam_base_url": settings.sarvam_base_url,
         "realtime_voice_enabled": settings.realtime_voice_enabled,
+        "language_summary": {
+            "total": len(langs),
+            "full_support": sum(1 for l in langs if l["availability_tier"] == "full"),
+            "voice_cloning": sum(1 for l in langs if l["supports_voice_cloning"]),
+            "rtl_codes": [l["code"] for l in langs if l["dir"] == "rtl"],
+        },
         "products": {
             "saaras": {
                 "status": "configured_unverified" if configured else "awaiting_api_key",
-                "model": settings.stt_model or "saaras:v4",
-                "detail": f"Saaras REST (<30s), Batch Job (>30s), and Realtime WebSocket (/speech-to-text-realtime/ws). {key_note}",
+                "model": settings.stt_model or MODEL_SAARAS_V4,
+                "detail": f"Saaras v4 REST (<30s), Batch Job (>30s), and Realtime WebSocket (/speech-to-text-realtime/ws). 23 languages. {key_note}",
             },
             "sarvam_105b": {
                 "status": "configured_unverified" if configured else "awaiting_api_key",
-                "model": settings.conversation_model or "sarvam-105b-conversations",
-                "detail": f"Sarvam 105B Conversations (live calls) & Sarvam 105B (story intelligence/translation). {key_note}",
+                "model": settings.conversation_model or MODEL_SARVAM_105B_CONVERSATIONS,
+                "detail": f"Sarvam 105B Conversations (live calls, 32K) & Sarvam 105B (story intelligence/reasoning, 128K). 11 native languages; translation-assisted for 12 more. {key_note}",
             },
             "content_studio_ivc": {
                 "status": (
@@ -77,17 +96,42 @@ def get_capabilities() -> dict[str, object]:
                     else ("configured_unverified" if configured else "awaiting_api_key")
                 ),
                 "enabled": settings.content_studio_enabled and settings.voice_cloning_enabled,
-                "detail": f"Sarvam Instant Voice Cloning (POST /voices/create, /voices/clone, wss://api.sarvam.ai/voices/clone/ws). Consent-gated beta. {key_note}",
+                "detail": f"Sarvam Instant Voice Cloning (POST /voices/create, /voices/clone, wss://api.sarvam.ai/voices/clone/ws). 12 languages incl. Assamese. Consent-gated beta. {key_note}",
             },
             "bulbul_fallback": {
                 "status": "configured_unverified" if configured else "awaiting_api_key",
-                "model": "bulbul:v4-flash",
-                "detail": "Separately labeled AI narrator preset option (never substituted silently for cloned voices).",
+                "model": MODEL_BULBUL_V4_FLASH,
+                "detail": "Separately labeled AI narrator preset option (11 languages; never substituted silently for cloned voices).",
+            },
+            "sarvam_translate": {
+                "status": "configured_unverified" if configured else "awaiting_api_key",
+                "model": MODEL_SARVAM_TRANSLATE_V1,
+                "detail": "23-language formal translation (with English pivot for Indic-to-Indic).",
             },
             "mayura_translate": {
-                "status": "evaluated_fallback",
-                "model": "mayura:v1",
-                "detail": "Evaluated colloquial text translation alternative (11 languages, 1,000 char cap).",
+                "status": "configured_unverified" if configured else "awaiting_api_key",
+                "model": MODEL_MAYURA_V1,
+                "detail": "11-language colloquial & code-mixed translation and transliteration (<=1,000 chars).",
+            },
+            "sarvam_vision": {
+                "status": "configured_unverified" if configured else "awaiting_api_key",
+                "model": MODEL_SARVAM_VISION_V1,
+                "detail": "23-language scanned family document OCR (human review required before saving).",
+            },
+            "dictate": {
+                "status": "configured_unverified" if configured else "awaiting_api_key",
+                "model": MODEL_DICTATE_LATEST,
+                "detail": "23-language polished dictation for clean story notes.",
+            },
+            "embeddinggemma": {
+                "status": "configured_unverified" if configured else "awaiting_api_key",
+                "model": MODEL_EMBEDDING_GEMMA_2,
+                "detail": "768-dim multilingual embeddings (/v2/embeddings) for companion-isolated semantic retrieval.",
+            },
+            "sarvam_prism": {
+                "status": "configured_unverified" if configured else "awaiting_api_key",
+                "model": MODEL_SARVAM_PRISM,
+                "detail": "Structured System-1 decision routing (/v2/systemone).",
             },
         },
     }

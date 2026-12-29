@@ -207,3 +207,8 @@
   height: 1px;
   background: #D9D5CA;
 }
+
+[dir='rtl'] {
+  font-family: 'Noto Nastaliq Urdu', 'Segoe UI', Tahoma, sans-serif;
+  line-height: 2;
+}

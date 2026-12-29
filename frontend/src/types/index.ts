@@ -444,3 +444,63 @@ export interface SettingsState {
   service_health: ServiceHealthCheck[]
   recent_usage: ApiUsageRecord[]
 }
+
+export interface ModelCatalogEntry {
+  id: string
+  display_name: string
+  category: string
+  provider: string
+  context_length: number | null
+  endpoints: string[]
+  language_count: number | null
+  role: string
+  implemented: boolean
+  live_status: string
+  available_on_account: boolean | null
+}
+
+export interface ModelsDiscoveryResponse {
+  discovered_from_api: boolean
+  discovery_error: string
+  discovered_v2_count: number
+  models: ModelCatalogEntry[]
+  routing_defaults: Record<string, string>
+}
+
+export interface RoutePreviewResponse {
+  stt_model: string
+  input_language: string
+  output_language: string
+  output_dir: 'ltr' | 'rtl'
+  llm_model: string
+  llm_language: string
+  pipeline_mode: 'native' | 'translation_assisted'
+  translation_model: string | null
+  needs_input_pivot: boolean
+  needs_output_pivot: boolean
+  tts_supported: boolean
+  tts_model: string | null
+  tts_limitation: string
+  notes: string[]
+}
+
+export interface ArchiveDocument {
+  id: string
+  companion_id: string | null
+  title: string
+  language_code: string
+  original_filename: string
+  file_url: string
+  mime_type: string
+  file_size_bytes: number
+  model_used: string
+  sarvam_job_id: string
+  extracted_text: string
+  extraction_status: string
+  extraction_error: string
+  review_status: 'pending_review' | 'approved'
+  promoted_fact_id: string
+  consent_confirmed: boolean
+  created_at: string
+  updated_at: string
+}

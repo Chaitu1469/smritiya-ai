@@ -448,6 +448,8 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
     conv_id = str(uuid.uuid4())
     started_at = now_iso()
     language_code = comp["preferred_language"] or "te-IN"
+    output_language = language_code
+    requested_model: Optional[str] = None
     response_length = "balanced"
     retain_audio = True
     retain_transcript = True
@@ -538,6 +540,8 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                     retain_audio=retain_audio,
                     retain_transcript=retain_transcript,
                     response_length=response_length,
+                    output_language=output_language,
+                    requested_model=requested_model,
                     stt_latency_ms=stt_latency_ms,
                     on_state=lambda st: safe_send({"type": "state", "state": st}),
                     on_memories=lambda mems: safe_send({"type": "memories.retrieved", "items": mems}),
@@ -667,7 +671,9 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
                 first_raw = await asyncio.wait_for(websocket.receive_json(), timeout=0.25)
                 if isinstance(first_raw, dict):
                     if first_raw.get("type") in ("start", "config"):
-                        language_code = first_raw.get("language_code") or language_code
+                        language_code = first_raw.get("input_language") or first_raw.get("language_code") or language_code
+                        output_language = first_raw.get("output_language") or language_code
+                        requested_model = first_raw.get("requested_model") or requested_model
                         response_length = first_raw.get("response_length") or response_length
                         retain_audio = bool(first_raw.get("retain_audio", retain_audio))
                         retain_transcript = bool(first_raw.get("retain_transcript", retain_transcript))
@@ -712,7 +718,13 @@ async def realtime_conversation_ws(websocket: WebSocket, companion_id: str) -> N
 
             if msg_type in ("start", "config"):
                 prev_lang = language_code
-                language_code = raw.get("language_code") or language_code
+                language_code = raw.get("input_language") or raw.get("language_code") or language_code
+                output_language = raw.get("output_language") or output_language or language_code
+                if "output_language" in raw and not raw["output_language"]:
+                    output_language = language_code
+                if "language_code" in raw and "output_language" not in raw:
+                    output_language = language_code
+                requested_model = raw.get("requested_model") if "requested_model" in raw else requested_model
                 response_length = raw.get("response_length") or response_length
                 retain_audio = bool(raw.get("retain_audio", retain_audio))
                 retain_transcript = bool(raw.get("retain_transcript", retain_transcript))

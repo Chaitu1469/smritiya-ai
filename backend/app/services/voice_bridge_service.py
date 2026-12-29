@@ -6,6 +6,15 @@ from pathlib import Path
 from typing import Optional
 
 from ..config import get_settings
+from .language_registry import is_supported_for, normalize_for_service
+from .model_registry import (
+    MODEL_BULBUL_V3,
+    MODEL_BULBUL_V4_FLASH,
+    MODEL_MAYURA_V1,
+    MODEL_SARVAM_105B,
+    MODEL_SARVAM_TRANSLATE_V1,
+)
+from .sarvam_advanced_services import translate_text_with_sarvam
 from .sarvam_client import format_sarvam_api_error, get_sarvam_client
 from .voice_cloning_service import (
     create_sarvam_voice_profile,
@@ -113,12 +122,26 @@ def translate_story_for_family(
     text: str,
     source_language: str,
     target_language: str,
+    mode: str = "auto",
 ) -> tuple[str, str]:
     cleaned = (text or "").strip()
     if not cleaned:
         raise ValueError("Source story text is empty; transcribe or edit the memory first.")
     if source_language == target_language:
         return cleaned, "original-language"
+
+    # Prefer dedicated Sarvam translation models before 105B fallback
+    if mode in ("mayura", "colloquial") and is_supported_for(target_language, "mayura") and len(cleaned) <= 950:
+        tr = translate_text_with_sarvam(cleaned, source_language, target_language, model=MODEL_MAYURA_V1, mode="modern-colloquial")
+        return tr["translated_text"], tr["model_used"]
+
+    if mode in ("auto", "sarvam_translate", "formal") and is_supported_for(target_language, "translate"):
+        try:
+            tr = translate_text_with_sarvam(cleaned, source_language, target_language, model=MODEL_SARVAM_TRANSLATE_V1, mode="formal")
+            return tr["translated_text"], tr["model_used"]
+        except Exception:
+            if not is_supported_for(target_language, "sarvam_105b"):
+                raise
 
     prompt = f"""Translate the following family story faithfully from {source_language or 'its spoken language'} into {target_language}.
 Preserve every fact, person, place, and emotional tone naturally as spoken by a family member.
@@ -129,7 +152,7 @@ Story:
     try:
         client = get_sarvam_client()
         resp = client.chat.completions_v2(
-            model="sarvam-105b",
+            model=MODEL_SARVAM_105B,
             reasoning_effort="none",
             temperature=0.3,
             max_tokens=2000,
@@ -144,7 +167,7 @@ Story:
         translated = (resp.choices[0].message.content or "").strip()
         if not translated:
             raise ValueError("Sarvam 105B returned an empty translation.")
-        return translated, "sarvam-105b"
+        return translated, MODEL_SARVAM_105B
     except Exception as exc:
         raise format_sarvam_api_error(exc, "Sarvam 105B Multilingual Translation") from exc
 
@@ -191,8 +214,13 @@ def synthesize_bulbul_fallback_audio(
     if not chunks:
         raise ValueError("No text available to synthesize.")
 
-    chosen_speaker = (speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(target_language, "shubh")).lower()
-    model = "bulbul:v4-flash" if "_" in chosen_speaker else "bulbul:v3"
+    chosen_lang = normalize_for_service(target_language, "tts")
+    if not chosen_lang or not is_supported_for(target_language, "bulbul"):
+        raise ValueError(
+            f"Bulbul TTS does not currently support {target_language} (11 supported languages only)."
+        )
+    chosen_speaker = (speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(chosen_lang, "shubh")).lower()
+    model = MODEL_BULBUL_V4_FLASH if "_" in chosen_speaker else MODEL_BULBUL_V3
 
     wav_parts: list[bytes] = []
     try:
@@ -200,7 +228,7 @@ def synthesize_bulbul_fallback_audio(
         for chunk in chunks:
             resp = client.text_to_speech.convert(
                 text=chunk,
-                language_code=target_language,
+                language_code=chosen_lang,
                 model=model,
                 speaker=chosen_speaker,
                 output_audio_codec="wav",

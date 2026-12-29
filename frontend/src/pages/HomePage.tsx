@@ -7,8 +7,10 @@ import {
   fetchConversations,
   fetchFamilyEvents,
   fetchMemories,
+  fetchSettingsState,
+  updateSettingsState,
 } from '../lib/api'
-import { getLanguageLabel } from '../lib/languages'
+import { ALL_23_LANGUAGES, getLanguageLabel } from '../lib/languages'
 import type {
   CapabilitiesStatus,
   Companion,
@@ -68,6 +70,28 @@ export function HomePage({ capabilities }: HomePageProps) {
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<Companion | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [archiveLang, setArchiveLang] = useState('te-IN')
+  const [savingLang, setSavingLang] = useState(false)
+
+  useEffect(() => {
+    fetchSettingsState()
+      .then((s) => {
+        if (s?.preferences?.default_language) setArchiveLang(s.preferences.default_language)
+      })
+      .catch(() => {})
+  }, [])
+
+  const handleArchiveLangChange = async (code: string) => {
+    setArchiveLang(code)
+    setSavingLang(true)
+    try {
+      await updateSettingsState({ default_language: code })
+    } catch {
+      // ignore non-critical preference save warning on home
+    } finally {
+      setSavingLang(false)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -147,6 +171,29 @@ export function HomePage({ capabilities }: HomePageProps) {
               <Link to="/companions/new" className="btn-quiet">
                 Add a family member
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+              <Link to="/documents" className="btn-quiet">
+                Digitize a letter
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-2 font-sans text-xs text-[#77786E]">
+              <label htmlFor="home-preferred-lang">Preferred archive language (23):</label>
+              <select
+                id="home-preferred-lang"
+                value={archiveLang}
+                disabled={savingLang}
+                onChange={(e) => void handleArchiveLangChange(e.target.value)}
+                className="input-field w-auto py-1.5 text-xs"
+              >
+                {ALL_23_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label} ({l.nativeName})
+                  </option>
+                ))}
+              </select>
+              <Link to="/settings" className="underline hover:text-[#292D28]">
+                View capabilities
               </Link>
             </div>
           </div>

@@ -4,7 +4,14 @@ import sqlite3
 import time
 from typing import Any
 
+from ..config import get_settings
 from ..database import has_fts5
+from .model_registry import MODEL_EMBEDDING_GEMMA_2
+from .sarvam_advanced_services import (
+    cosine_similarity,
+    embed_texts_with_embeddinggemma,
+    hash_text_content,
+)
 
 PROVENANCE_WEIGHTS = {
     "verified_fact": 1.35,
@@ -40,11 +47,93 @@ def _fts_query_string(tokens: set[str]) -> str:
     return " OR ".join(f'"{t}"' for t in safe_terms[:10])
 
 
+def _semantic_boost_for_companion(
+    conn: sqlite3.Connection,
+    companion_id: str,
+    query_text: str,
+    candidates: list[dict[str, Any]],
+) -> tuple[dict[str, float], bool]:
+    """
+    Compute companion-isolated cosine similarity using cached `embeddinggemma-2` vectors.
+    Falls back cleanly to `{}` if unconfigured, offline, or any error occurs.
+    """
+    settings = get_settings()
+    if not settings.has_api_key or not candidates or not (query_text or "").strip():
+        return {}, False
+    try:
+        # Read cached embeddings strictly for this companion_id
+        rows = conn.execute(
+            "SELECT item_kind, item_id, content_hash, embedding_json FROM memory_embeddings WHERE companion_id = ? AND model = ?",
+            (companion_id, MODEL_EMBEDDING_GEMMA_2),
+        ).fetchall()
+        cache: dict[tuple[str, str], tuple[str, list[float]]] = {}
+        for r in rows:
+            try:
+                cache[(r["item_kind"], r["item_id"])] = (r["content_hash"], json.loads(r["embedding_json"]))
+            except Exception:
+                continue
+
+        # Limit live uncached embedding generation per turn so latency stays bounded
+        missing: list[tuple[dict[str, Any], str]] = []
+        for item in candidates[:24]:
+            txt = f"{item['title']}\n{item['content']}"[:1800]
+            h = hash_text_content(txt)
+            cached = cache.get((item["kind"], item["id"]))
+            if not cached or cached[0] != h:
+                missing.append((item, txt))
+        missing = missing[:8]
+
+        if missing:
+            new_vecs = embed_texts_with_embeddinggemma([t for _, t in missing], is_query=False)
+            now_str = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            for (item, txt), vec in zip(missing, new_vecs):
+                if not vec:
+                    continue
+                h = hash_text_content(txt)
+                conn.execute(
+                    """
+                    INSERT INTO memory_embeddings (id, companion_id, item_kind, item_id, model, content_hash, embedding_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(companion_id, item_kind, item_id, model)
+                    DO UPDATE SET content_hash = excluded.content_hash, embedding_json = excluded.embedding_json, created_at = excluded.created_at
+                    """,
+                    (
+                        f"{companion_id[:8]}-{item['id']}",
+                        companion_id,
+                        item["kind"],
+                        item["id"],
+                        MODEL_EMBEDDING_GEMMA_2,
+                        h,
+                        json.dumps(vec),
+                        now_str,
+                    ),
+                )
+                cache[(item["kind"], item["id"])] = (h, vec)
+
+        q_vecs = embed_texts_with_embeddinggemma([query_text], is_query=True)
+        q_vec = q_vecs[0] if q_vecs else []
+        if not q_vec:
+            return {}, False
+
+        boosts: dict[str, float] = {}
+        for item in candidates:
+            entry = cache.get((item["kind"], item["id"]))
+            if not entry:
+                continue
+            sim = cosine_similarity(q_vec, entry[1])
+            if sim > 0.25:
+                boosts[item["fts_key"]] = round((sim - 0.25) * 6.0, 3)
+        return boosts, True
+    except Exception:
+        return {}, False
+
+
 def retrieve_companion_memories_scored(
     conn: sqlite3.Connection,
     companion_id: str,
     query_text: str,
     limit: int = 8,
+    use_semantic_embeddings: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
     """
     Hybrid SQLite FTS5 + lexical + provenance retrieval strictly isolated to `companion_id`.
@@ -183,6 +272,13 @@ def retrieve_companion_memories_scored(
             }
         )
 
+    semantic_boosts: dict[str, float] = {}
+    semantic_active = False
+    if use_semantic_embeddings:
+        semantic_boosts, semantic_active = _semantic_boost_for_companion(
+            conn, companion_id, query_text, candidates
+        )
+
     scored: list[tuple[float, int, dict[str, Any]]] = []
     max_match_score = 0.0
     for idx, item in enumerate(candidates):
@@ -190,9 +286,10 @@ def retrieve_companion_memories_scored(
         doc_tokens = _tokenize(haystack)
         overlap = len(query_tokens & doc_tokens)
         fts_boost = fts_scores.get(item["fts_key"], 0.0)
+        sem_boost = semantic_boosts.get(item["fts_key"], 0.0)
         cat_bonus = 1.5 if item["category"].lower() in (query_text or "").lower() else 0.0
         prov_weight = PROVENANCE_WEIGHTS.get(item["provenance"], 1.0)
-        match_component = (overlap * 2.0 + cat_bonus + fts_boost) * prov_weight
+        match_component = (overlap * 2.0 + cat_bonus + fts_boost + sem_boost) * prov_weight
         max_match_score = max(max_match_score, match_component)
         total_score = match_component + max(0.0, 0.25 - idx * 0.01)
         clean_item = {k: v for k, v in item.items() if k != "fts_key"}
@@ -221,6 +318,7 @@ def retrieve_companion_memories_scored(
             "evidence_sufficient": evidence_sufficient,
             "candidate_count": len(candidates),
             "fts5_active": has_fts5(conn),
+            "semantic_embeddings_active": semantic_active,
         },
     )
 

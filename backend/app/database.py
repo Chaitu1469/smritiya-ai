@@ -358,6 +358,41 @@ CREATE TABLE IF NOT EXISTS call_logs (
     created_at TEXT NOT NULL,
     FOREIGN KEY (memory_id) REFERENCES memories(id) ON DELETE SET NULL
 );
+
+CREATE TABLE IF NOT EXISTS memory_embeddings (
+    id TEXT PRIMARY KEY,
+    companion_id TEXT NOT NULL,
+    item_kind TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    embedding_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(companion_id, item_kind, item_id, model),
+    FOREIGN KEY (companion_id) REFERENCES companions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS archive_documents (
+    id TEXT PRIMARY KEY,
+    companion_id TEXT REFERENCES companions(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    language_code TEXT NOT NULL DEFAULT 'en-IN',
+    original_filename TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT 'application/pdf',
+    file_size_bytes INTEGER NOT NULL DEFAULT 0,
+    file_hash TEXT NOT NULL DEFAULT '',
+    model_used TEXT NOT NULL DEFAULT 'sarvam-vision-v1',
+    sarvam_job_id TEXT NOT NULL DEFAULT '',
+    extracted_text TEXT NOT NULL DEFAULT '',
+    extraction_status TEXT NOT NULL DEFAULT 'pending',
+    extraction_error TEXT NOT NULL DEFAULT '',
+    review_status TEXT NOT NULL DEFAULT 'pending_review',
+    promoted_fact_id TEXT NOT NULL DEFAULT '',
+    consent_confirmed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -558,6 +593,8 @@ def init_db(db_path: Path | None = None) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_mem_comp_fav_created ON memories(companion_id, is_favorite DESC, created_at DESC);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_vp_status ON voice_profiles(status, created_at DESC);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_contrib_status ON memory_contributions(status, created_at DESC);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_embeddings_companion ON memory_embeddings(companion_id, item_kind);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_docs_companion ON archive_documents(companion_id, created_at DESC);")
 
         # Default app settings
         now = datetime.now(timezone.utc).isoformat()

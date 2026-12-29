@@ -16,11 +16,26 @@ export interface PcmMicOptions {
   onSpeechStart?: () => void
   onSpeechEnd?: () => void
   isAiSpeaking?: () => boolean
+  deviceId?: string
   vadThreshold?: number
   bargeInThreshold?: number
   bargeInFrames?: number
   bargeInGraceMs?: number
   silenceMs?: number
+}
+
+export async function listAudioDevices(): Promise<{
+  inputs: MediaDeviceInfo[]
+  outputs: MediaDeviceInfo[]
+}> {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+    return { inputs: [], outputs: [] }
+  }
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  return {
+    inputs: devices.filter((d) => d.kind === 'audioinput'),
+    outputs: devices.filter((d) => d.kind === 'audiooutput'),
+  }
 }
 
 function downsampleTo16kPcm(input: Float32Array, sourceRate: number): Int16Array {
@@ -77,6 +92,7 @@ export async function startPcmMicStreamer(
   }
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
+      ...(opts.deviceId ? { deviceId: { exact: opts.deviceId } } : {}),
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
@@ -578,6 +594,15 @@ export class RealtimePcmPlayer {
     if (this.ctx && this.ctx.state === 'running' && this.ctx.currentTime <= startCtxTime && decoded.duration > 0.05) {
       throw new Error('AudioContext clock did not advance — check browser tab mute or OS sound output device.')
     }
+  }
+
+  public async setOutputDeviceId(sinkId: string): Promise<boolean> {
+    const ctx = this.ensureContext() as AudioContext & { setSinkId?: (id: string) => Promise<void> }
+    if (typeof ctx.setSinkId === 'function') {
+      await ctx.setSinkId(sinkId)
+      return true
+    }
+    return false
   }
 
   public interrupt(): void {

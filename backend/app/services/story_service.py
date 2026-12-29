@@ -2,6 +2,7 @@ import json
 import re
 from typing import Any
 
+from .model_registry import MODEL_SARVAM_105B
 from .sarvam_client import format_sarvam_api_error, get_sarvam_client
 
 STORY_SYSTEM_PROMPT = """You are Smritiya AI, a warm and rigorous family memory curator powered by Sarvam 105B.
@@ -75,7 +76,7 @@ Transcript:
     try:
         client = get_sarvam_client()
         response = client.chat.completions_v2(
-            model="sarvam-105b",
+            model=MODEL_SARVAM_105B,
             reasoning_effort="none",
             temperature=0.3,
             max_tokens=2500,
@@ -146,7 +147,7 @@ Saved Memories:
     try:
         client = get_sarvam_client()
         response = client.chat.completions_v2(
-            model="sarvam-105b",
+            model=MODEL_SARVAM_105B,
             reasoning_effort="none",
             temperature=0.4,
             max_tokens=1500,

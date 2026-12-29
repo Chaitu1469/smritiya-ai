@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Loader2, RefreshCw, Volume2 } from 'lucide-react'
-import { fetchSettingsState, fetchSystemTestAudioWav, runSarvamHealthProbe, updateSettingsState } from '../lib/api'
+import {
+  fetchModelsRegistry,
+  fetchSettingsState,
+  fetchSystemTestAudioWav,
+  runSarvamHealthProbe,
+  updateSettingsState,
+} from '../lib/api'
 import { playWavThroughAudioContext } from '../lib/realtimeAudio'
 import { formatBytes } from '../lib/audioRecorder'
-import { SUPPORTED_LANGUAGES } from '../lib/languages'
-import type { ServiceHealthCheck, SettingsState } from '../types'
+import { ALL_23_LANGUAGES, getLanguageTierBadge } from '../lib/languages'
+import type { ModelsDiscoveryResponse, ServiceHealthCheck, SettingsState } from '../types'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
@@ -17,16 +23,34 @@ export function SettingsPage() {
   const [savingPrefs, setSavingPrefs] = useState(false)
   const [probeBanner, setProbeBanner] = useState('')
   const [error, setError] = useState('')
+  const [modelCatalog, setModelCatalog] = useState<ModelsDiscoveryResponse | null>(null)
+  const [refreshingModels, setRefreshingModels] = useState(false)
 
-  const loadSettings = async () => {
+  const loadSettings = async (refreshModels = false) => {
     setLoading(true)
     setError('')
     try {
-      setState(await fetchSettingsState())
+      const [settingsRes, modelsRes] = await Promise.all([
+        fetchSettingsState(),
+        fetchModelsRegistry(refreshModels).catch(() => null),
+      ])
+      setState(settingsRes)
+      if (modelsRes && Array.isArray(modelsRes.models)) setModelCatalog(modelsRes)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load settings.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleRefreshModels = async () => {
+    setRefreshingModels(true)
+    try {
+      setModelCatalog(await fetchModelsRegistry(true))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to refresh model discovery.')
+    } finally {
+      setRefreshingModels(false)
     }
   }
 
@@ -233,17 +257,140 @@ export function SettingsPage() {
               </div>
             </section>
 
-            <section className="paper-sheet space-y-3 p-6">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
-                Supported languages
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                {SUPPORTED_LANGUAGES.map((l) => (
-                  <ArchiveLabel key={l.code} tone="stone">
-                    {l.label} ({l.nativeName})
-                  </ArchiveLabel>
-                ))}
+            <section className="paper-sheet space-y-4 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D5CA] pb-2">
+                <div>
+                  <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                    23-Language Capability Registry
+                  </h2>
+                  <p className="mt-0.5 font-sans text-xs text-[#77786E]">
+                    22 Scheduled Indian languages + English. Per-model capabilities are reported truthfully — never assumed identical across APIs.
+                  </p>
+                </div>
+                <ArchiveLabel tone="olive">11 full · 12 voice cloning · 23 STT/Translate/Vision</ArchiveLabel>
               </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left font-sans text-xs">
+                  <thead>
+                    <tr className="border-b border-[#D9D5CA] text-[#77786E]">
+                      <th scope="col" className="py-2 pr-3 font-medium">Language</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Dir</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Saaras v4</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Translate</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">105B</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">IVC Clone</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Bulbul</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D9D5CA] text-[#292D28]">
+                    {ALL_23_LANGUAGES.map((l) => (
+                      <tr key={l.code}>
+                        <td className="py-2 pr-3">
+                          <span className="font-medium">{l.label}</span>{' '}
+                          <span dir={l.dir} className="text-[#77786E]">({l.nativeName})</span>
+                        </td>
+                        <td className="py-2 pr-2 uppercase text-[#77786E]">{l.dir}</td>
+                        <td className="py-2 pr-2 text-[#35483A]">Yes</td>
+                        <td className="py-2 pr-2 text-[#35483A]">{l.supportsMayura ? 'ST+Mayura' : 'ST v1'}</td>
+                        <td className="py-2 pr-2">{l.supports105bNative ? 'Native' : 'Pivot'}</td>
+                        <td className="py-2 pr-2">{l.supportsCloning ? 'Yes' : 'No'}</td>
+                        <td className="py-2 pr-2">{l.supportsBulbul ? 'Yes' : 'No'}</td>
+                        <td className="py-2 pr-2">
+                          <ArchiveLabel
+                            tone={
+                              l.testedStatus === 'verified_live'
+                                ? 'forest'
+                                : l.testedStatus === 'partially_tested'
+                                  ? 'olive'
+                                  : 'stone'
+                            }
+                          >
+                            {l.testedStatus === 'verified_live'
+                              ? 'Verified live'
+                              : l.testedStatus === 'partially_tested'
+                                ? 'Partial'
+                                : getLanguageTierBadge(l)}
+                          </ArchiveLabel>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="paper-sheet space-y-4 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D5CA] pb-2">
+                <div>
+                  <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                    Centralized Model Registry &amp; Discovery
+                  </h2>
+                  <p className="mt-0.5 font-sans text-xs text-[#77786E]">
+                    {modelCatalog?.discovered_from_api
+                      ? `Live discovery succeeded (${modelCatalog.discovered_v2_count} models returned from GET /v2/models).`
+                      : modelCatalog?.discovery_error || 'Showing static catalog pending live discovery.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshModels()}
+                  disabled={refreshingModels}
+                  className="btn-quiet"
+                >
+                  {refreshingModels ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Refresh /v2/models
+                </button>
+              </div>
+              {modelCatalog && Array.isArray(modelCatalog.models) && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left font-sans text-xs">
+                    <thead>
+                      <tr className="border-b border-[#D9D5CA] text-[#77786E]">
+                        <th scope="col" className="py-2 pr-3 font-medium">Model ID</th>
+                        <th scope="col" className="py-2 pr-3 font-medium">Category</th>
+                        <th scope="col" className="py-2 pr-3 font-medium">Context</th>
+                        <th scope="col" className="py-2 pr-3 font-medium">Status</th>
+                        <th scope="col" className="py-2 pr-3 font-medium">App Role</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#D9D5CA] text-[#292D28]">
+                      {modelCatalog.models.map((m) => (
+                        <tr key={m.id}>
+                          <td className="py-2 pr-3 font-mono text-[11px] font-medium">{m.id}</td>
+                          <td className="py-2 pr-3 capitalize text-[#77786E]">{m.category.replace(/_/g, ' ')}</td>
+                          <td className="py-2 pr-3 tabular-nums text-[#77786E]">
+                            {m.context_length ? `${Math.round(m.context_length / 1000)}K` : '—'}
+                          </td>
+                          <td className="py-2 pr-3">
+                            <ArchiveLabel
+                              tone={
+                                m.live_status === 'ga' || m.live_status === 'api_service'
+                                  ? 'forest'
+                                  : m.live_status === 'beta' || m.live_status === 'beta_service'
+                                    ? 'olive'
+                                    : m.live_status === 'unavailable_on_account'
+                                      ? 'terracotta'
+                                      : 'stone'
+                              }
+                            >
+                              {m.live_status.replace(/_/g, ' ')}
+                            </ArchiveLabel>
+                          </td>
+                          <td className="py-2 text-[#77786E]">
+                            {m.implemented ? '' : '[Candidate] '}
+                            {m.role}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
 
             <section className="paper-sheet space-y-4 p-6">

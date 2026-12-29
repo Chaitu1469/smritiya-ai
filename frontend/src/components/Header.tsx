@@ -28,6 +28,7 @@ const ARCHIVE_MENU_ITEMS = [
   { to: '/timeline', label: 'Family timeline' },
   { to: '/family', label: 'Family connections' },
   { to: '/record', label: 'Record a story' },
+  { to: '/documents', label: 'Family documents' },
   { to: '/legacy', label: 'Saved messages' },
   { to: '/call-companion', label: 'Call companion' },
   { to: '/privacy', label: 'Privacy & consent' },

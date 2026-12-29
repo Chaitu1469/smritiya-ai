@@ -1,4 +1,5 @@
 import type {
+  ArchiveDocument,
   AuditEvent,
   CallLog,
   CallPrompt,
@@ -14,6 +15,8 @@ import type {
   Memory,
   MemoryAsset,
   MemoryContribution,
+  ModelsDiscoveryResponse,
+  RoutePreviewResponse,
   ServiceHealthCheck,
   SettingsState,
   UserJournal,
@@ -777,4 +780,79 @@ export async function fetchSystemTestAudioWav(): Promise<ArrayBuffer> {
     throw new Error(message)
   }
   return res.arrayBuffer()
+}
+
+export async function fetchModelsRegistry(refresh = false): Promise<ModelsDiscoveryResponse> {
+  return handleResponse<ModelsDiscoveryResponse>(
+    await fetch(`/api/models${refresh ? '?refresh=true' : ''}`),
+  )
+}
+
+export async function previewModelRoute(payload: {
+  input_language: string
+  output_language: string
+  voice_mode: string
+  complexity: string
+  requested_model?: string | null
+}): Promise<RoutePreviewResponse> {
+  return handleResponse<RoutePreviewResponse>(
+    await fetch('/api/models/route-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function transliterateTextApi(payload: {
+  text: string
+  source_language: string
+  target_language: string
+}): Promise<{ transliterated_text: string; model_used: string }> {
+  return handleResponse(
+    await fetch('/api/transliterate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function dictateTranscribeFile(
+  file: Blob,
+  filename: string,
+  languageCode: string,
+): Promise<{ raw_transcript: string; clean_text: string; language_code: string; model_used: string }> {
+  const fd = new FormData()
+  fd.append('file', file, filename)
+  fd.append('language_code', languageCode)
+  return handleResponse(await fetch('/api/dictate/transcribe', { method: 'POST', body: fd }))
+}
+
+export async function fetchArchiveDocuments(companionId?: string): Promise<ArchiveDocument[]> {
+  const qs = companionId ? `?companion_id=${encodeURIComponent(companionId)}` : ''
+  return handleResponse<ArchiveDocument[]>(await fetch(`/api/documents${qs}`))
+}
+
+export async function uploadExtractDocument(formData: FormData): Promise<ArchiveDocument> {
+  return handleResponse<ArchiveDocument>(
+    await fetch('/api/documents/extract', { method: 'POST', body: formData }),
+  )
+}
+
+export async function approveArchiveDocument(
+  docId: string,
+  payload: { companion_id: string; title?: string; reviewed_text: string },
+): Promise<ArchiveDocument> {
+  return handleResponse<ArchiveDocument>(
+    await fetch(`/api/documents/${docId}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function deleteArchiveDocument(docId: string): Promise<void> {
+  await handleResponse(await fetch(`/api/documents/${docId}`, { method: 'DELETE' }))
 }

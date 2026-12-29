@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, FileAudio, Loader2, Mic, Square, Upload } from 'lucide-react'
-import { analyzeMemory, createMemory, fetchCompanions, transcribeMemory } from '../lib/api'
+import {
+  analyzeMemory,
+  createMemory,
+  dictateTranscribeFile,
+  fetchCompanions,
+  transcribeMemory,
+} from '../lib/api'
 import {
   formatBytes,
   formatDuration,
@@ -47,6 +53,30 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [stageMessage, setStageMessage] = useState('')
   const [error, setError] = useState('')
+  const [dictating, setDictating] = useState(false)
+  const [dictatePreview, setDictatePreview] = useState('')
+
+  const handleDictatePreview = async () => {
+    if (!audioFile) {
+      setError('Record or upload an audio file before running Dictate preview.')
+      return
+    }
+    setDictating(true)
+    setError('')
+    setDictatePreview('')
+    try {
+      const res = await dictateTranscribeFile(
+        audioFile,
+        audioFile.name || 'recording.wav',
+        spokenLanguage === 'unknown' ? 'auto' : spokenLanguage,
+      )
+      setDictatePreview(res.clean_text || res.raw_transcript)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Dictate preview failed.')
+    } finally {
+      setDictating(false)
+    }
+  }
 
   const recorderRef = useRef<ActiveRecorder | null>(null)
   const timerRef = useRef<number | null>(null)
@@ -426,7 +456,27 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
             </div>
           )}
 
-          <div className="flex justify-end">
+          {dictatePreview && (
+            <div className="paper-sheet space-y-1.5 border-[#A4AD96] p-4">
+              <p className="font-sans text-xs font-medium text-[#35483A]">
+                Dictate polished preview (dictate-v1-2026-11-05)
+              </p>
+              <p className="font-sans text-sm leading-relaxed text-[#292D28]">{dictatePreview}</p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2.5">
+            {audioFile && (
+              <button
+                type="button"
+                disabled={dictating || submitting}
+                onClick={() => void handleDictatePreview()}
+                className="btn-secondary"
+              >
+                {dictating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                {dictating ? 'Running Dictate...' : 'Preview with Dictate'}
+              </button>
+            )}
             <button type="submit" disabled={submitting} className="btn-primary">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               {submitting ? 'Preserving...' : 'Save memory'}

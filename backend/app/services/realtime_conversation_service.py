@@ -21,30 +21,36 @@ from sarvamai.types import (
 
 from ..config import get_settings
 from ..database import get_db
+from .language_registry import (
+    VOICE_CLONING_12_CODES,
+    canonical_language_code,
+    is_supported_for,
+    normalize_for_service,
+)
 from .memory_retrieval_service import (
     build_companion_system_prompt,
     retrieve_companion_memories_scored,
 )
+from .model_registry import (
+    MODEL_BULBUL_V3,
+    MODEL_BULBUL_V4_FLASH,
+    MODEL_SARVAM_TRANSLATE_V1,
+    route_conversation_pipeline,
+)
+from .sarvam_advanced_services import translate_text_with_sarvam
 from .sarvam_client import format_sarvam_api_error, get_async_sarvam_client
 from .voice_bridge_service import DEFAULT_BULBUL_SPEAKER_BY_LANG
 
-SUPPORTED_SPEECH_LANGS = {
-    "as-IN", "bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN",
-    "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
-}
+SUPPORTED_SPEECH_LANGS = VOICE_CLONING_12_CODES
 
 
 def normalize_tts_language(language_code: str, fallback: str = "en-IN") -> str:
     """Map Saaras codes (`or-IN`) to Sarvam Voice Cloning / Bulbul codes (`od-IN`)."""
-    raw = (language_code or "").strip()
-    if raw == "or-IN":
-        return "od-IN"
-    if raw in SUPPORTED_SPEECH_LANGS:
-        return raw
-    fb = (fallback or "").strip()
-    if fb == "or-IN":
-        return "od-IN"
-    return fb if fb in SUPPORTED_SPEECH_LANGS else "en-IN"
+    canon = canonical_language_code(language_code)
+    if canon in SUPPORTED_SPEECH_LANGS:
+        return normalize_for_service(canon, "voice_cloning")
+    fb = canonical_language_code(fallback)
+    return normalize_for_service(fb, "voice_cloning") if fb in SUPPORTED_SPEECH_LANGS else "en-IN"
 
 RESPONSE_LENGTH_TOKENS = {
     "concise": 180,
@@ -318,9 +324,11 @@ async def _stream_bulbul_tts_from_queue(
     speaker: str = "",
     on_audio_chunk: Optional[Callable[[str, int, str], Coroutine[Any, Any, None]]] = None,
 ) -> tuple[bytes, int, str]:
-    chosen_lang = normalize_tts_language(target_language)
+    chosen_lang = normalize_for_service(target_language, "tts")
+    if not chosen_lang or not is_supported_for(target_language, "bulbul"):
+        raise RuntimeError(f"Bulbul TTS does not support {target_language} yet (11 languages only).")
     chosen_speaker = (speaker or DEFAULT_BULBUL_SPEAKER_BY_LANG.get(chosen_lang, "shubh")).lower()
-    model = "bulbul:v4-flash" if "_" in chosen_speaker else "bulbul:v3"
+    model = MODEL_BULBUL_V4_FLASH if "_" in chosen_speaker else MODEL_BULBUL_V3
     sample_rate = 22050
     pcm_buffer = bytearray()
     emitted_any_chunk = False
@@ -446,6 +454,9 @@ async def generate_companion_turn(
     retain_audio: bool = True,
     retain_transcript: bool = True,
     response_length: str = "balanced",
+    output_language: Optional[str] = None,
+    requested_model: Optional[str] = None,
+    use_semantic_embeddings: bool = True,
     stt_latency_ms: Optional[float] = None,
     on_state: Optional[Callable[[str], Coroutine[Any, Any, None]]] = None,
     on_memories: Optional[Callable[[list[dict[str, Any]]], Coroutine[Any, Any, None]]] = None,
@@ -469,59 +480,69 @@ async def generate_companion_turn(
     if on_state:
         await on_state("retrieving_memories")
 
-    with get_db() as conn:
-        companion, retrieved, ret_metrics = retrieve_companion_memories_scored(
-            conn, companion_id, clean_user, limit=8
-        )
-        voice_profile = None
-        if companion.get("voice_profile_id"):
-            vp = conn.execute(
-                "SELECT * FROM voice_profiles WHERE id = ?", (companion["voice_profile_id"],)
-            ).fetchone()
-            if vp:
-                vp_dict = dict(vp)
-                linked_cid = (vp_dict.get("companion_id") or "").strip()
-                if linked_cid and linked_cid != companion_id:
-                    raise RuntimeError(
-                        "Voice isolation check failed: linked voice profile belongs to a different family member."
-                    )
-                voice_profile = vp_dict
-
-        recent_rows = conn.execute(
-            """
-            SELECT speaker_role, text, turn_index
-            FROM conversation_turns
-            WHERE conversation_id = ?
-            ORDER BY turn_index DESC
-            LIMIT 8
-            """,
-            (conversation_id,),
-        ).fetchall()
-        next_idx = (recent_rows[0]["turn_index"] + 1) if recent_rows else 0
-
-        user_turn_id = str(uuid.uuid4())
-        user_created_at = now_iso()
-        if retain_transcript:
-            conn.execute(
-                """
-                INSERT INTO conversation_turns (
-                    id, conversation_id, companion_id, turn_index, speaker_role,
-                    text, detected_language, audio_path, audio_provider, is_ai_generated,
-                    stt_latency_ms, retrieval_ms, created_at
-                ) VALUES (?, ?, ?, ?, 'user', ?, ?, '', 'user_mic', 0, ?, ?, ?)
-                """,
-                (
-                    user_turn_id,
-                    conversation_id,
-                    companion_id,
-                    next_idx,
-                    clean_user,
-                    detected_language,
-                    stt_latency_ms,
-                    ret_metrics["retrieval_ms"],
-                    user_created_at,
-                ),
+    def _retrieve_sync():
+        with get_db() as conn:
+            comp, ret, r_metrics = retrieve_companion_memories_scored(
+                conn,
+                companion_id,
+                clean_user,
+                limit=8,
+                use_semantic_embeddings=use_semantic_embeddings,
             )
+            vp_dict = None
+            if comp.get("voice_profile_id"):
+                vp = conn.execute(
+                    "SELECT * FROM voice_profiles WHERE id = ?", (comp["voice_profile_id"],)
+                ).fetchone()
+                if vp:
+                    candidate_vp = dict(vp)
+                    linked_cid = (candidate_vp.get("companion_id") or "").strip()
+                    if linked_cid and linked_cid != companion_id:
+                        raise RuntimeError(
+                            "Voice isolation check failed: linked voice profile belongs to a different family member."
+                        )
+                    vp_dict = candidate_vp
+
+            r_rows = conn.execute(
+                """
+                SELECT speaker_role, text, turn_index
+                FROM conversation_turns
+                WHERE conversation_id = ?
+                ORDER BY turn_index DESC
+                LIMIT 8
+                """,
+                (conversation_id,),
+            ).fetchall()
+            n_idx = (r_rows[0]["turn_index"] + 1) if r_rows else 0
+
+            u_turn_id = str(uuid.uuid4())
+            u_created_at = now_iso()
+            if retain_transcript:
+                conn.execute(
+                    """
+                    INSERT INTO conversation_turns (
+                        id, conversation_id, companion_id, turn_index, speaker_role,
+                        text, detected_language, audio_path, audio_provider, is_ai_generated,
+                        stt_latency_ms, retrieval_ms, created_at
+                    ) VALUES (?, ?, ?, ?, 'user', ?, ?, '', 'user_mic', 0, ?, ?, ?)
+                    """,
+                    (
+                        u_turn_id,
+                        conversation_id,
+                        companion_id,
+                        n_idx,
+                        clean_user,
+                        detected_language,
+                        stt_latency_ms,
+                        r_metrics["retrieval_ms"],
+                        u_created_at,
+                    ),
+                )
+            return comp, ret, r_metrics, vp_dict, [dict(x) for x in r_rows], n_idx, u_turn_id
+
+    companion, retrieved, ret_metrics, voice_profile, recent_rows, next_idx, user_turn_id = (
+        await asyncio.to_thread(_retrieve_sync)
+    )
 
     if on_memories:
         await on_memories(
@@ -536,15 +557,21 @@ async def generate_companion_turn(
             ]
         )
 
-    target_lang = normalize_tts_language(
-        detected_language,
-        fallback=companion.get("preferred_language") or "en-IN",
+    in_lang = canonical_language_code(detected_language or companion.get("preferred_language") or "en-IN")
+    desired_out_lang = canonical_language_code(output_language or in_lang or companion.get("preferred_language") or "en-IN")
+    voice_mode = companion.get("voice_mode") or "cloned_voice"
+    routing = route_conversation_pipeline(
+        input_language=in_lang,
+        output_language=desired_out_lang,
+        voice_mode=voice_mode,
+        complexity=response_length,
+        requested_model=requested_model,
     )
+    target_lang = routing["output_language"]
 
     # 1. Fail immediately if SARVAM_API_KEY is missing, 2. Pre-validate voice cloning consent BEFORE spending LLM tokens
     async_client = get_async_sarvam_client()
-    voice_mode = companion.get("voice_mode") or "cloned_voice"
-    if voice_mode == "cloned_voice":
+    if voice_mode == "cloned_voice" and routing["tts_supported"]:
         if not voice_profile or not (
             voice_profile.get("consent_granted") and voice_profile.get("consent_rights_confirmed")
         ):
@@ -558,10 +585,26 @@ async def generate_companion_turn(
                 "Register the reference clip with Sarvam Content Studio first (never silently falling back to a generic voice)."
             )
 
+    llm_user_text = clean_user
+    if routing["needs_input_pivot"]:
+        try:
+            pivoted_in = await asyncio.to_thread(
+                translate_text_with_sarvam,
+                clean_user,
+                in_lang,
+                "en-IN",
+                model=MODEL_SARVAM_TRANSLATE_V1,
+                mode="formal",
+            )
+            if pivoted_in.get("translated_text"):
+                llm_user_text = pivoted_in["translated_text"]
+        except Exception as exc:
+            raise format_sarvam_api_error(exc, f"Sarvam Translate input pivot ({in_lang} -> en-IN)") from exc
+
     system_prompt = build_companion_system_prompt(
         companion,
         retrieved,
-        target_lang,
+        routing["llm_language"],
         response_length=response_length,
         evidence_sufficient=bool(ret_metrics["evidence_sufficient"]),
     )
@@ -569,7 +612,7 @@ async def generate_companion_turn(
     for r in reversed(recent_rows):
         role = "user" if r["speaker_role"] == "user" else "assistant"
         chat_messages.append({"role": role, "content": r["text"]})
-    chat_messages.append({"role": "user", "content": clean_user})
+    chat_messages.append({"role": "user", "content": llm_user_text})
 
     if on_state:
         await on_state("generating_response")
@@ -579,10 +622,10 @@ async def generate_companion_turn(
     llm_t0 = time.perf_counter()
     llm_first_token_ms: Optional[float] = None
     first_audio_ms: Optional[float] = None
-    audio_provider = "none"
+    audio_provider = "none" if routing["tts_supported"] else "text_only"
     wav_bytes = b""
     max_tok = RESPONSE_LENGTH_TOKENS.get(response_length, 360)
-    conv_model = settings.conversation_model or "sarvam-105b-conversations"
+    conv_model = routing["llm_model"]
 
     phrase_queue: asyncio.Queue[Optional[str]] = asyncio.Queue()
     tts_task: Optional[asyncio.Task] = None
@@ -598,7 +641,12 @@ async def generate_companion_turn(
 
     def _start_tts_pipeline_if_needed() -> None:
         nonlocal tts_task, tts_started_at
-        if tts_task is not None or voice_mode not in ("cloned_voice", "bulbul_preset"):
+        if (
+            tts_task is not None
+            or not routing["tts_supported"]
+            or routing["needs_output_pivot"]
+            or voice_mode not in ("cloned_voice", "bulbul_preset")
+        ):
             return
         tts_started_at = time.perf_counter()
         if voice_mode == "cloned_voice" and voice_profile is not None:
@@ -642,12 +690,13 @@ async def generate_companion_turn(
                         llm_first_token_ms = round((time.perf_counter() - llm_t0) * 1000, 1)
                     reply_chunks.append(piece)
                     phrase_buffer += piece
-                    if on_text_delta:
+                    if on_text_delta and not routing["needs_output_pivot"]:
                         await on_text_delta(piece)
 
-                    ready_phrases, phrase_buffer = _pop_complete_phrases(phrase_buffer)
-                    for phrase in ready_phrases:
-                        await phrase_queue.put(phrase)
+                    if not routing["needs_output_pivot"]:
+                        ready_phrases, phrase_buffer = _pop_complete_phrases(phrase_buffer)
+                        for phrase in ready_phrases:
+                            await phrase_queue.put(phrase)
             usage = getattr(chunk, "usage", None)
             if usage and getattr(usage, "total_tokens", None):
                 usage_tokens = int(usage.total_tokens)
@@ -683,7 +732,7 @@ async def generate_companion_turn(
                 await tts_task
         raise RuntimeError("Sarvam 105B Conversations returned an empty response.")
 
-    if phrase_buffer.strip():
+    if phrase_buffer.strip() and not routing["needs_output_pivot"]:
         await phrase_queue.put(phrase_buffer.strip())
     await phrase_queue.put(None)
 
@@ -701,7 +750,39 @@ async def generate_companion_turn(
         success=True,
     )
 
-    tts_warning = ""
+    tts_warning = "" if routing["tts_supported"] else routing["tts_limitation"]
+
+    if routing["needs_output_pivot"]:
+        try:
+            pivoted_out = await asyncio.to_thread(
+                translate_text_with_sarvam,
+                reply_text,
+                "en-IN",
+                target_lang,
+                model=MODEL_SARVAM_TRANSLATE_V1,
+                mode="formal",
+            )
+            reply_text = pivoted_out.get("translated_text") or reply_text
+            if on_text_delta:
+                await on_text_delta(reply_text)
+        except Exception as exc:
+            raise format_sarvam_api_error(exc, f"Sarvam Translate output pivot (en-IN -> {target_lang})") from exc
+
+        # If target language supports cloning (e.g. `as-IN`) after English pivot, synthesize cleanly now
+        if routing["tts_supported"] and voice_mode == "cloned_voice" and voice_profile is not None:
+            tts_started_at = time.perf_counter()
+            try:
+                wav_bytes, _sr = await _synthesize_cloned_tts_rest_fallback(
+                    text=reply_text,
+                    sarvam_voice_id=voice_profile["sarvam_voice_id"],
+                    target_language=target_lang,
+                    on_audio_chunk=_wrapped_audio_chunk,
+                )
+                if wav_bytes:
+                    audio_provider = "content-studio-ivc-rest"
+            except Exception as tts_exc:
+                tts_warning = str(tts_exc)
+                audio_provider = "text_only"
     if tts_task is not None:
         if on_state and first_audio_ms is None:
             await on_state("generating_cloned_speech")
@@ -844,6 +925,13 @@ async def generate_companion_turn(
         "total_turn_ms": total_turn_ms,
         "evidence_score": ret_metrics["evidence_score"],
         "evidence_sufficient": ret_metrics["evidence_sufficient"],
+        "llm_model": routing["llm_model"],
+        "pipeline_mode": routing["pipeline_mode"],
+        "translation_model": routing["translation_model"],
+        "output_language": target_lang,
+        "output_dir": routing["output_dir"],
+        "tts_supported": routing["tts_supported"],
+        "semantic_embeddings_active": ret_metrics.get("semantic_embeddings_active", False),
     }
 
     return {

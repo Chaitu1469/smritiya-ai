@@ -53,6 +53,9 @@ const CallCompanionPage = lazy(() =>
 const PrivacyPage = lazy(() =>
   import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
 )
+const DocumentsPage = lazy(() =>
+  import('./pages/DocumentsPage').then((m) => ({ default: m.DocumentsPage })),
+)
 
 function RouteLoadingFallback() {
   return (
@@ -80,6 +83,7 @@ function PageTitleUpdater() {
       ['/privacy', 'Privacy & consent'],
       ['/settings', 'Settings'],
       ['/record', 'Record a story'],
+      ['/documents', 'Family documents'],
       ['/memories/', 'Memory'],
       ['/voice-bridge/', 'Voice bridge'],
     ]
@@ -134,6 +138,7 @@ export function App() {
               <Route path="/legacy" element={<LegacyPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/record" element={<RecorderPage capabilities={capabilities} />} />
+              <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/memories/:id" element={<MemoryDetailPage />} />
               <Route path="/voice-bridge/:id" element={<VoiceBridgePage />} />
               <Route path="/vault" element={<VaultPage />} />

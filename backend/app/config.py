@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 import os
+import tempfile
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -24,20 +25,25 @@ class Settings:
         self.realtime_voice_enabled: bool = os.getenv("REALTIME_VOICE_ENABLED", "true").lower() in ("1", "true", "yes")
         self.dubbing_enabled: bool = os.getenv("DUBBING_ENABLED", "false").lower() in ("1", "true", "yes")
 
-        raw_db = os.getenv("DATABASE_URL", "sqlite:///./data/smritiya.db").strip()
+        is_vercel = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+        tmp_base = Path(tempfile.gettempdir()) / "smritiya"
+        default_db = f"sqlite:///{tmp_base / 'smritiya.db'}" if is_vercel else "sqlite:///./data/smritiya.db"
+        raw_db = os.getenv("DATABASE_URL", default_db).strip()
         if raw_db.startswith("sqlite:///"):
             rel_path = raw_db.replace("sqlite:///", "", 1)
             db_path = Path(rel_path)
             if not db_path.is_absolute():
-                db_path = PROJECT_ROOT / "backend" / db_path
+                db_path = (tmp_base / db_path.name) if is_vercel else (PROJECT_ROOT / "backend" / db_path)
             self.db_path: Path = db_path
         else:
-            self.db_path = PROJECT_ROOT / "backend" / "data" / "smritiya.db"
+            self.db_path = (tmp_base / "smritiya.db") if is_vercel else (PROJECT_ROOT / "backend" / "data" / "smritiya.db")
 
-        raw_storage = os.getenv("STORAGE_DIR", "./storage").strip()
+        default_storage = str(tmp_base / "storage") if is_vercel else "./storage"
+        raw_storage = os.getenv("STORAGE_DIR", default_storage).strip()
         storage_path = Path(raw_storage)
         if not storage_path.is_absolute():
-            storage_path = PROJECT_ROOT / "backend" / storage_path
+            storage_path = (tmp_base / "storage") if is_vercel else (PROJECT_ROOT / "backend" / storage_path)
+        self.is_ephemeral_serverless: bool = is_vercel
         self.storage_dir: Path = storage_path
         self.originals_dir: Path = storage_path / "originals"
         self.generated_dir: Path = storage_path / "generated"
@@ -45,6 +51,7 @@ class Settings:
         self.photos_dir: Path = storage_path / "photos"
         self.conversation_audio_dir: Path = storage_path / "conversations"
         self.legacy_dir: Path = storage_path / "legacy"
+        self.documents_dir: Path = storage_path / "documents"
 
         self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "25"))
         self.max_upload_bytes: int = self.max_upload_mb * 1024 * 1024
@@ -66,6 +73,7 @@ class Settings:
         self.photos_dir.mkdir(parents=True, exist_ok=True)
         self.conversation_audio_dir.mkdir(parents=True, exist_ok=True)
         self.legacy_dir.mkdir(parents=True, exist_ok=True)
+        self.documents_dir.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache(maxsize=1)

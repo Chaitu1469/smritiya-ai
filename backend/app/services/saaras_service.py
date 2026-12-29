@@ -5,17 +5,15 @@ from typing import Optional
 
 from sarvamai.core.api_error import ApiError
 
+from .language_registry import normalize_for_service
+from .model_registry import MODEL_SAARAS_V4
 from .sarvam_client import format_sarvam_api_error, get_sarvam_client
 
 
 def normalize_saaras_language(language_code: str, *, allow_auto: bool = False) -> str:
-    """Map UI BCP-47 tags to Saaras STT supported codes (`od-IN` -> `or-IN`)."""
-    raw = (language_code or "").strip()
-    if not raw or raw == "unknown":
-        return "auto" if allow_auto else "unknown"
-    if raw == "od-IN":
-        return "or-IN"
-    return raw
+    """Map UI BCP-47 tags to Saaras STT codes (REST uses `od-IN`; Realtime WS uses `or-IN`)."""
+    service = "saaras_realtime" if allow_auto else "saaras"
+    return normalize_for_service(language_code, service, allow_auto=allow_auto)
 
 
 def _transcribe_batch(
@@ -26,7 +24,7 @@ def _transcribe_batch(
 ) -> dict[str, str]:
     client = get_sarvam_client()
     job = client.speech_to_text_job.create_job(
-        model="saaras:v4",
+        model=MODEL_SAARAS_V4,
         mode=mode,
         with_diarization=with_diarization,
         with_timestamps=True,
@@ -82,7 +80,7 @@ def transcribe_audio_with_saaras(
             with open(audio_path, "rb") as fh:
                 resp = client.speech_to_text.transcribe(
                     file=fh,
-                    model="saaras:v4",
+                    model=MODEL_SAARAS_V4,
                     mode=chosen_mode,
                     language_code=chosen_lang,
                 )

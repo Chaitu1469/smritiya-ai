@@ -7,12 +7,27 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import get_settings
+from .language_registry import (
+    VOICE_CLONING_12_CODES,
+    get_language_entry,
+    is_supported_for,
+    normalize_for_service,
+)
 from .sarvam_client import format_sarvam_api_error, get_sarvam_client
 
-SUPPORTED_CLONING_LANGUAGES = {
-    "as-IN", "bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN",
-    "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN",
-}
+SUPPORTED_CLONING_LANGUAGES = VOICE_CLONING_12_CODES
+
+
+def _require_cloning_language(language_code: str) -> str:
+    chosen = normalize_for_service(language_code, "voice_cloning")
+    if not chosen or not is_supported_for(chosen, "voice_cloning"):
+        entry = get_language_entry(language_code)
+        label = entry["name"] if entry else language_code
+        raise ValueError(
+            f"Sarvam Instant Voice Cloning does not currently support {label} ({language_code}). "
+            f"Supported cloning languages (12): {', '.join(sorted(VOICE_CLONING_12_CODES))}."
+        )
+    return chosen
 
 
 def validate_voice_sample_quality(audio_path: Path) -> dict[str, Any]:
@@ -86,7 +101,7 @@ def create_sarvam_voice_profile(
     if not settings.content_studio_enabled or not settings.voice_cloning_enabled:
         raise RuntimeError("Content Studio Instant Voice Cloning is disabled in server configuration.")
 
-    chosen_lang = language_code if language_code in SUPPORTED_CLONING_LANGUAGES else "en-IN"
+    chosen_lang = _require_cloning_language(language_code)
     try:
         client = get_sarvam_client()
         with open(audio_path, "rb") as fh:
@@ -143,7 +158,7 @@ def generate_cloned_test_phrase(
     if not sarvam_voice_id:
         raise ValueError("Voice profile does not have an active Sarvam voice_id yet.")
 
-    chosen_lang = language_code if language_code in SUPPORTED_CLONING_LANGUAGES else "en-IN"
+    chosen_lang = _require_cloning_language(language_code)
     clean_text = (text or "").strip()[:950]
     if not clean_text:
         raise ValueError("Test phrase text cannot be empty.")
