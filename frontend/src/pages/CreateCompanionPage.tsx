@@ -219,7 +219,7 @@ export function CreateCompanionPage() {
         const rms = Math.sqrt(sumSqAll / Math.max(1, data.length))
         const peakRms = frameRms.reduce((m, v) => (v > m ? v : m), 0)
 
-        if (peakRms < 0.008 || rms < 0.0025) {
+        if (peakRms < 0.002 || rms < 0.0005) {
           setLocalCheck({
             durationSec: dur,
             speechSec: 0,
@@ -231,8 +231,11 @@ export function CreateCompanionPage() {
         }
 
         const sorted = [...frameRms].sort((a, b) => a - b)
-        const noiseFloor = sorted[Math.floor(sorted.length * 0.2)] || 0
-        const thresh = Math.max(0.012, Math.min(0.045, noiseFloor * 2.8))
+        const noiseFloor = sorted[Math.floor(sorted.length * 0.1)] || 0
+        const thresh =
+          noiseFloor < peakRms * 0.35
+            ? Math.max(0.003, Math.min(0.035, noiseFloor * 2.2))
+            : Math.max(0.003, peakRms * 0.2)
         let activeFrames = 0
         for (let i = 0; i < frameRms.length; i++) {
           if (frameRms[i] >= thresh) activeFrames++
@@ -247,13 +250,13 @@ export function CreateCompanionPage() {
             status: 'silent',
             message: "We couldn't detect clear speech in this recording. You can continue with a standard voice.",
           })
-        } else if (speechSec < 4.0) {
+        } else if (speechSec < 4.0 && !(dur >= 5.0 && rms < 0.01)) {
           setLocalCheck({
             durationSec: dur,
             speechSec,
             rms,
             status: 'short',
-            message: `Recording saved (${dur.toFixed(1)}s clip, ~${speechSec.toFixed(1)}s speech). Too short for voice cloning, so we'll automatically use a standard voice — you can add a longer sample anytime.`,
+            message: `Recording saved (${dur.toFixed(1)}s clip, ~${speechSec.toFixed(1)}s speech). Please record 10–15 seconds of clear speech for voice cloning — otherwise we'll use a standard voice.`,
           })
         } else {
           setLocalCheck({
@@ -261,7 +264,10 @@ export function CreateCompanionPage() {
             speechSec,
             rms,
             status: 'ready',
-            message: `Great sample (~${speechSec.toFixed(1)}s of speech detected in a ${dur.toFixed(1)}s clip). Ready to try voice cloning when you save.`,
+            message:
+              dur >= 5.0 && speechSec < 4.0
+                ? `Quiet ${dur.toFixed(1)}s clip with speech detected — Sarvam will automatically boost volume and try voice cloning when you save.`
+                : `Great sample (~${speechSec.toFixed(1)}s of speech detected in a ${dur.toFixed(1)}s clip). Check permission below to clone this voice when you save.`,
           })
         }
       } finally {
@@ -393,9 +399,11 @@ export function CreateCompanionPage() {
           : res.voice_routing_mode === 'STANDARD'
             ? 'Standard voice ready'
             : 'Profile saved'
-      } catch {
+      } catch (voiceErr) {
         voiceNotice =
-          "Profile saved with a standard voice. You can try adding or cloning a voice sample later from their profile."
+          voiceErr instanceof Error
+            ? `Profile saved with a standard voice. (${voiceErr.message})`
+            : 'Profile saved with a standard voice. You can try adding or cloning a voice sample later from their profile.'
       }
 
       const params = new URLSearchParams()
@@ -413,6 +421,10 @@ export function CreateCompanionPage() {
     setError('')
     if (step === 0 && !name.trim()) {
       setError('Please enter a name before continuing.')
+      return
+    }
+    if (step === 1 && sampleFile && !consentChecked && localCheck?.status === 'ready') {
+      setError('Please check the permission confirmation box above to clone this voice — or click "Continue without voice" to use a standard voice.')
       return
     }
     setStep((s) => Math.min(WIZARD_STEPS.length - 1, s + 1))
@@ -569,7 +581,7 @@ export function CreateCompanionPage() {
               <div className="space-y-1.5">
                 <h2 className="font-editorial text-3xl text-[#28332B]">Add a voice sample (optional)</h2>
                 <p className="text-sm text-[#747B70]">
-                  Record a short voice sample if you have one. You can also continue without a recording.
+                  For voice cloning, record or upload <strong>10–15 seconds</strong> of clear, natural speech (minimum 5 seconds) and confirm permission below. You can also continue without a recording to use a standard voice.
                 </p>
               </div>
 
@@ -742,7 +754,7 @@ export function CreateCompanionPage() {
                 >
                   {ALL_23_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {l.label} ({l.nativeName})
+                      {getLanguageLabel(l.code)}
                       {l.supportsBulbul ? '' : ' — Written replies'}
                     </option>
                   ))}
@@ -851,9 +863,11 @@ export function CreateCompanionPage() {
                   <dt className="text-[#747B70]">Voice setup</dt>
                   <dd className="font-semibold text-[#28332B]">
                     {sampleFile
-                      ? localCheck?.status === 'ready' && consentChecked
-                        ? 'Will try voice cloning (standard voice backup ready)'
-                        : 'Sample will be saved · Standard voice ready'
+                      ? !consentChecked
+                        ? 'Permission not checked — standard voice will be used'
+                        : localCheck?.status === 'ready' || localCheck?.status === 'warning'
+                          ? 'Will clone this voice (standard backup ready)'
+                          : 'Sample will be saved · Standard voice ready'
                       : 'Standard voice ready'}
                   </dd>
                 </div>

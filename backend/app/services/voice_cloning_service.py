@@ -13,7 +13,7 @@ from .language_registry import (
     is_supported_for,
     normalize_for_service,
 )
-from .sarvam_client import format_sarvam_api_error, get_sarvam_client
+from .sarvam_client import SarvamServiceError, format_sarvam_api_error, get_sarvam_client
 from .standard_voice_catalog import select_standard_voice
 
 SUPPORTED_CLONING_LANGUAGES = VOICE_CLONING_12_CODES
@@ -199,7 +199,7 @@ def analyze_voice_sample(audio_path: Path) -> dict[str, Any]:
                 clipping_ratio = round(clipped / len(samples), 4)
                 peak_rms = max(frame_rms) if frame_rms else 0.0
 
-                if not frame_rms or peak_rms < 0.008 or overall_rms < 0.0025:
+                if not frame_rms or peak_rms < 0.002 or overall_rms < 0.0005:
                     return {
                         "condition": "silent",
                         "speech_detected": False,
@@ -213,10 +213,14 @@ def analyze_voice_sample(audio_path: Path) -> dict[str, Any]:
                         "quality_note": "We couldn't detect meaningful speech in this recording (silent or very quiet audio).",
                     }
 
-                # Estimate ambient noise floor from lower-quartile energy and apply adaptive speech threshold
+                # Estimate ambient noise floor only when real quiet gaps exist;
+                # for continuous clean speech (little silence), never let the speaker's own voice set the threshold.
                 sorted_rms = sorted(frame_rms)
-                noise_floor = sorted_rms[max(0, int(len(sorted_rms) * 0.2))]
-                speech_thresh = max(0.012, min(0.045, noise_floor * 2.8))
+                noise_floor = sorted_rms[max(0, int(len(sorted_rms) * 0.1))]
+                if noise_floor < peak_rms * 0.35:
+                    speech_thresh = max(0.003, min(0.035, noise_floor * 2.2))
+                else:
+                    speech_thresh = max(0.003, peak_rms * 0.2)
                 active_flags = [r >= speech_thresh for r in frame_rms]
 
                 # Smooth brief 40ms consonant gaps inside spoken phrases (not adding silence to audio!)
@@ -356,18 +360,44 @@ def validate_voice_sample_quality(audio_path: Path) -> dict[str, Any]:
     return analyze_voice_sample(audio_path)
 
 
+def _extract_sarvam_detail(exc: Exception) -> str:
+    """Pull concise, safe validation reason from Sarvam SDK exceptions without leaking secrets."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        parts: list[str] = []
+        reasons = body.get("failure_reasons")
+        if isinstance(reasons, list) and reasons:
+            parts.append("; ".join(str(x) for x in reasons[:3]))
+        checks = body.get("failed_checks")
+        if isinstance(checks, list) and checks:
+            parts.append("checks: " + ", ".join(str(x) for x in checks[:4]))
+        detail = body.get("detail") or body.get("message")
+        if detail and not parts:
+            parts.append(str(detail))
+        if parts:
+            return " | ".join(parts)[:240]
+    raw = str(exc or "").strip()
+    return raw[:220] if raw else ""
+
+
 def classify_voice_error(exc: Exception) -> tuple[str, str]:
     """Parse real Sarvam API/validation errors into structured category + friendly explanation."""
     raw = str(exc or "").lower()
-    if "vocal_duration" in raw or "speech duration" in raw or "too short" in raw or "at least 4 seconds" in raw:
+    detail = _extract_sarvam_detail(exc)
+    if "vocal_duration" in raw or "speech duration" in raw or "too short" in raw or "at least 4 seconds" in raw or "at least 5 seconds" in raw:
         return (
             "vocal_duration",
-            "Your voice sample is saved, but it is too short for voice cloning. We've selected a standard voice instead.",
+            "Your voice sample is saved, but Sarvam needs at least 5 seconds (10–15s recommended) of clear speech for voice cloning. We've selected a standard voice for now.",
         )
     if "401" in raw or "unauthorized" in raw or "invalid api" in raw or "authentication" in raw:
         return (
             "auth",
             "Voice cloning could not authenticate right now. We've selected a standard voice instead.",
+        )
+    if "tier_limit" in raw:
+        return (
+            "rate_limit",
+            "Your Sarvam account has reached its cloned voice limit. Delete an unused cloned voice or continue with a standard voice.",
         )
     if "403" in raw or "permission" in raw or "forbidden" in raw:
         return (
@@ -389,9 +419,16 @@ def classify_voice_error(exc: Exception) -> tuple[str, str]:
             "format",
             "This audio format couldn't be processed for cloning. You can continue with a standard voice.",
         )
+    if "volume" in raw or "silent" in raw or "noise" in raw or "validation_failed" in raw:
+        suffix = f" ({detail})" if detail and "sk_" not in detail.lower() else ""
+        return (
+            "quality",
+            f"Your recording is saved, but Sarvam asked for a clearer sample to clone this voice{suffix}. Standard voice is ready meanwhile.",
+        )
+    suffix = f" ({detail})" if detail and "sk_" not in detail.lower() and len(detail) < 160 else ""
     return (
         "service_error",
-        "Your recording is saved, but the voice profile could not be created right now. We've selected a standard voice instead.",
+        f"Your recording is saved, but the voice profile could not be created right now{suffix}. We've selected a standard voice instead.",
     )
 
 
@@ -450,6 +487,20 @@ def resolve_voice_route(
     }
 
 
+_AUDIO_MIME_BY_EXT = {
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".webm": "audio/webm",
+    ".flac": "audio/flac",
+    ".aac": "audio/aac",
+    ".amr": "audio/amr",
+}
+
+
 def create_sarvam_voice_profile(
     audio_path: Path,
     profile_name: str,
@@ -461,16 +512,29 @@ def create_sarvam_voice_profile(
         raise RuntimeError("Content Studio Instant Voice Cloning is disabled in server configuration.")
 
     chosen_lang = _require_cloning_language(language_code)
-    try:
+    mime_type = _AUDIO_MIME_BY_EXT.get(audio_path.suffix.lower(), "audio/wav")
+
+    def _submit(denoise: bool):
         client = get_sarvam_client()
         with open(audio_path, "rb") as fh:
-            resp = client.voice_cloning.create_voice(
-                file=fh,
+            return client.voice_cloning.create_voice(
+                file=(audio_path.name, fh, mime_type),
                 name=(profile_name or "Family Companion")[:64],
                 language=chosen_lang,
                 style=style,
-                remove_background_noise=True,
+                remove_background_noise=denoise,
             )
+
+    try:
+        try:
+            resp = _submit(True)
+        except Exception as first_exc:
+            low = str(first_exc or "").lower()
+            # If ML background-noise extraction strips a quiet or soft voice, retry once preserving original audio
+            if ("422" in low or "validation_failed" in low) and "vocal_duration" not in low and "at least 5" not in low and "invalid_request" not in low:
+                resp = _submit(False)
+            else:
+                raise
         meta = {
             "voice_id": resp.data.voice_id,
             "name": getattr(resp.data, "name", profile_name),
@@ -485,7 +549,11 @@ def create_sarvam_voice_profile(
             "provider_metadata_json": json.dumps(meta),
         }
     except Exception as exc:
-        raise format_sarvam_api_error(exc, "Sarvam Instant Voice Cloning (POST /voices/create)") from exc
+        detail = _extract_sarvam_detail(exc)
+        err = format_sarvam_api_error(exc, "Sarvam Instant Voice Cloning (POST /voices/create)")
+        if detail and detail.lower() not in str(err).lower() and "sk_" not in detail.lower():
+            raise SarvamServiceError(f"{err} [{detail}]", getattr(err, "status_code", 502)) from exc
+        raise err from exc
 
 
 def get_sarvam_voice_details(sarvam_voice_id: str) -> dict[str, Any]:

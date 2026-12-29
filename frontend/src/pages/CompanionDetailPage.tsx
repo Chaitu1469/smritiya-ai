@@ -259,10 +259,19 @@ export function CompanionDetailPage() {
 
   const handleVoiceModeSwitch = async (mode: 'cloned_voice' | 'bulbul_preset') => {
     if (!companion) return
+    if (mode === 'cloned_voice' && (!voiceProfile || voiceProfile.status !== 'active' || !voiceProfile.sarvam_voice_id)) {
+      setVoiceNotice('Upload a clear 10–15 second voice recording below and confirm permission first to activate a cloned voice.')
+      return
+    }
     setError('')
     try {
       const updated = await updateCompanion(companion.id, { voice_mode: mode })
       setCompanion(updated)
+      setVoiceNotice(
+        mode === 'cloned_voice'
+          ? 'Switched to cloned voice for conversations.'
+          : 'Switched to standard voice for conversations.',
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to switch voice mode.')
     }
@@ -712,7 +721,7 @@ export function CompanionDetailPage() {
                     >
                       {ALL_23_LANGUAGES.map((l) => (
                         <option key={l.code} value={l.code}>
-                          {l.label} ({l.nativeName})
+                          {getLanguageLabel(l.code)}
                         </option>
                       ))}
                     </select>
@@ -804,11 +813,14 @@ export function CompanionDetailPage() {
                                       voice_profile_id: updated.id,
                                       voice_status: updated.status,
                                       voice_mode: updated.status === 'active' ? 'cloned_voice' : 'bulbul_preset',
+                                      voice_routing_mode: updated.status === 'active' ? 'CLONED' : 'STANDARD',
+                                      voice_creation_status: updated.status === 'active' ? 'cloned_ready' : prev.voice_creation_status,
+                                      last_voice_error: '',
                                       sarvam_voice_id: updated.sarvam_voice_id,
                                     }
                                   : prev,
                               )
-                              setVoiceNotice('Cloned voice ready.')
+                              setVoiceNotice('Cloned voice ready. Conversations will now use this cloned voice.')
                             } catch (err) {
                               setVoiceNotice(
                                 err instanceof Error
@@ -901,7 +913,7 @@ export function CompanionDetailPage() {
               ) : (
                 <div className="stone-panel space-y-3 p-4">
                   <p className="font-sans text-xs leading-relaxed text-[#747B70]">
-                    Optional: upload a short voice recording if you&apos;d like to try voice cloning. If it&apos;s too short, your standard voice stays ready.
+                    Optional: upload a clear <strong>10–15 second</strong> voice recording (at least 5 seconds of natural speech) and confirm permission to clone this person&apos;s voice. Short clips are still saved and fall back to a standard voice.
                   </p>
                   <label className="btn-secondary w-full cursor-pointer text-xs">
                     Add voice sample (optional)

@@ -7,7 +7,7 @@ import {
   updateSettingsState,
 } from '../lib/api'
 import { playWavThroughAudioContext } from '../lib/realtimeAudio'
-import { ALL_23_LANGUAGES } from '../lib/languages'
+import { ALL_23_LANGUAGES, getLanguageLabel } from '../lib/languages'
 import { applyAccessibilityPrefs } from '../App'
 import type { SettingsState } from '../types'
 import { PageHeader } from '../components/PageHeader'
@@ -153,7 +153,7 @@ export function SettingsPage() {
               >
                 {ALL_23_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
-                    {l.label} ({l.nativeName})
+                    {getLanguageLabel(l.code)}
                   </option>
                 ))}
               </select>

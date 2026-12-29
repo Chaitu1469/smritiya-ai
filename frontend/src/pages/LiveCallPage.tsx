@@ -159,6 +159,7 @@ export function LiveCallPage() {
   const transportRef = useRef<TransportMode>('http')
   const streamingReplyRef = useRef('')
   const autoVadRef = useRef(true)
+  const creatingRoomRef = useRef(false)
 
   useEffect(() => {
     connStateRef.current = connState
@@ -316,15 +317,21 @@ export function LiveCallPage() {
       setErrorMessage('')
       setStatusNotice('')
 
-      let cid = existingRoomId || ''
+      let cid = existingRoomId || roomIdRef.current || ''
       if (!cid) {
-        const room = await createConversation({
-          companion_id: companionId,
-          language_code: selectedLang || companion.preferred_language || 'en-IN',
-          retain_audio: false,
-          retain_transcript: true,
-        })
-        cid = room.id
+        if (creatingRoomRef.current) return
+        creatingRoomRef.current = true
+        try {
+          const room = await createConversation({
+            companion_id: companionId,
+            language_code: selectedLang || companion.preferred_language || 'en-IN',
+            retain_audio: false,
+            retain_transcript: true,
+          })
+          cid = room.id
+        } finally {
+          creatingRoomRef.current = false
+        }
       }
       if (cancelled || endingRef.current) return
       setRoomId(cid)
@@ -1100,7 +1107,7 @@ export function LiveCallPage() {
                 >
                   {STT_LANGUAGE_OPTIONS.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {l.code === 'unknown' ? 'Auto-detect language' : `${l.label} (${l.nativeName})`}
+                      {l.code === 'unknown' ? 'Auto-detect language' : getLanguageLabel(l.code)}
                     </option>
                   ))}
                 </select>
@@ -1115,7 +1122,7 @@ export function LiveCallPage() {
                 >
                   {ALL_23_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {l.label} ({l.nativeName})
+                      {getLanguageLabel(l.code)}
                     </option>
                   ))}
                 </select>

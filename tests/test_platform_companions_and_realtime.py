@@ -13,13 +13,13 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 
-def _make_wav_bytes(seconds: float = 6.0, sample_rate: int = 16000) -> bytes:
+def _make_wav_bytes(seconds: float = 6.0, sample_rate: int = 16000, amplitude: int = 900) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
-        frame = struct.pack("<h", 900)
+        frame = struct.pack("<h", amplitude)
         wf.writeframes(frame * int(seconds * sample_rate))
     return buf.getvalue()
 
@@ -149,7 +149,7 @@ def test_deceased_companion_voice_cloning_gate_and_sample_duration(tmp_path: Pat
                 "consent_granted": "true",
                 "consent_rights_confirmed": "true",
             },
-            files={"file": ("short.wav", _make_wav_bytes(seconds=2.0), "audio/wav")},
+            files={"file": ("short.wav", _make_wav_bytes(seconds=2.0, amplitude=0), "audio/wav")},
         )
         assert too_short.status_code == 201
         assert too_short.json()["status"] == "short_sample"

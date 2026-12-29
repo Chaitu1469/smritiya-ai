@@ -249,3 +249,99 @@ def test_optional_voice_sample_all_cases_never_block_profile(isolated_client: Te
     cat, friendly = classify_voice_error(Exception("422 VALIDATION_FAILED vocal_duration: Please speak for at least 4 seconds"))
     assert cat == "vocal_duration"
     assert "standard voice" in friendly.lower()
+
+
+def test_quiet_full_length_sample_reaches_sarvam_and_retry_switches_mode(
+    isolated_client: TestClient, monkeypatch
+):
+    monkeypatch.setenv("SARVAM_API_KEY", "sk_test_dummy_key")
+    monkeypatch.setenv("CONTENT_STUDIO_ENABLED", "true")
+    monkeypatch.setenv("VOICE_CLONING_ENABLED", "true")
+    get_settings.cache_clear()
+
+    create_resp = isolated_client.post(
+        "/api/companions",
+        data={
+            "name": "Quiet Mic Test",
+            "relationship": "Grandparent",
+            "preferred_language": "en-IN",
+            "voice_preference": "masculine",
+        },
+    )
+    assert create_resp.status_code == 201
+    cid = create_resp.json()["id"]
+
+    # 6.0s quiet laptop-level speech (~amp=0.008) MUST reach Sarvam create_voice instead of failing local VAD
+    quiet_6s = _make_wav_bytes([(0.3, 0.0), (5.4, 0.008), (0.3, 0.0)])
+    with patch(
+        "app.routers.companions.create_sarvam_voice_profile",
+        return_value={
+            "sarvam_voice_id": "vc_quiet_ok",
+            "status": "active",
+            "reference_text": "hello world",
+            "provider_metadata_json": "{}",
+        },
+    ) as mock_clone:
+        r_ok = isolated_client.post(
+            f"/api/companions/{cid}/voice-sample",
+            files={"file": ("quiet_6s.wav", quiet_6s, "audio/wav")},
+            data={
+                "consent_granted": "true",
+                "consent_rights_confirmed": "true",
+                "consent_authorizer_name": "Tester",
+            },
+        )
+        assert r_ok.status_code == 200
+        assert mock_clone.call_count == 1
+        assert r_ok.json()["cloned"] is True
+        assert r_ok.json()["voice_routing_mode"] == "CLONED"
+        assert r_ok.json()["companion"]["voice_mode"] == "cloned_voice"
+
+    # Also verify POST /api/voice-profiles/{id}/register switches the linked companion to cloned_voice
+    c2 = isolated_client.post(
+        "/api/companions",
+        data={"name": "Retry Switch Test", "relationship": "Parent", "preferred_language": "en-IN"},
+    ).json()
+    cid2 = c2["id"]
+    with patch("app.routers.companions.create_sarvam_voice_profile", side_effect=RuntimeError("503 temporary")):
+        r_fail = isolated_client.post(
+            f"/api/companions/{cid2}/voice-sample",
+            files={"file": ("sample_6s.wav", _make_wav_bytes([(6.0, 0.25)]), "audio/wav")},
+            data={
+                "consent_granted": "true",
+                "consent_rights_confirmed": "true",
+                "consent_authorizer_name": "Tester",
+            },
+        )
+        assert r_fail.status_code == 200
+        vp_id = r_fail.json()["companion"]["voice_profile_id"]
+        assert vp_id
+        assert r_fail.json()["companion"]["voice_mode"] == "bulbul_preset"
+
+    with patch(
+        "app.routers.voice_profiles.create_sarvam_voice_profile",
+        return_value={
+            "sarvam_voice_id": "vc_retry_ok",
+            "status": "active",
+            "reference_text": "retry transcript",
+            "provider_metadata_json": "{}",
+        },
+    ):
+        r_retry = isolated_client.post(f"/api/voice-profiles/{vp_id}/register")
+        assert r_retry.status_code == 200
+        assert r_retry.json()["status"] == "active"
+
+    comp_after = isolated_client.get(f"/api/companions/{cid2}").json()
+    assert comp_after["voice_mode"] == "cloned_voice"
+    assert comp_after["voice_routing_mode"] == "CLONED"
+    assert comp_after["voice_creation_status"] == "cloned_ready"
+
+    # Abandoned empty ended conversation room should be hidden from default GET /api/conversations
+    room_id = isolated_client.post("/api/conversations", json={"companion_id": cid2}).json()["id"]
+    assert any(x["id"] == room_id for x in isolated_client.get("/api/conversations", params={"companion_id": cid2}).json())
+    isolated_client.post(f"/api/conversations/{room_id}/end")
+    assert not any(x["id"] == room_id for x in isolated_client.get("/api/conversations", params={"companion_id": cid2}).json())
+    assert any(
+        x["id"] == room_id
+        for x in isolated_client.get("/api/conversations", params={"companion_id": cid2, "include_empty": "true"}).json()
+    )

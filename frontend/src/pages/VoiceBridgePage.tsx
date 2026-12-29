@@ -211,7 +211,7 @@ export function VoiceBridgePage() {
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
-                    {l.label} ({l.nativeName})
+                    {getLanguageLabel(l.code)}
                   </option>
                 ))}
               </select>

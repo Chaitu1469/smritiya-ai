@@ -940,7 +940,18 @@ async def attach_optional_voice_sample(
         return str(saved_path)
 
     # CASE B — Short speech (< 4s actual vocal duration): preserve recording, NEVER pad silence, fall back to STANDARD
-    if condition == "short_speech":
+    # Exception: if total clip duration >= 5.0s AND audio is simply quiet laptop mic audio (rms < 0.01) with real speech,
+    # let Sarvam's own ML auto-gain & quality validator decide rather than blocking it locally.
+    rms_val = analysis.get("rms_level")
+    is_quiet_full_length = bool(
+        condition == "short_speech"
+        and measured_dur is not None
+        and measured_dur >= 5.0
+        and analysis.get("speech_detected")
+        and rms_val is not None
+        and rms_val < 0.01
+    )
+    if condition == "short_speech" and not is_quiet_full_length:
         stored_voice_ref = _mirror_voice_ref()
         if stored_voice_ref != str(saved_path):
             safe_unlink(str(saved_path))
@@ -1078,6 +1089,7 @@ async def attach_optional_voice_sample(
                     authorizer,
                     NEUTRAL_VOICE_CONSENT_TEXT,
                     now,
+                    now,
                 ),
             )
             conn.execute(
@@ -1131,7 +1143,7 @@ async def attach_optional_voice_sample(
             "fallback_used": False,
             "standard_voice_id": chosen_std_id,
             "standard_voice_label": std_voice.get("label", ""),
-            "message": "Cloned voice ready. A standard voice is also saved as a backup.",
+            "message": "Cloned voice ready. Conversations will now use this cloned voice (with a standard voice saved as a backup).",
         }
 
     # CASE F — Preserve recording & fall back to standard voice cleanly

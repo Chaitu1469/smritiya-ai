@@ -85,7 +85,18 @@ export async function startWavRecorder(
 
   let stream: MediaStream
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      })
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     if (msg.toLowerCase().includes('denied') || msg.toLowerCase().includes('permission')) {
@@ -96,8 +107,13 @@ export async function startWavRecorder(
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
   const audioCtx = new AudioCtx()
+  if (audioCtx.state === 'suspended') {
+    await audioCtx.resume().catch(() => {})
+  }
   const source = audioCtx.createMediaStreamSource(stream)
   const processor = audioCtx.createScriptProcessor(4096, 1, 1)
+  const silentGain = audioCtx.createGain()
+  silentGain.gain.value = 0
   const chunks: Float32Array[] = []
   const startedAt = Date.now()
 
@@ -109,15 +125,17 @@ export async function startWavRecorder(
       sumSquares += channelData[i] * channelData[i]
     }
     const rms = Math.sqrt(sumSquares / channelData.length)
-    onLevel(Math.min(1, rms * 4.5))
+    onLevel(Math.min(1, rms * 6))
   }
 
   source.connect(processor)
-  processor.connect(audioCtx.destination)
+  processor.connect(silentGain)
+  silentGain.connect(audioCtx.destination)
 
   const cleanup = () => {
     try {
       processor.disconnect()
+      silentGain.disconnect()
       source.disconnect()
     } catch {
       // ignore

@@ -129,9 +129,16 @@ def _row_to_conversation(conn, row) -> ConversationOut:
 def list_conversations(
     companion_id: Optional[str] = None,
     q: Optional[str] = None,
+    include_empty: bool = False,
 ) -> list[ConversationOut]:
     clauses: list[str] = []
     params: list[object] = []
+    if not include_empty:
+        clauses.append(
+            "(cv.status = 'active' OR EXISTS ("
+            "SELECT 1 FROM conversation_turns ct_nonempty WHERE ct_nonempty.conversation_id = cv.id"
+            "))"
+        )
     if companion_id and companion_id != "all":
         clauses.append("cv.companion_id = ?")
         params.append(companion_id)

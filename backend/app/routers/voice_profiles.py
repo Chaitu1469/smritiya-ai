@@ -299,6 +299,7 @@ def register_existing_profile_with_sarvam(profile_id: str) -> VoiceProfileOut:
             safe_unlink(str(temp_path))
 
     with get_db() as conn:
+        now = _now_iso()
         conn.execute(
             """
             UPDATE voice_profiles
@@ -307,6 +308,27 @@ def register_existing_profile_with_sarvam(profile_id: str) -> VoiceProfileOut:
             """,
             (res["sarvam_voice_id"], res["reference_text"], res["provider_metadata_json"], profile_id),
         )
+        linked_cid = row["companion_id"]
+        if linked_cid:
+            conn.execute(
+                """
+                UPDATE companions
+                SET voice_profile_id = ?,
+                    voice_mode = 'cloned_voice',
+                    voice_creation_status = 'cloned_ready',
+                    last_voice_error = '',
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (profile_id, now, linked_cid),
+            )
+            record_audit_event(
+                conn,
+                "voice_clone_retried_active",
+                "companion",
+                linked_cid,
+                detail=f"Retry succeeded; switched companion to cloned voice profile '{profile_id}'",
+            )
         updated = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (profile_id,)).fetchone()
     return _row_to_profile(updated)
 

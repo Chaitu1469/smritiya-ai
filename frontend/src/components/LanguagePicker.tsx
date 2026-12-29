@@ -1,6 +1,7 @@
 import {
   ALL_23_LANGUAGES,
   STT_LANGUAGE_OPTIONS,
+  getLanguageLabel,
   getLanguageOption,
   getLanguageTierBadge,
   type LanguageOption,
@@ -55,7 +56,7 @@ export function LanguagePicker({
           <option key={opt.code} value={opt.code}>
             {opt.code === 'unknown'
               ? 'Auto-Detect Language (Saaras v4)'
-              : `${opt.label} (${opt.nativeName})${opt.availabilityTier === 'full' ? '' : opt.availabilityTier === 'limited' ? ' — Clone + assisted LLM' : ' — STT/Translate only'}`}
+              : `${getLanguageLabel(opt.code)}${opt.availabilityTier === 'full' ? '' : opt.availabilityTier === 'limited' ? ' — Clone + assisted LLM' : ' — STT/Translate only'}`}
           </option>
         ))}
       </select>
