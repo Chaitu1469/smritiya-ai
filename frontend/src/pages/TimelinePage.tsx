@@ -175,7 +175,7 @@ export function TimelinePage() {
           description="Chronological family milestones anchored by real dates, places, participants, and source references."
         />
 
-        <div className="grid gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
+        <div className="grid gap-3 border-b border-[#E3E5DC] pb-5 md:grid-cols-12" role="search">
           <div className="md:col-span-5">
             <SearchField
               value={query}
@@ -220,7 +220,7 @@ export function TimelinePage() {
 
         <div className="grid gap-10 lg:grid-cols-12">
           <form onSubmit={(e) => void handleCreate(e)} className="paper-sheet space-y-4 p-6 lg:col-span-4">
-            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+            <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
               Record milestone
             </h2>
 
@@ -377,11 +377,11 @@ export function TimelinePage() {
                 description="Add verified birthdays, anniversaries, homes, and family turning points on the left."
               />
             ) : (
-              <ol className="relative space-y-6 border-l border-[#D9D5CA] pl-6">
+              <ol className="relative space-y-6 border-l border-[#E3E5DC] pl-6">
                 {events.map((ev) => (
                   <li key={ev.id} className="relative">
                     <span
-                      className="absolute -left-[29px] top-6 h-2.5 w-2.5 rounded-full border border-[#FAF9F5] bg-[#35483A]"
+                      className="absolute -left-[29px] top-6 h-2.5 w-2.5 rounded-full border border-[#FFFFFF] bg-[#3E5945]"
                       aria-hidden="true"
                     />
                     <article className="paper-sheet space-y-3 p-6">
@@ -393,10 +393,10 @@ export function TimelinePage() {
                             </ArchiveLabel>
                             <ArchiveLabel tone="stone">{ev.event_type}</ArchiveLabel>
                             {ev.companion_name && (
-                              <span className="font-sans text-xs text-[#77786E]">{ev.companion_name}</span>
+                              <span className="font-sans text-xs text-[#72796F]">{ev.companion_name}</span>
                             )}
                           </div>
-                          <h3 className="font-editorial text-2xl font-normal text-[#292D28]">{ev.title}</h3>
+                          <h3 className="font-editorial text-2xl font-normal text-[#29342D]">{ev.title}</h3>
                         </div>
 
                         <div className="flex items-center gap-1">
@@ -408,7 +408,7 @@ export function TimelinePage() {
                               setEditDesc(ev.description)
                             }}
                             aria-label={`Edit ${ev.title}`}
-                            className="rounded p-1.5 text-[#77786E] hover:text-[#292D28]"
+                            className="rounded p-1.5 text-[#72796F] hover:text-[#29342D]"
                           >
                             <Edit3 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -416,7 +416,7 @@ export function TimelinePage() {
                             type="button"
                             onClick={() => setDeleteTarget(ev)}
                             aria-label={`Delete ${ev.title}`}
-                            className="rounded p-1.5 text-[#77786E] hover:text-[#8E3F35]"
+                            className="rounded p-1.5 text-[#72796F] hover:text-[#8E3F35]"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -449,10 +449,10 @@ export function TimelinePage() {
                       ) : (
                         <>
                           {ev.description && (
-                            <p className="font-sans text-sm leading-relaxed text-[#292D28]">{ev.description}</p>
+                            <p className="font-sans text-sm leading-relaxed text-[#29342D]">{ev.description}</p>
                           )}
                           {(ev.location || ev.participants.length > 0 || ev.source_reference) && (
-                            <p className="font-sans text-xs text-[#77786E]">
+                            <p className="font-sans text-xs text-[#72796F]">
                               {[
                                 ev.location,
                                 ev.participants.length > 0 ? ev.participants.join(', ') : '',

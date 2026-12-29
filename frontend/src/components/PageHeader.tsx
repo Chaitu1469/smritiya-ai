@@ -17,19 +17,19 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <div
-      className={`flex flex-col gap-5 border-b border-[#D9D5CA] pb-7 sm:flex-row sm:items-end sm:justify-between ${className}`}
+      className={`flex flex-col gap-5 border-b border-[#E3E5DC] pb-7 sm:flex-row sm:items-end sm:justify-between ${className}`}
     >
       <div className="max-w-2xl space-y-2">
         {eyebrow && (
-          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-[#77786E]">
+          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-[#72796F]">
             {eyebrow}
           </p>
         )}
-        <h1 className="font-editorial text-3xl font-normal tracking-tight text-[#292D28] sm:text-4xl">
+        <h1 className="font-editorial text-3xl font-normal tracking-tight text-[#29342D] sm:text-4xl">
           {title}
         </h1>
         {description && (
-          <p className="font-sans text-[15px] leading-relaxed text-[#77786E]">{description}</p>
+          <p className="font-sans text-[15px] leading-relaxed text-[#72796F]">{description}</p>
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}

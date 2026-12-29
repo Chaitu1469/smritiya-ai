@@ -71,16 +71,16 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
       }}
       className="paper-sheet page-enter max-h-[90vh] w-full max-w-lg overflow-y-auto p-0 text-left shadow-archive"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-[#D9D5CA] bg-[#EAE6DC]/65 px-6 py-4">
+      <div className="flex items-start justify-between gap-3 border-b border-[#E3E5DC] bg-[#ECEFE8]/65 px-6 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-md border border-[#35483A]/25 bg-[#35483A]/10 text-[#35483A]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-md border border-[#3E5945]/25 bg-[#3E5945]/10 text-[#3E5945]">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 id={titleId} className="font-editorial text-xl text-[#292D28]">
+            <h1 id={titleId} className="font-editorial text-xl text-[#29342D]">
               Voice cloning permission &amp; rights
             </h1>
-            <p className="text-xs text-[#77786E]">
+            <p className="text-xs text-[#72796F]">
               Required before creating or preserving a voice model.
             </p>
           </div>
@@ -88,14 +88,14 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
         <button
           type="button"
           onClick={onClose}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-[#77786E] transition hover:bg-[#DDDCD4] hover:text-[#292D28]"
+          className="flex h-9 w-9 items-center justify-center rounded-md text-[#72796F] transition hover:bg-[#DDDCD4] hover:text-[#29342D]"
           aria-label="Close consent dialog"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="space-y-4 p-6 text-sm text-[#292D28]">
+      <div className="space-y-4 p-6 text-sm text-[#29342D]">
         <div>
           <label htmlFor={speakerInputId} className="field-label">
             Speaker giving permission
@@ -111,27 +111,27 @@ export function ConsentModal({ open, speakerName, onClose, onConfirm }: ConsentM
           />
         </div>
 
-        <label className="flex items-start gap-3 rounded-md border border-[#D9D5CA] bg-[#F3F0E9]/60 p-3.5 transition hover:border-[#A38B62]">
+        <label className="flex items-start gap-3 rounded-md border border-[#E3E5DC] bg-[#F5F4EF]/60 p-3.5 transition hover:border-[#A38B62]">
           <input
             type="checkbox"
             checked={hasPermission}
             onChange={(e) => setHasPermission(e.target.checked)}
             className="mt-1 h-4 w-4 rounded"
           />
-          <span className="leading-relaxed text-[#77786E]">
-            I confirm that <strong className="text-[#292D28]">{name.trim() || 'the speaker'}</strong> provided explicit consent or lawful family authorization for private voice preservation, and I hold rights to use this recording.
+          <span className="leading-relaxed text-[#72796F]">
+            I confirm that <strong className="text-[#29342D]">{name.trim() || 'the speaker'}</strong> provided explicit consent or lawful family authorization for private voice preservation, and I hold rights to use this recording.
           </span>
         </label>
 
-        <label className="flex items-start gap-3 rounded-md border border-[#D9D5CA] bg-[#F3F0E9]/60 p-3.5 transition hover:border-[#A38B62]">
+        <label className="flex items-start gap-3 rounded-md border border-[#E3E5DC] bg-[#F5F4EF]/60 p-3.5 transition hover:border-[#A38B62]">
           <input
             type="checkbox"
             checked={understandsAiLabel}
             onChange={(e) => setUnderstandsAiLabel(e.target.checked)}
             className="mt-1 h-4 w-4 rounded"
           />
-          <span className="leading-relaxed text-[#77786E]">
-            I understand synthesized speech is always clearly marked as <strong className="text-[#292D28]">AI-generated speech</strong>, stored separately from original recordings, and revocable at any time.
+          <span className="leading-relaxed text-[#72796F]">
+            I understand synthesized speech is always clearly marked as <strong className="text-[#29342D]">AI-generated speech</strong>, stored separately from original recordings, and revocable at any time.
           </span>
         </label>
 

@@ -7,23 +7,22 @@ type LabelTone =
   | 'terracotta'
   | 'brass'
   | 'muted'
-  // Semantic aliases so callers remain crisp
   | 'accent'
   | 'voice'
   | 'emerald'
   | 'danger'
 
 const TONE_CLASSES: Record<LabelTone, string> = {
-  stone: 'border-[#D9D5CA] bg-[#EAE6DC]/75 text-[#292D28]',
-  muted: 'border-[#D9D5CA] bg-[#FAF9F5] text-[#77786E]',
-  olive: 'border-[#414B3B]/25 bg-[#414B3B]/10 text-[#414B3B]',
-  forest: 'border-[#35483A]/25 bg-[#35483A]/10 text-[#35483A]',
-  terracotta: 'border-[#A66D53]/35 bg-[#A66D53]/10 text-[#7D4730]',
-  brass: 'border-[#A38B62]/35 bg-[#A38B62]/15 text-[#5D4C2F]',
-  accent: 'border-[#A38B62]/35 bg-[#A38B62]/15 text-[#5D4C2F]',
-  voice: 'border-[#35483A]/25 bg-[#35483A]/10 text-[#35483A]',
-  emerald: 'border-[#414B3B]/25 bg-[#414B3B]/10 text-[#35483A]',
-  danger: 'border-[#A66D53]/45 bg-[#A66D53]/15 text-[#7D4730]',
+  stone: 'border-[#E3E5DC] bg-[#ECEFE8] text-[#29342D]',
+  muted: 'border-[#E3E5DC] bg-[#F5F4EF] text-[#72796F]',
+  olive: 'border-[#A7B69D]/60 bg-[#ECEFE8] text-[#3E5945]',
+  forest: 'border-[#3E5945]/25 bg-[#3E5945]/12 text-[#3E5945]',
+  terracotta: 'border-[#C98C68]/50 bg-[#F2DDD2]/80 text-[#8D5436]',
+  brass: 'border-[#C98C68]/45 bg-[#F2DDD2]/65 text-[#8D5436]',
+  accent: 'border-[#C98C68]/45 bg-[#F2DDD2]/65 text-[#8D5436]',
+  voice: 'border-[#3E5945]/25 bg-[#3E5945]/12 text-[#3E5945]',
+  emerald: 'border-[#A7B69D]/60 bg-[#ECEFE8] text-[#3E5945]',
+  danger: 'border-[#C98C68]/60 bg-[#F2DDD2] text-[#7A3F25]',
 }
 
 interface ArchiveLabelProps {
@@ -35,7 +34,7 @@ interface ArchiveLabelProps {
 export function ArchiveLabel({ children, tone = 'stone', className = '' }: ArchiveLabelProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-medium ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${TONE_CLASSES[tone]} ${className}`}
     >
       {children}
     </span>

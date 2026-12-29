@@ -4,17 +4,22 @@
 
 @layer base {
   html {
-    font-family: 'Manrope', Inter, system-ui, -apple-system, sans-serif;
-    background-color: #F3F0E9;
-    color: #292D28;
+    font-family: 'Manrope', Inter, 'Noto Sans Telugu', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Kannada', 'Noto Sans Malayalam', system-ui, -apple-system, sans-serif;
+    background-color: #F5F4EF;
+    color: #29342D;
     color-scheme: light;
     scroll-behavior: smooth;
     overflow-x: hidden;
+    font-size: 16px;
+  }
+
+  html[data-text-size='large'] {
+    font-size: 18px;
   }
 
   body {
-    background-color: #F3F0E9;
-    color: #292D28;
+    background-color: #F5F4EF;
+    color: #29342D;
     overflow-x: hidden;
   }
 
@@ -39,7 +44,9 @@
 
   input[type='checkbox'],
   input[type='radio'] {
-    accent-color: #35483A;
+    accent-color: #3E5945;
+    width: 1.125rem;
+    height: 1.125rem;
   }
 
   dialog:modal {
@@ -50,7 +57,7 @@
   dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background: rgba(41, 45, 40, 0.48);
+    background: rgba(41, 52, 45, 0.45);
     backdrop-filter: blur(4px);
   }
 
@@ -61,27 +68,27 @@
   select:focus-visible,
   [role='slider']:focus-visible,
   summary:focus-visible {
-    outline: 2px solid #35483A;
+    outline: 2px solid #3E5945;
     outline-offset: 2px;
   }
 
   ::-webkit-scrollbar {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #EAE6DC;
+    background: #ECEFE8;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #C5C0B4;
+    background: #C4CABF;
     border-radius: 4px;
-    border: 2px solid #EAE6DC;
+    border: 2px solid #ECEFE8;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #99988D;
+    background: #A7B69D;
   }
 }
 
@@ -106,11 +113,11 @@
 }
 
 .page-enter {
-  animation: gentleFade 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: gentleFade 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .skeleton-stone {
-  background: linear-gradient(90deg, #EAE6DC 25%, #FAF9F5 50%, #EAE6DC 75%);
+  background: linear-gradient(90deg, #ECEFE8 25%, #FFFFFF 50%, #ECEFE8 75%);
   background-size: 200% 100%;
   animation: quietShimmer 1.8s ease-in-out infinite;
 }
@@ -128,56 +135,55 @@
 
 @layer components {
   .archive-shell {
-    @apply mx-auto w-full max-w-5xl px-5 sm:px-8;
+    @apply mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8;
   }
 
   .archive-wide {
-    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
   }
 
   .paper-sheet {
-    @apply rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] text-[#292D28] shadow-subtle;
+    @apply rounded-2xl border border-[#E3E5DC] bg-[#FFFFFF] text-[#29342D] shadow-subtle;
   }
 
   .stone-panel {
-    @apply rounded-lg border border-[#D9D5CA] bg-[#EAE6DC] text-[#292D28];
+    @apply rounded-xl border border-[#E3E5DC] bg-[#ECEFE8] text-[#29342D];
   }
 
   .olive-band {
-    @apply bg-[#414B3B] text-[#FAF9F5];
+    @apply bg-[#3E5945] text-[#FFFFFF];
   }
 
   .forest-band {
-    @apply bg-[#35483A] text-[#FAF9F5];
+    @apply bg-[#3E5945] text-[#FFFFFF];
   }
 
-  /* Restrained, tactile buttons — WCAG AA contrast verified */
   .btn-primary {
-    @apply inline-flex min-h-[42px] items-center justify-center gap-2 rounded-md border border-[#35483A] bg-[#35483A] px-5 py-2.5 text-sm font-medium text-[#FAF9F5] transition duration-150 hover:bg-[#414B3B] hover:border-[#414B3B] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#3E5945] bg-[#3E5945] px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] transition duration-150 hover:bg-[#314737] hover:border-[#314737] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply inline-flex min-h-[42px] items-center justify-center gap-2 rounded-md border border-[#D9D5CA] bg-[#FAF9F5] px-5 py-2.5 text-sm font-medium text-[#292D28] transition duration-150 hover:border-[#A38B62] hover:bg-[#EAE6DC]/60 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E3E5DC] bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-[#29342D] transition duration-150 hover:border-[#A7B69D] hover:bg-[#ECEFE8]/70 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-quiet {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#D9D5CA] bg-[#FAF9F5] px-3.5 py-2 text-xs font-medium text-[#292D28] transition duration-150 hover:border-[#A4AD96] hover:bg-[#EAE6DC]/75 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#E3E5DC] bg-[#FFFFFF] px-3.5 py-2 text-sm font-medium text-[#29342D] transition duration-150 hover:border-[#A7B69D] hover:bg-[#ECEFE8]/70 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-terracotta {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#8E533B] bg-[#8E533B] px-4 py-2 text-xs font-medium text-[#FAF9F5] transition duration-150 hover:bg-[#7A442E] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#A85F3C] bg-[#A85F3C] px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] transition duration-150 hover:bg-[#8E4E30] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-danger-outline {
-    @apply inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#A66D53]/50 bg-[#FAF9F5] px-3.5 py-2 text-xs font-medium text-[#7D4730] transition duration-150 hover:bg-[#A66D53]/10 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#C98C68]/60 bg-[#FFFFFF] px-3.5 py-2 text-sm font-medium text-[#8D5436] transition duration-150 hover:bg-[#F2DDD2]/60 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .input-field {
-    @apply w-full min-h-[42px] rounded-md border border-[#D9D5CA] bg-[#FAF9F5] px-3.5 py-2 text-sm text-[#292D28] placeholder:text-[#77786E] transition focus:border-[#35483A] focus:outline-none;
+    @apply w-full min-h-[46px] rounded-xl border border-[#E3E5DC] bg-[#FFFFFF] px-3.5 py-2.5 text-sm text-[#29342D] placeholder:text-[#72796F] transition focus:border-[#3E5945] focus:outline-none;
   }
 
   .field-label {
-    @apply mb-1.5 block text-xs font-medium text-[#77786E];
+    @apply mb-1.5 block text-sm font-medium text-[#29342D];
   }
 
   .visually-hidden:where(:not(:focus-within, :active)) {
@@ -193,11 +199,15 @@
   }
 }
 
+html[data-simplified='true'] .simplified-hide {
+  display: none !important;
+}
+
 .hairline-rule {
   display: flex;
   align-items: center;
   gap: 1rem;
-  color: #77786E;
+  color: #72796F;
 }
 
 .hairline-rule::before,
@@ -205,7 +215,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: #D9D5CA;
+  background: #E3E5DC;
 }
 
 [dir='rtl'] {

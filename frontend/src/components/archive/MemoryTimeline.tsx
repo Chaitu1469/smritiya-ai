@@ -28,7 +28,7 @@ export function MemoryTimeline({ memories, maxItems = 6 }: MemoryTimelineProps) 
   return (
     <div className="relative pl-6 sm:pl-7">
       <div
-        className="absolute bottom-2 left-2 top-2 w-px bg-[#D9D5CA] sm:left-2.5"
+        className="absolute bottom-2 left-2 top-2 w-px bg-[#E3E5DC] sm:left-2.5"
         aria-hidden="true"
       />
 
@@ -42,13 +42,13 @@ export function MemoryTimeline({ memories, maxItems = 6 }: MemoryTimelineProps) 
           return (
             <li key={memory.id} className="relative">
               <span
-                className={`absolute -left-[22px] top-6 h-2.5 w-2.5 rounded-full border-2 border-[#F3F0E9] sm:-left-[23px] ${
+                className={`absolute -left-[22px] top-6 h-2.5 w-2.5 rounded-full border-2 border-[#F5F4EF] sm:-left-[23px] ${
                   isComplete
-                    ? 'bg-[#35483A]'
+                    ? 'bg-[#3E5945]'
                     : isTranscribed
-                      ? 'bg-[#414B3B]'
+                      ? 'bg-[#3E5945]'
                       : isFailed
-                        ? 'bg-[#A66D53]'
+                        ? 'bg-[#C98C68]'
                         : 'bg-[#A38B62]'
                 }`}
                 aria-hidden="true"
@@ -60,7 +60,7 @@ export function MemoryTimeline({ memories, maxItems = 6 }: MemoryTimelineProps) 
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-[#77786E]">
+                    <span className="text-xs font-medium text-[#72796F]">
                       {formatDateLabel(memory.created_at)}
                     </span>
                     <ArchiveLabel tone="muted">
@@ -79,30 +79,30 @@ export function MemoryTimeline({ memories, maxItems = 6 }: MemoryTimelineProps) 
                     </ArchiveLabel>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-xs tabular-nums text-[#77786E]">
+                  <span className="inline-flex items-center gap-1 text-xs tabular-nums text-[#72796F]">
                     <Clock className="h-3.5 w-3.5 text-[#A38B62]" aria-hidden="true" />
                     {formatDuration(memory.duration_seconds)}
                   </span>
                 </div>
 
-                <h3 className="mt-2.5 break-words font-editorial text-xl text-[#292D28] transition-colors group-hover:text-[#35483A]">
+                <h3 className="mt-2.5 break-words font-editorial text-xl text-[#29342D] transition-colors group-hover:text-[#3E5945]">
                   {memory.title}
                 </h3>
 
                 {(memory.family_member_name || memory.relationship) && (
-                  <p className="mt-0.5 text-xs text-[#77786E]">
+                  <p className="mt-0.5 text-xs text-[#72796F]">
                     {[memory.family_member_name, memory.relationship].filter(Boolean).join(' · ')}
                   </p>
                 )}
 
-                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#77786E]">
+                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-[#72796F]">
                   {memory.short_summary ||
                     memory.edited_transcript ||
                     memory.transcript ||
                     'Original recording preserved securely in the archive.'}
                 </p>
 
-                <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#35483A] group-hover:underline">
+                <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#3E5945] group-hover:underline">
                   Read memory <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </Link>

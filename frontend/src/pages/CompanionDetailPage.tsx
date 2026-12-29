@@ -290,12 +290,12 @@ export function CompanionDetailPage() {
   return (
     <div className="pb-20">
       {/* Personal Biography Header */}
-      <section className="border-b border-[#D9D5CA] bg-[#FAF9F5] pb-12 pt-8 sm:pt-10">
+      <section className="border-b border-[#E3E5DC] bg-[#FFFFFF] pb-12 pt-8 sm:pt-10">
         <div className="archive-wide space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/companions"
-              className="inline-flex min-h-[40px] items-center gap-1.5 font-sans text-sm text-[#77786E] hover:text-[#292D28]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 font-sans text-sm text-[#72796F] hover:text-[#29342D]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               All people
@@ -348,11 +348,11 @@ export function CompanionDetailPage() {
                 )}
               </div>
 
-              <h1 className="font-editorial text-4xl font-normal tracking-tight text-[#292D28] sm:text-5xl">
+              <h1 className="font-editorial text-4xl font-normal tracking-tight text-[#29342D] sm:text-5xl">
                 {companion.name}
               </h1>
 
-              <p className="font-sans text-sm text-[#77786E]">
+              <p className="font-sans text-sm text-[#72796F]">
                 {[
                   companion.relationship,
                   getLanguageLabel(companion.preferred_language),
@@ -364,18 +364,18 @@ export function CompanionDetailPage() {
               </p>
 
               {companion.biography && (
-                <p className="max-w-3xl font-sans text-[15px] leading-relaxed text-[#292D28]">
+                <p className="max-w-3xl font-sans text-[15px] leading-relaxed text-[#29342D]">
                   {companion.biography}
                 </p>
               )}
 
               {companion.life_notes && (
-                <p className="max-w-2xl font-sans text-xs italic text-[#77786E]">
+                <p className="max-w-2xl font-sans text-xs italic text-[#72796F]">
                   Conversation notes: {companion.life_notes}
                 </p>
               )}
 
-              <p className="max-w-3xl rounded-lg border border-[#D9D5CA] bg-[#F3F0E9] px-3.5 py-2.5 font-sans text-xs text-[#77786E]">
+              <p className="max-w-3xl rounded-lg border border-[#E3E5DC] bg-[#F5F4EF] px-3.5 py-2.5 font-sans text-xs text-[#72796F]">
                 Authorized by {companion.consent_authorizer_name || 'family'}. AI voice companions are generated simulations built from verified stories and never claim consciousness.
               </p>
             </div>
@@ -391,7 +391,7 @@ export function CompanionDetailPage() {
           <div className="space-y-8 lg:col-span-7">
             <section className="space-y-5">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                   Stories &amp; personal memories
                 </h2>
                 <select
@@ -410,7 +410,7 @@ export function CompanionDetailPage() {
               </div>
 
               <form onSubmit={(e) => void handleAddFact(e)} className="paper-sheet space-y-4 p-5">
-                <p className="font-sans text-xs font-medium text-[#292D28]">
+                <p className="font-sans text-xs font-medium text-[#29342D]">
                   Add a memory to {companion.name}&apos;s archive
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -481,23 +481,23 @@ export function CompanionDetailPage() {
               </form>
 
               {visibleFacts.length === 0 ? (
-                <div className="stone-panel p-6 font-sans text-sm text-[#77786E]">
+                <div className="stone-panel p-6 font-sans text-sm text-[#72796F]">
                   No written memories preserved here yet. Add one above or record a spoken story.
                 </div>
               ) : (
-                <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                <div className="paper-sheet divide-y divide-[#E3E5DC]">
                   {visibleFacts.map((fact) => (
                     <article key={fact.id} className="space-y-3 p-5 sm:p-6">
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-editorial text-xl text-[#292D28]">{fact.title}</h3>
+                            <h3 className="font-editorial text-xl text-[#29342D]">{fact.title}</h3>
                             <ArchiveLabel tone={fact.provenance === 'verified_recording' ? 'forest' : 'olive'}>
                               {fact.provenance === 'verified_recording' ? 'Recorded quote' : 'Family note'}
                             </ArchiveLabel>
                           </div>
                           {fact.important_date && (
-                            <p className="font-sans text-xs text-[#77786E]">{fact.important_date}</p>
+                            <p className="font-sans text-xs text-[#72796F]">{fact.important_date}</p>
                           )}
                         </div>
                         <div className="flex items-center gap-1">
@@ -506,7 +506,7 @@ export function CompanionDetailPage() {
                             onClick={() => void handleToggleFactFavorite(fact)}
                             aria-label={fact.is_favorite ? 'Remove favorite' : 'Mark favorite'}
                             className={`rounded-lg p-1.5 ${
-                              fact.is_favorite ? 'text-[#A38B62]' : 'text-[#77786E] hover:text-[#292D28]'
+                              fact.is_favorite ? 'text-[#A38B62]' : 'text-[#72796F] hover:text-[#29342D]'
                             }`}
                           >
                             <Star
@@ -519,18 +519,18 @@ export function CompanionDetailPage() {
                             type="button"
                             onClick={() => void handleDeleteFact(fact.id)}
                             aria-label={`Delete ${fact.title}`}
-                            className="rounded-lg p-1.5 text-[#77786E] hover:text-[#8E3F35]"
+                            className="rounded-lg p-1.5 text-[#72796F] hover:text-[#8E3F35]"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
-                      <p className="font-sans text-sm leading-relaxed text-[#292D28]">{fact.content}</p>
+                      <p className="font-sans text-sm leading-relaxed text-[#29342D]">{fact.content}</p>
                       {fact.media_url && (
                         <img
                           src={fact.media_url}
                           alt={fact.title}
-                          className="max-h-72 w-full rounded-lg border border-[#D9D5CA] object-cover"
+                          className="max-h-72 w-full rounded-lg border border-[#E3E5DC] object-cover"
                         />
                       )}
                     </article>
@@ -544,7 +544,7 @@ export function CompanionDetailPage() {
               <>
                 <EditorialDivider />
                 <section className="space-y-4">
-                  <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                  <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                     Original audio recordings
                   </h2>
                   <div className="space-y-4">
@@ -553,13 +553,13 @@ export function CompanionDetailPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Link
                             to={`/memories/${mem.id}`}
-                            className="font-editorial text-xl text-[#292D28] hover:text-[#35483A]"
+                            className="font-editorial text-xl text-[#29342D] hover:text-[#3E5945]"
                           >
                             {mem.title}
                           </Link>
                           <Link
                             to={`/voice-bridge/${mem.id}`}
-                            className="font-sans text-xs font-medium text-[#35483A] hover:underline"
+                            className="font-sans text-xs font-medium text-[#3E5945] hover:underline"
                           >
                             Open voice bridge
                           </Link>
@@ -580,7 +580,7 @@ export function CompanionDetailPage() {
           {/* Right column: Voice & Conversations */}
           <aside className="space-y-6 lg:col-span-5">
             <section className="paper-sheet space-y-5 p-6">
-              <h2 className="border-b border-[#D9D5CA] pb-3 font-editorial text-2xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-3 font-editorial text-2xl font-normal text-[#29342D]">
                 Voice identity
               </h2>
 
@@ -590,8 +590,8 @@ export function CompanionDetailPage() {
                   onClick={() => void handleVoiceModeSwitch('cloned_voice')}
                   className={`rounded-lg border px-3 py-2 font-sans text-xs transition ${
                     companion.voice_mode === 'cloned_voice'
-                      ? 'border-[#35483A] bg-[#35483A] font-medium text-[#FAF9F5]'
-                      : 'border-[#D9D5CA] bg-[#FAF9F5] text-[#77786E] hover:text-[#292D28]'
+                      ? 'border-[#3E5945] bg-[#3E5945] font-medium text-[#FFFFFF]'
+                      : 'border-[#E3E5DC] bg-[#FFFFFF] text-[#72796F] hover:text-[#29342D]'
                   }`}
                 >
                   Cloned voice
@@ -601,8 +601,8 @@ export function CompanionDetailPage() {
                   onClick={() => void handleVoiceModeSwitch('bulbul_preset')}
                   className={`rounded-lg border px-3 py-2 font-sans text-xs transition ${
                     companion.voice_mode === 'bulbul_preset'
-                      ? 'border-[#35483A] bg-[#35483A] font-medium text-[#FAF9F5]'
-                      : 'border-[#D9D5CA] bg-[#FAF9F5] text-[#77786E] hover:text-[#292D28]'
+                      ? 'border-[#3E5945] bg-[#3E5945] font-medium text-[#FFFFFF]'
+                      : 'border-[#E3E5DC] bg-[#FFFFFF] text-[#72796F] hover:text-[#29342D]'
                   }`}
                 >
                   Bulbul narrator
@@ -703,7 +703,7 @@ export function CompanionDetailPage() {
                 </div>
               ) : (
                 <div className="stone-panel space-y-3 p-4">
-                  <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+                  <p className="font-sans text-xs leading-relaxed text-[#72796F]">
                     Upload an authorized speaking clip to register a reusable Sarvam voice profile for {companion.name}.
                   </p>
                   <label className="btn-secondary w-full cursor-pointer text-xs">
@@ -726,36 +726,36 @@ export function CompanionDetailPage() {
             </section>
 
             <section className="paper-sheet space-y-4 p-6">
-              <div className="flex items-baseline justify-between border-b border-[#D9D5CA] pb-3">
-                <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+              <div className="flex items-baseline justify-between border-b border-[#E3E5DC] pb-3">
+                <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                   Recent conversations
                 </h2>
                 <Link
                   to="/conversations"
-                  className="font-sans text-xs font-medium text-[#35483A] hover:underline"
+                  className="font-sans text-xs font-medium text-[#3E5945] hover:underline"
                 >
                   All sessions
                 </Link>
               </div>
               {conversations.length === 0 ? (
-                <p className="font-sans text-xs text-[#77786E]">
+                <p className="font-sans text-xs text-[#72796F]">
                   No conversations recorded with {companion.name} yet.
                 </p>
               ) : (
-                <ul className="divide-y divide-[#D9D5CA]">
+                <ul className="divide-y divide-[#E3E5DC]">
                   {conversations.slice(0, 5).map((conv) => (
                     <li key={conv.id} className="flex items-center justify-between gap-2 py-2.5">
                       <div>
-                        <p className="font-sans text-xs font-medium text-[#292D28]">
+                        <p className="font-sans text-xs font-medium text-[#29342D]">
                           {new Date(conv.started_at).toLocaleDateString()}
                         </p>
-                        <p className="font-sans text-[11px] text-[#77786E]">
+                        <p className="font-sans text-[11px] text-[#72796F]">
                           {conv.turn_count} turns · {getLanguageLabel(conv.language_code)}
                         </p>
                       </div>
                       <Link
                         to={`/conversations?selected=${conv.id}`}
-                        className="font-sans text-xs font-medium text-[#35483A] hover:underline"
+                        className="font-sans text-xs font-medium text-[#3E5945] hover:underline"
                       >
                         Read
                       </Link>

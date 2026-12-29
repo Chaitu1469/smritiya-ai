@@ -88,17 +88,17 @@ interface TurnMetrics {
 }
 
 const STATE_LABELS: Record<CallState, string> = {
-  connecting: 'Opening conversation room...',
-  waiting_permission: 'Waiting for microphone permission',
-  listening: 'Listening to you',
-  transcribing: 'Listening carefully (Saaras)...',
-  understanding: 'Reading context...',
-  retrieving_memories: 'Checking saved family memories...',
-  generating_response: 'Composing reply...',
-  generating_cloned_speech: 'Preparing voice response...',
-  playing_audio: 'Speaking (AI-generated voice)',
+  connecting: 'Getting ready to talk...',
+  waiting_permission: 'Allow your microphone to begin',
+  listening: 'Listening...',
+  transcribing: 'Understanding what you said...',
+  understanding: 'Understanding...',
+  retrieving_memories: 'Remembering your stories...',
+  generating_response: 'Preparing a response...',
+  generating_cloned_speech: 'Preparing voice reply...',
+  playing_audio: 'Speaking...',
   interrupted: 'Paused — ready when you are',
-  reconnecting: 'Reconnecting room...',
+  reconnecting: 'Reconnecting...',
   ended: 'Conversation ended',
   error: 'Connection unavailable',
 }
@@ -803,30 +803,30 @@ export function LiveCallPage() {
   const visualState = toAudioVisualState(callState, micMuted)
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F3F0E9] pb-16 pt-6 sm:pt-8">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F5F4EF] pb-16 pt-6 sm:pt-8">
       <div className="archive-shell space-y-6">
         {/* Top quiet room bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D9D5CA] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E5DC] pb-4">
           <div className="flex flex-wrap items-center gap-3">
             <Link
               to={companion ? `/companions/${companion.id}` : '/call'}
-              className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-xs font-medium text-[#77786E] hover:text-[#292D28]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 font-sans text-sm font-medium text-[#72796F] hover:text-[#29342D]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to profile
             </Link>
-            <ArchiveLabel tone="olive">AI companion simulation · Not the real person</ArchiveLabel>
+            <ArchiveLabel tone="olive">AI companion · Not the real person</ArchiveLabel>
           </div>
-          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-[#77786E]">
+          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-[#72796F]">
             <span className="tabular-nums">{formatDuration(elapsedSeconds)}</span>
-            {companion && <span>{getLanguageLabel(selectedLang)}</span>}
+            {companion && <span>{getLanguageLabel(outputLang)}</span>}
             {companion && (
-              <ArchiveLabel tone={companion.voice_status === 'active' ? 'forest' : 'olive'}>
+              <ArchiveLabel tone={companion.voice_status === 'active' || companion.voice_mode === 'bulbul_preset' ? 'forest' : 'stone'}>
                 {companion.voice_mode === 'bulbul_preset'
-                  ? `Bulbul narrator (${companion.bulbul_speaker || 'default'})`
-                  : companion.sarvam_voice_id
-                    ? `Cloned ID: ${companion.sarvam_voice_id.slice(0, 14)}`
-                    : 'Voice clone not ready'}
+                  ? 'Narrator voice'
+                  : companion.voice_status === 'active'
+                    ? 'Saved family voice'
+                    : 'Voice not set up yet'}
               </ArchiveLabel>
             )}
           </div>
@@ -842,11 +842,11 @@ export function LiveCallPage() {
               tone="olive"
             />
             <div className="space-y-1">
-              <h1 className="font-editorial text-3xl font-normal text-[#292D28] sm:text-4xl">
+              <h1 className="font-editorial text-3xl font-normal text-[#29342D] sm:text-4xl">
                 {companion?.name || 'Connecting...'}
               </h1>
               {companion?.relationship && (
-                <p className="font-sans text-sm text-[#77786E]">{companion.relationship}</p>
+                <p className="font-sans text-sm text-[#72796F]">{companion.relationship}</p>
               )}
             </div>
           </div>
@@ -860,10 +860,10 @@ export function LiveCallPage() {
           {(partialText || streamingReply) && (
             <div className="stone-panel space-y-2 p-4 font-sans text-sm">
               {partialText && (
-                <p className="italic text-[#77786E]">You: {partialText}</p>
+                <p className="italic text-[#72796F]">You: {partialText}</p>
               )}
               {streamingReply && (
-                <p className="text-[#292D28]">
+                <p className="text-[#29342D]">
                   <span className="font-medium">{companion?.name}:</span> {streamingReply}
                 </p>
               )}
@@ -891,7 +891,7 @@ export function LiveCallPage() {
           {speakerTestNotice && (
             <div
               role="status"
-              className="rounded-lg border border-[#35483A]/35 bg-[#35483A]/10 p-3 font-sans text-xs text-[#35483A]"
+              className="rounded-lg border border-[#3E5945]/35 bg-[#3E5945]/10 p-3 font-sans text-xs text-[#3E5945]"
             >
               {speakerTestNotice}
             </div>
@@ -900,7 +900,7 @@ export function LiveCallPage() {
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-[#A66D53]/45 bg-[#A66D53]/10 p-3.5 font-sans text-xs text-[#7D4730]"
+              className="flex items-start gap-2.5 rounded-lg border border-[#C98C68]/45 bg-[#C98C68]/10 p-3.5 font-sans text-xs text-[#8D5436]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1 space-y-1">
@@ -927,11 +927,11 @@ export function LiveCallPage() {
           )}
 
           {/* Tactile Call Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-[#D9D5CA] pt-5">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-[#E3E5DC] pt-5">
             <button
               type="button"
               onClick={handleToggleMic}
-              className={`btn-secondary text-xs ${micMuted ? 'border-[#A66D53] text-[#7D4730]' : ''}`}
+              className={`btn-secondary text-xs ${micMuted ? 'border-[#C98C68] text-[#8D5436]' : ''}`}
             >
               {micMuted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
               {micMuted ? 'Unmute mic' : 'Mute mic'}
@@ -997,161 +997,153 @@ export function LiveCallPage() {
             </button>
           </form>
 
-          {/* Calm Preferences */}
-          <div className="space-y-3 border-t border-[#D9D5CA] pt-4 font-sans text-xs text-[#77786E]">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="space-y-1">
-                <span>Input language (23 + Auto)</span>
-                <select
-                  value={selectedLang}
-                  onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
-                  aria-label="Conversation input language"
-                  className="input-field py-1.5 text-xs"
-                >
-                  {STT_LANGUAGE_OPTIONS.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.code === 'unknown' ? 'Auto-Detect (Saaras v4)' : `${l.label} (${l.nativeName})`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span>Output language (23)</span>
-                <select
-                  value={outputLang}
-                  onChange={(e) => handleOutputLangChange(e.target.value)}
-                  aria-label="Conversation output language"
-                  className="input-field py-1.5 text-xs"
-                >
-                  {ALL_23_LANGUAGES.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.label} ({l.nativeName}){l.availabilityTier === 'full' ? '' : ' — Assisted'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span>Replies</span>
-                <select
-                  value={responseLength}
-                  onChange={(e) =>
-                    handleLanguageOrLengthUpdate(
-                      selectedLang,
-                      e.target.value as 'concise' | 'balanced' | 'detailed',
-                    )
-                  }
-                  aria-label="Response length"
-                  className="input-field py-1.5 text-xs"
-                >
-                  <option value="concise">Concise (1-2 sentences)</option>
-                  <option value="balanced">Balanced (2-4 sentences)</option>
-                  <option value="detailed">Detailed (4-7 sentences)</option>
-                </select>
-              </label>
-
-              {audioInputs.length > 0 && (
+          {/* Calm Preferences — collapsed so main call view stays simple for every age */}
+          <details className="border-t border-[#E3E5DC] pt-4 font-sans text-sm text-[#72796F]">
+            <summary className="cursor-pointer list-none font-medium text-[#29342D] hover:text-[#3E5945]">
+              Language &amp; sound options
+            </summary>
+            <div className="mt-4 space-y-4 text-xs">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="space-y-1">
-                  <span>Microphone device</span>
+                  <span>Language you speak</span>
                   <select
-                    value={selectedMicId}
-                    onChange={(e) => {
-                      setSelectedMicId(e.target.value)
-                      void handleReconnect()
-                    }}
-                    aria-label="Microphone device"
-                    className="input-field py-1.5 text-xs"
+                    value={selectedLang}
+                    onChange={(e) => handleLanguageOrLengthUpdate(e.target.value, responseLength)}
+                    aria-label="Conversation input language"
+                    className="input-field py-2 text-xs"
                   >
-                    <option value="">System default mic</option>
-                    {audioInputs.map((d, idx) => (
-                      <option key={d.deviceId || idx} value={d.deviceId}>
-                        {d.label || `Microphone ${idx + 1}`}
+                    {STT_LANGUAGE_OPTIONS.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.code === 'unknown' ? 'Auto-detect language' : `${l.label} (${l.nativeName})`}
                       </option>
                     ))}
                   </select>
                 </label>
-              )}
-            </div>
 
-            {routePreview && (
-              <div className="stone-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[11px] text-[#292D28]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <ArchiveLabel tone={routePreview.pipeline_mode === 'native' ? 'forest' : 'olive'}>
-                    {routePreview.pipeline_mode === 'native' ? 'Native route' : 'Translation-assisted'}
-                  </ArchiveLabel>
-                  <span>
-                    {routePreview.stt_model} → {routePreview.llm_model}
-                    {routePreview.translation_model ? ` (+ ${routePreview.translation_model})` : ''}
-                    {' → '}
-                    {routePreview.tts_supported ? routePreview.tts_model : 'text-only'}
-                  </span>
-                </div>
-                {routePreview.tts_limitation && (
-                  <span className="text-[#7D4730]">{routePreview.tts_limitation}</span>
+                <label className="space-y-1">
+                  <span>Reply language</span>
+                  <select
+                    value={outputLang}
+                    onChange={(e) => handleOutputLangChange(e.target.value)}
+                    aria-label="Conversation output language"
+                    className="input-field py-2 text-xs"
+                  >
+                    {ALL_23_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label} ({l.nativeName}){l.availabilityTier === 'full' ? '' : ' — Written reply'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span>Reply length</span>
+                  <select
+                    value={responseLength}
+                    onChange={(e) =>
+                      handleLanguageOrLengthUpdate(
+                        selectedLang,
+                        e.target.value as 'concise' | 'balanced' | 'detailed',
+                      )
+                    }
+                    aria-label="Response length"
+                    className="input-field py-2 text-xs"
+                  >
+                    <option value="concise">Short (1–2 sentences)</option>
+                    <option value="balanced">Normal (2–4 sentences)</option>
+                    <option value="detailed">Detailed (4–7 sentences)</option>
+                  </select>
+                </label>
+
+                {audioInputs.length > 0 && (
+                  <label className="space-y-1">
+                    <span>Microphone</span>
+                    <select
+                      value={selectedMicId}
+                      onChange={(e) => {
+                        setSelectedMicId(e.target.value)
+                        void handleReconnect()
+                      }}
+                      aria-label="Microphone device"
+                      className="input-field py-2 text-xs"
+                    >
+                      <option value="">Default microphone</option>
+                      {audioInputs.map((d, idx) => (
+                        <option key={d.deviceId || idx} value={d.deviceId}>
+                          {d.label || `Microphone ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 )}
               </div>
-            )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={autoVadEnabled}
-                    onChange={(e) => setAutoVadEnabled(e.target.checked)}
-                  />
-                  Auto pause detection
-                </label>
-                <label className="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={autoBargeInEnabled}
-                    onChange={(e) =>
-                      handleLanguageOrLengthUpdate(selectedLang, responseLength, e.target.checked)
-                    }
-                  />
-                  Interrupt on speak
-                </label>
-                <label className="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={useDeepReasoning}
-                    onChange={(e) => handleDeepReasoningToggle(e.target.checked)}
-                  />
-                  Deep reasoning (sarvam-105b)
-                </label>
-              </div>
-              {audioOutputs.length > 0 && (
-                <label className="flex items-center gap-1.5">
-                  <span>Speaker</span>
-                  <select
-                    value={selectedSpeakerId}
-                    onChange={(e) => void handleSpeakerDeviceChange(e.target.value)}
-                    aria-label="Audio output device"
-                    className="input-field w-auto py-1 text-[11px]"
-                  >
-                    <option value="">Default speaker</option>
-                    {audioOutputs.map((d, idx) => (
-                      <option key={d.deviceId || idx} value={d.deviceId}>
-                        {d.label || `Speaker ${idx + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              {routePreview?.tts_limitation && (
+                <p className="rounded-xl border border-[#C98C68]/45 bg-[#F2DDD2]/45 px-3 py-2 text-xs text-[#8D5436]">
+                  {routePreview.tts_limitation}
+                </p>
               )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-2 text-[#29342D]">
+                    <input
+                      type="checkbox"
+                      checked={autoVadEnabled}
+                      onChange={(e) => setAutoVadEnabled(e.target.checked)}
+                    />
+                    Detect when I finish speaking
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-[#29342D]">
+                    <input
+                      type="checkbox"
+                      checked={autoBargeInEnabled}
+                      onChange={(e) =>
+                        handleLanguageOrLengthUpdate(selectedLang, responseLength, e.target.checked)
+                      }
+                    />
+                    Pause reply when I speak
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-[#29342D]">
+                    <input
+                      type="checkbox"
+                      checked={useDeepReasoning}
+                      onChange={(e) => handleDeepReasoningToggle(e.target.checked)}
+                    />
+                    More thoughtful story replies
+                  </label>
+                </div>
+                {audioOutputs.length > 0 && (
+                  <label className="flex items-center gap-2">
+                    <span>Speaker</span>
+                    <select
+                      value={selectedSpeakerId}
+                      onChange={(e) => void handleSpeakerDeviceChange(e.target.value)}
+                      aria-label="Audio output device"
+                      className="input-field w-auto py-1 text-xs"
+                    >
+                      <option value="">Default speaker</option>
+                      {audioOutputs.map((d, idx) => (
+                        <option key={d.deviceId || idx} value={d.deviceId}>
+                          {d.label || `Speaker ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
             </div>
-          </div>
+          </details>
         </section>
 
         {/* Transcript & Referenced Family Memories */}
         <div className="grid gap-6 lg:grid-cols-12">
           <section className="paper-sheet space-y-4 p-6 lg:col-span-8">
-            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-xl font-normal text-[#292D28]">
+            <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-xl font-normal text-[#29342D]">
               Conversation transcript
             </h2>
             {feed.length === 0 ? (
-              <p className="font-sans text-sm text-[#77786E]">
+              <p className="font-sans text-sm text-[#72796F]">
                 Speak naturally or write a message above to begin.
               </p>
             ) : (
@@ -1161,24 +1153,24 @@ export function LiveCallPage() {
                     key={entry.id}
                     className={`rounded-lg border p-4 font-sans text-sm ${
                       entry.role === 'user'
-                        ? 'border-[#D9D5CA] bg-[#F3F0E9]'
-                        : 'border-[#A4AD96]/60 bg-[#FAF9F5]'
+                        ? 'border-[#E3E5DC] bg-[#F5F4EF]'
+                        : 'border-[#A7B69D]/60 bg-[#FFFFFF]'
                     }`}
                   >
-                    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#77786E]">
-                      <span className="font-medium text-[#292D28]">
+                    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#72796F]">
+                      <span className="font-medium text-[#29342D]">
                         {entry.role === 'user' ? 'You' : `${companion?.name || 'Companion'} (AI simulation)`}
                       </span>
                       {entry.provider && <span>{entry.provider}</span>}
                     </div>
                     <p
                       dir={getLanguageDir(entry.language || (entry.role === 'companion' ? outputLang : selectedLang))}
-                      className="leading-relaxed text-[#292D28]"
+                      className="leading-relaxed text-[#29342D]"
                     >
                       {entry.text}
                     </p>
                     {translitMap[entry.id] && (
-                      <p className="mt-1.5 border-t border-[#D9D5CA] pt-1.5 font-sans text-xs italic text-[#77786E]">
+                      <p className="mt-1.5 border-t border-[#E3E5DC] pt-1.5 font-sans text-xs italic text-[#72796F]">
                         Romanized: {translitMap[entry.id]}
                       </p>
                     )}
@@ -1188,7 +1180,7 @@ export function LiveCallPage() {
                         <button
                           type="button"
                           onClick={() => void handleTransliterateEntry(entry)}
-                          className="mt-1.5 font-sans text-[11px] font-medium text-[#35483A] underline"
+                          className="mt-1.5 font-sans text-[11px] font-medium text-[#3E5945] underline"
                         >
                           Show transliteration
                         </button>
@@ -1210,22 +1202,22 @@ export function LiveCallPage() {
           </section>
 
           <aside className="paper-sheet space-y-4 p-6 lg:col-span-4">
-            <div className="flex items-center gap-2 border-b border-[#D9D5CA] pb-2">
-              <BookOpen className="h-4 w-4 text-[#35483A]" aria-hidden="true" />
-              <h2 className="font-editorial text-xl font-normal text-[#292D28]">
+            <div className="flex items-center gap-2 border-b border-[#E3E5DC] pb-2">
+              <BookOpen className="h-4 w-4 text-[#3E5945]" aria-hidden="true" />
+              <h2 className="font-editorial text-xl font-normal text-[#29342D]">
                 Grounded memories
               </h2>
             </div>
             {citations.length === 0 ? (
-              <p className="font-sans text-xs text-[#77786E]">
+              <p className="font-sans text-xs text-[#72796F]">
                 Memories referenced during replies appear here for transparency.
               </p>
             ) : (
               <ul className="space-y-2.5">
                 {citations.map((cit) => (
                   <li key={cit.id} className="stone-panel p-3">
-                    <p className="font-sans text-xs font-medium text-[#292D28]">{cit.title}</p>
-                    <p className="mt-0.5 font-sans text-[11px] text-[#77786E]">
+                    <p className="font-sans text-xs font-medium text-[#29342D]">{cit.title}</p>
+                    <p className="mt-0.5 font-sans text-[11px] text-[#72796F]">
                       {cit.category} · {cit.provenance.replace('_', ' ')}
                     </p>
                   </li>
@@ -1234,7 +1226,7 @@ export function LiveCallPage() {
             )}
 
             {lastMetrics && (
-              <p className="border-t border-[#D9D5CA] pt-3 font-sans text-[11px] text-[#77786E]">
+              <p className="border-t border-[#E3E5DC] pt-3 font-sans text-[11px] text-[#72796F]">
                 Last turn:{' '}
                 {lastMetrics.total_turn_ms != null ? `${Math.round(lastMetrics.total_turn_ms)} ms` : '—'}
                 {!lastMetrics.evidence_sufficient ? ' · Insufficient memory evidence noted' : ''}

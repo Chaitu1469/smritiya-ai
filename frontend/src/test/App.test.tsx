@@ -17,8 +17,8 @@ const mockCaps: CapabilitiesStatus = {
   products: {},
 }
 
-describe('Smritiya AI — A Living Family Archive UI', () => {
-  it('renders HomePage editorial copy, CTAs, and genuine empty state', async () => {
+describe('Smritiya AI — Living Family Archive UI', () => {
+  it('renders HomePage with family illustration, 4 main actions, and welcoming empty state', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => [],
@@ -30,54 +30,38 @@ describe('Smritiya AI — A Living Family Archive UI', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('YOUR FAMILY ARCHIVE')).toBeInTheDocument()
-    expect(screen.getByText('Some memories deserve to stay close.')).toBeInTheDocument()
+    expect(screen.getByText("Your family's stories live here.")).toBeInTheDocument()
     expect(
-      screen.getByText('Keep the voices, stories and moments of the people who matter within reach.'),
+      screen.getByText('Keep memories close. Listen, remember and talk with the people who matter.'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Start a conversation/i })).toBeInTheDocument()
+    expect(
+      screen.getByAltText('Diverse generations of family members standing together'),
+    ).toHaveAttribute('src', '/assets/family-illustration.png')
+    expect(screen.getByRole('link', { name: /Add a family member/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Talk to family/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Add a memory/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Explore memories/i })).toBeInTheDocument()
 
     await waitFor(() => {
-      expect(screen.getByText("Your family's stories begin with a voice.")).toBeInTheDocument()
-      expect(
-        screen.getByText('Create your first companion and preserve a memory.'),
-      ).toBeInTheDocument()
+      expect(screen.getByText('Start with someone special.')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Add your first family member/i })).toBeInTheDocument()
     })
 
     vi.restoreAllMocks()
   })
 
-  it('hides notifications when workspace has zero pending items and keeps primary navigation restrained', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        storage: { total_bytes: 0, total_files: 0, by_category: {} },
-        counts: { companions: 0, memories: 0, pending_contributions: 0, pending_voice_profiles: 0 },
-        pending_contributions: [],
-        recent_contributions: [],
-        pending_voice_profiles: [],
-        service_health: [],
-      }),
-    } as Response)
-
+  it('keeps primary desktop and mobile navigation strictly to 4 clear items', () => {
     render(
       <MemoryRouter>
         <Header capabilities={mockCaps} />
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'People' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Memories' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Conversations' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Family Archive' })).toBeInTheDocument()
-
-    await waitFor(() => {
-      expect(screen.queryByLabelText(/archive updates needing review/i)).not.toBeInTheDocument()
-    })
-
-    vi.restoreAllMocks()
+    expect(screen.getAllByRole('link', { name: 'Home' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByRole('link', { name: 'Family' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByRole('link', { name: 'Memories' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByRole('link', { name: 'Settings' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByRole('button', { name: 'Family Archive' })).not.toBeInTheDocument()
   })
 
   it('requires explicit checkboxes before confirming voice cloning consent', () => {
@@ -90,11 +74,10 @@ describe('Smritiya AI — A Living Family Archive UI', () => {
       />,
     )
 
-    const confirmBtn = screen.getByRole('button', { name: /Confirm Voice Consent/i })
-    expect(confirmBtn).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Confirm Voice Consent/i })).toBeDisabled()
   })
 
-  it('renders 8-step CreateCompanionPage with memorial authorization disclosure', () => {
+  it('renders simplified 5-step CreateCompanionPage wizard', () => {
     render(
       <MemoryRouter>
         <CreateCompanionPage />
@@ -102,10 +85,12 @@ describe('Smritiya AI — A Living Family Archive UI', () => {
     )
 
     expect(screen.getByText('Add a family member')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '1. Person details' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '4. Consent check' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '8. Save companion' })).toBeInTheDocument()
-    expect(screen.getByText(/Memorial archive for someone who has passed away/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1. Who is this?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2. Add their voice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '3. Add memories' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '4. Language' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '5. Review & save' })).toBeInTheDocument()
+    expect(screen.getByText(/Memorial profile for someone who has passed away/i)).toBeInTheDocument()
   })
 
   it('renders TimelinePage and FamilyHubPage cleanly without synthetic seed records', async () => {
@@ -140,7 +125,7 @@ describe('Smritiya AI — A Living Family Archive UI', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders SettingsPage showing honest backend key and health state', async () => {
+  it('renders minimal user-friendly SettingsPage without developer clutter', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -155,6 +140,10 @@ describe('Smritiya AI — A Living Family Archive UI', () => {
           default_response_length: 'balanced',
           default_language: 'te-IN',
           auto_vad_enabled: true,
+          simplified_mode: false,
+          larger_text: false,
+          notifications_enabled: true,
+          playback_speed: '1.0',
         },
         service_health: [],
         recent_usage: [],
@@ -168,9 +157,15 @@ describe('Smritiya AI — A Living Family Archive UI', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText('Not configured')).toBeInTheDocument()
-      expect(screen.getByText('Key unset')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Language' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Voice playback' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Microphone' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Accessibility' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Help & support' })).toBeInTheDocument()
+      expect(screen.getByText('Not connected yet')).toBeInTheDocument()
     })
+    expect(screen.queryByText(/backend\/\.env/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/GET \/v2\/models/i)).not.toBeInTheDocument()
     vi.restoreAllMocks()
   })
 })

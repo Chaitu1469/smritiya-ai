@@ -37,18 +37,18 @@ export function AudioLevelVisualizer({ mode, level, label }: AudioLevelVisualize
     ctx.beginPath()
     ctx.moveTo(16, cy)
     ctx.lineTo(width - 16, cy)
-    ctx.strokeStyle = '#D9D5CA'
+    ctx.strokeStyle = '#E3E5DC'
     ctx.lineWidth = 1
     ctx.stroke()
 
     const barColor =
       mode === 'speaking'
-        ? '#A66D53'
+        ? '#C98C68'
         : mode === 'listening'
-          ? '#35483A'
+          ? '#3E5945'
           : mode === 'error'
             ? '#8E533B'
-            : '#A4AD96'
+            : '#A7B69D'
 
     const count = 36
     const barW = 3

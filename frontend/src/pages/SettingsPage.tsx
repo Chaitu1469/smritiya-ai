@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, RefreshCw, Volume2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, Download, Loader2, Mic, Volume2 } from 'lucide-react'
 import {
-  fetchModelsRegistry,
   fetchSettingsState,
   fetchSystemTestAudioWav,
-  runSarvamHealthProbe,
   updateSettingsState,
 } from '../lib/api'
 import { playWavThroughAudioContext } from '../lib/realtimeAudio'
-import { formatBytes } from '../lib/audioRecorder'
-import { ALL_23_LANGUAGES, getLanguageTierBadge } from '../lib/languages'
-import type { ModelsDiscoveryResponse, ServiceHealthCheck, SettingsState } from '../types'
+import { ALL_23_LANGUAGES } from '../lib/languages'
+import { applyAccessibilityPrefs } from '../App'
+import type { SettingsState } from '../types'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorAlert } from '../components/StatusBanner'
 import { ArchiveLabel } from '../components/archive/ArchiveLabel'
@@ -18,24 +17,24 @@ import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 export function SettingsPage() {
   const [state, setState] = useState<SettingsState | null>(null)
   const [loading, setLoading] = useState(true)
-  const [probing, setProbing] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [testingAudio, setTestingAudio] = useState(false)
-  const [savingPrefs, setSavingPrefs] = useState(false)
-  const [probeBanner, setProbeBanner] = useState('')
+  const [micState, setMicState] = useState<'unknown' | 'granted' | 'denied' | 'prompt'>('unknown')
+  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [modelCatalog, setModelCatalog] = useState<ModelsDiscoveryResponse | null>(null)
-  const [refreshingModels, setRefreshingModels] = useState(false)
 
-  const loadSettings = async (refreshModels = false) => {
+  const loadSettings = async () => {
     setLoading(true)
     setError('')
     try {
-      const [settingsRes, modelsRes] = await Promise.all([
-        fetchSettingsState(),
-        fetchModelsRegistry(refreshModels).catch(() => null),
-      ])
-      setState(settingsRes)
-      if (modelsRes && Array.isArray(modelsRes.models)) setModelCatalog(modelsRes)
+      const data = await fetchSettingsState()
+      setState(data)
+      if (data?.preferences) {
+        applyAccessibilityPrefs({
+          larger_text: Boolean(data.preferences.larger_text),
+          simplified_mode: Boolean(data.preferences.simplified_mode),
+        })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load settings.')
     } finally {
@@ -43,87 +42,171 @@ export function SettingsPage() {
     }
   }
 
-  const handleRefreshModels = async () => {
-    setRefreshingModels(true)
-    try {
-      setModelCatalog(await fetchModelsRegistry(true))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to refresh model discovery.')
-    } finally {
-      setRefreshingModels(false)
-    }
-  }
-
   useEffect(() => {
     void loadSettings()
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'microphone' as PermissionName })
+        .then((res) => setMicState(res.state as 'granted' | 'denied' | 'prompt'))
+        .catch(() => setMicState('unknown'))
+    }
   }, [])
 
-  const handleRunProbe = async () => {
-    setProbing(true)
+  const handlePrefChange = async (patch: Partial<SettingsState['preferences']>) => {
+    if (!state) return
+    setSaving(true)
     setError('')
-    setProbeBanner('')
+    setNotice('')
     try {
-      const res = await runSarvamHealthProbe()
-      setProbeBanner(
-        res.probed
-          ? 'Live connectivity probes executed and recorded below.'
-          : res.reason || 'Live probe skipped cleanly because SARVAM_API_KEY is unset.',
-      )
-      await loadSettings()
+      const updated = await updateSettingsState(patch)
+      setState(updated)
+      applyAccessibilityPrefs({
+        larger_text: Boolean(updated.preferences.larger_text),
+        simplified_mode: Boolean(updated.preferences.simplified_mode),
+      })
+      setNotice('Preferences saved.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Health probe failed.')
+      setError(err instanceof Error ? err.message : 'Unable to save preferences.')
     } finally {
-      setProbing(false)
+      setSaving(false)
     }
   }
 
-  const handleTestBrowserAudio = async () => {
+  const handleRequestMic = async () => {
+    setError('')
+    setNotice('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('This browser does not support microphone access.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.getTracks().forEach((t) => t.stop())
+      setMicState('granted')
+      setNotice('Microphone access is allowed and ready.')
+    } catch {
+      setMicState('denied')
+      setError('Microphone permission was blocked. Allow microphone access in your browser site settings.')
+    }
+  }
+
+  const handleTestSpeaker = async () => {
     setTestingAudio(true)
     setError('')
-    setProbeBanner('')
+    setNotice('')
     try {
       const wavBuf = await fetchSystemTestAudioWav()
       await playWavThroughAudioContext(wavBuf)
-      setProbeBanner('Browser speaker playback succeeded using genuine Sarvam Bulbul speech audio.')
+      setNotice('Speaker check played successfully.')
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Browser failed to decode or play speaker test audio.',
-      )
+      setError(err instanceof Error ? err.message : 'Could not play speaker check.')
     } finally {
       setTestingAudio(false)
     }
   }
 
-  const handlePrefToggle = async (patch: Partial<SettingsState['preferences']>) => {
-    if (!state) return
-    setSavingPrefs(true)
-    try {
-      const updated = await updateSettingsState(patch)
-      setState(updated)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save preferences.')
-    } finally {
-      setSavingPrefs(false)
-    }
-  }
-
-  const healthByKey = new Map<string, ServiceHealthCheck>(
-    (state?.service_health || []).map((h) => [h.service_key, h]),
+  const selectedLangObj = ALL_23_LANGUAGES.find(
+    (l) => l.code === (state?.preferences?.default_language || 'te-IN'),
   )
 
   return (
-    <div className="pb-20 pt-10 sm:pt-12">
-      <div className="archive-wide space-y-10">
+    <div className="pb-16 pt-8 sm:pt-10">
+      <div className="archive-shell space-y-6">
         <PageHeader
-          eyebrow="Configuration"
+          eyebrow="Preferences"
           title="Settings"
-          description="Verify server-side Sarvam connectivity, review local storage, inspect supported Indian languages, and adjust archive retention defaults."
-          actions={
-            <div className="flex flex-wrap gap-2">
+          description="Choose your language, sound, accessibility, and privacy preferences."
+        />
+
+        <ErrorAlert message={error} onRetry={() => void loadSettings()} />
+
+        {notice && (
+          <div role="status" className="paper-sheet flex items-center gap-2 border-[#A7B69D] bg-[#ECEFE8]/65 px-4 py-3 text-sm text-[#29342D]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3E5945]" aria-hidden="true" />
+            <span>{notice}</span>
+          </div>
+        )}
+
+        {loading || !state ? (
+          <div className="space-y-4" role="status" aria-label="Loading settings">
+            <div className="skeleton-stone h-28 rounded-2xl" />
+            <div className="skeleton-stone h-28 rounded-2xl" />
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* 1. Language */}
+            <section className="paper-sheet space-y-3 p-6">
+              <h2 className="font-editorial text-2xl text-[#29342D]">Language</h2>
+              <label htmlFor="setting-lang" className="field-label">
+                Preferred language
+              </label>
+              <select
+                id="setting-lang"
+                disabled={saving}
+                value={state.preferences.default_language || 'te-IN'}
+                onChange={(e) => void handlePrefChange({ default_language: e.target.value })}
+                className="input-field max-w-md"
+              >
+                {ALL_23_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label} ({l.nativeName})
+                  </option>
+                ))}
+              </select>
+              {selectedLangObj && !selectedLangObj.supportsCloning && (
+                <p className="text-xs text-[#8D5436]">
+                  {selectedLangObj.label} supports stories and written translation. Spoken replies are not yet available in this language.
+                </p>
+              )}
+            </section>
+
+            {/* 2. Voice playback preferences */}
+            <section className="paper-sheet space-y-4 p-6">
+              <h2 className="font-editorial text-2xl text-[#29342D]">Voice playback</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="setting-reply-length" className="field-label">
+                    How long replies should be
+                  </label>
+                  <select
+                    id="setting-reply-length"
+                    disabled={saving}
+                    value={state.preferences.default_response_length}
+                    onChange={(e) =>
+                      void handlePrefChange({
+                        default_response_length: e.target.value as 'concise' | 'balanced' | 'detailed',
+                      })
+                    }
+                    className="input-field"
+                  >
+                    <option value="concise">Short (1–2 sentences)</option>
+                    <option value="balanced">Normal (2–4 sentences)</option>
+                    <option value="detailed">Storytelling (4–7 sentences)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="setting-speed" className="field-label">
+                    Playback speed
+                  </label>
+                  <select
+                    id="setting-speed"
+                    disabled={saving}
+                    value={state.preferences.playback_speed || '1.0'}
+                    onChange={(e) => void handlePrefChange({ playback_speed: e.target.value })}
+                    className="input-field"
+                  >
+                    <option value="0.9">Slower &amp; clearer (0.9x)</option>
+                    <option value="1.0">Natural (1.0x)</option>
+                    <option value="1.15">Slightly faster (1.15x)</option>
+                  </select>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => void handleTestBrowserAudio()}
-                disabled={testingAudio}
+                disabled={testingAudio || !state.sarvam_api_configured}
+                onClick={() => void handleTestSpeaker()}
                 className="btn-secondary"
               >
                 {testingAudio ? (
@@ -131,368 +214,176 @@ export function SettingsPage() {
                 ) : (
                   <Volume2 className="h-4 w-4" aria-hidden="true" />
                 )}
-                {testingAudio ? 'Playing speaker check...' : 'Test browser audio'}
+                {testingAudio ? 'Playing speaker check...' : 'Test speaker sound'}
               </button>
-              <button
-                type="button"
-                onClick={() => void handleRunProbe()}
-                disabled={probing}
-                className="btn-primary"
-              >
-                {probing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                )}
-                {probing ? 'Checking connectivity...' : 'Verify Sarvam connectivity'}
-              </button>
-            </div>
-          }
-        />
-
-        <ErrorAlert message={error} onRetry={() => void loadSettings()} />
-
-        {probeBanner && (
-          <div
-            role="status"
-            className="paper-sheet border-[#A4AD96] p-4 font-sans text-sm text-[#35483A]"
-          >
-            {probeBanner}
-          </div>
-        )}
-
-        {loading || !state ? (
-          <div className="skeleton-stone h-48" role="status" aria-label="Loading settings" />
-        ) : (
-          <>
-            <div className="grid gap-8 md:grid-cols-2">
-              <section className="paper-sheet space-y-4 p-6">
-                <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
-                  Backend credential custody
-                </h2>
-                <dl className="divide-y divide-[#D9D5CA] font-sans text-sm">
-                  <div className="flex items-center justify-between py-2.5">
-                    <dt className="text-[#77786E]">SARVAM_API_KEY</dt>
-                    <dd className="font-medium text-[#292D28]">{state.masked_api_key}</dd>
-                  </div>
-                  <div className="flex items-center justify-between py-2.5">
-                    <dt className="text-[#77786E]">API host</dt>
-                    <dd className="text-xs text-[#292D28]">{state.sarvam_base_url}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-[#77786E]">Configured models</dt>
-                    <dd className="text-right text-xs text-[#292D28]">
-                      {state.models.stt} · {state.models.conversation} · {state.models.story}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="font-sans text-xs text-[#77786E]">
-                  Credentials remain strictly on the server inside <code className="text-[#292D28]">backend/.env</code> and never enter browser storage or network responses.
+              {!state.sarvam_api_configured && (
+                <p className="text-xs text-[#72796F]">
+                  Speaker voice testing becomes available once voice services are connected.
                 </p>
-              </section>
+              )}
+            </section>
 
-              <section className="paper-sheet space-y-4 p-6">
-                <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
-                  Local archive storage
-                </h2>
-                <p className="font-sans text-sm font-medium text-[#292D28]">
-                  {formatBytes(state.storage.total_bytes)} across {state.storage.total_files} stored files
-                </p>
-                <dl className="grid grid-cols-2 gap-3 font-sans text-xs">
-                  {Object.entries(state.storage.by_category).map(([bucket, info]) => (
-                    <div key={bucket} className="stone-panel p-3">
-                      <dt className="capitalize text-[#77786E]">{bucket.replace(/_/g, ' ')}</dt>
-                      <dd className="mt-1 font-medium tabular-nums text-[#292D28]">
-                        {formatBytes(info.bytes)} ({info.files})
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            </div>
-
-            <section className="paper-sheet space-y-4 p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D5CA] pb-2">
-                <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
-                  Sarvam service health
-                </h2>
-                <ArchiveLabel tone={state.sarvam_api_configured ? 'forest' : 'terracotta'}>
-                  {state.sarvam_api_configured ? 'API key present' : 'Key unset'}
+            {/* 3. Microphone permissions */}
+            <section className="paper-sheet space-y-3 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial text-2xl text-[#29342D]">Microphone</h2>
+                <ArchiveLabel
+                  tone={micState === 'granted' ? 'forest' : micState === 'denied' ? 'terracotta' : 'stone'}
+                >
+                  {micState === 'granted'
+                    ? 'Allowed'
+                    : micState === 'denied'
+                      ? 'Blocked'
+                      : 'Not checked yet'}
                 </ArchiveLabel>
               </div>
-
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {[
-                  { key: 'sarvam_105b', title: 'Sarvam 105B Conversations' },
-                  { key: 'saaras', title: 'Saaras v4 Speech-to-Text' },
-                  { key: 'content_studio_ivc', title: 'Instant Voice Cloning' },
-                  { key: 'bulbul_tts', title: 'Bulbul Speech Synthesis' },
-                ].map((svc) => {
-                  const rec = healthByKey.get(svc.key)
-                  const healthy = rec?.status === 'healthy'
-                  return (
-                    <div key={svc.key} className="stone-panel space-y-2 p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-sans text-xs font-medium text-[#292D28]">{svc.title}</span>
-                        {healthy && (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#35483A]" aria-hidden="true" />
-                        )}
-                      </div>
-                      <ArchiveLabel
-                        tone={healthy ? 'forest' : rec?.status === 'error' ? 'terracotta' : 'stone'}
-                      >
-                        {rec ? rec.status.replace('_', ' ') : 'Not yet checked'}
-                      </ArchiveLabel>
-                      <p className="font-sans text-xs leading-relaxed text-[#77786E]">
-                        {rec?.detail || 'Use Verify Sarvam connectivity above to test a live request.'}
-                      </p>
-                      {rec?.latency_ms != null && (
-                        <p className="font-sans text-[11px] tabular-nums text-[#35483A]">
-                          Measured: {rec.latency_ms} ms
-                        </p>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-
-            <section className="paper-sheet space-y-4 p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D5CA] pb-2">
-                <div>
-                  <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
-                    23-Language Capability Registry
-                  </h2>
-                  <p className="mt-0.5 font-sans text-xs text-[#77786E]">
-                    22 Scheduled Indian languages + English. Per-model capabilities are reported truthfully — never assumed identical across APIs.
-                  </p>
-                </div>
-                <ArchiveLabel tone="olive">11 full · 12 voice cloning · 23 STT/Translate/Vision</ArchiveLabel>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left font-sans text-xs">
-                  <thead>
-                    <tr className="border-b border-[#D9D5CA] text-[#77786E]">
-                      <th scope="col" className="py-2 pr-3 font-medium">Language</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">Dir</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">Saaras v4</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">Translate</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">105B</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">IVC Clone</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">Bulbul</th>
-                      <th scope="col" className="py-2 pr-2 font-medium">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#D9D5CA] text-[#292D28]">
-                    {ALL_23_LANGUAGES.map((l) => (
-                      <tr key={l.code}>
-                        <td className="py-2 pr-3">
-                          <span className="font-medium">{l.label}</span>{' '}
-                          <span dir={l.dir} className="text-[#77786E]">({l.nativeName})</span>
-                        </td>
-                        <td className="py-2 pr-2 uppercase text-[#77786E]">{l.dir}</td>
-                        <td className="py-2 pr-2 text-[#35483A]">Yes</td>
-                        <td className="py-2 pr-2 text-[#35483A]">{l.supportsMayura ? 'ST+Mayura' : 'ST v1'}</td>
-                        <td className="py-2 pr-2">{l.supports105bNative ? 'Native' : 'Pivot'}</td>
-                        <td className="py-2 pr-2">{l.supportsCloning ? 'Yes' : 'No'}</td>
-                        <td className="py-2 pr-2">{l.supportsBulbul ? 'Yes' : 'No'}</td>
-                        <td className="py-2 pr-2">
-                          <ArchiveLabel
-                            tone={
-                              l.testedStatus === 'verified_live'
-                                ? 'forest'
-                                : l.testedStatus === 'partially_tested'
-                                  ? 'olive'
-                                  : 'stone'
-                            }
-                          >
-                            {l.testedStatus === 'verified_live'
-                              ? 'Verified live'
-                              : l.testedStatus === 'partially_tested'
-                                ? 'Partial'
-                                : getLanguageTierBadge(l)}
-                          </ArchiveLabel>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section className="paper-sheet space-y-4 p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D5CA] pb-2">
-                <div>
-                  <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
-                    Centralized Model Registry &amp; Discovery
-                  </h2>
-                  <p className="mt-0.5 font-sans text-xs text-[#77786E]">
-                    {modelCatalog?.discovered_from_api
-                      ? `Live discovery succeeded (${modelCatalog.discovered_v2_count} models returned from GET /v2/models).`
-                      : modelCatalog?.discovery_error || 'Showing static catalog pending live discovery.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleRefreshModels()}
-                  disabled={refreshingModels}
-                  className="btn-quiet"
-                >
-                  {refreshingModels ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  Refresh /v2/models
+              <p className="text-sm text-[#72796F]">
+                Needed when recording a story or talking with a family companion.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" onClick={() => void handleRequestMic()} className="btn-secondary">
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  Allow microphone
                 </button>
-              </div>
-              {modelCatalog && Array.isArray(modelCatalog.models) && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left font-sans text-xs">
-                    <thead>
-                      <tr className="border-b border-[#D9D5CA] text-[#77786E]">
-                        <th scope="col" className="py-2 pr-3 font-medium">Model ID</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">Category</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">Context</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">Status</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">App Role</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#D9D5CA] text-[#292D28]">
-                      {modelCatalog.models.map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-2 pr-3 font-mono text-[11px] font-medium">{m.id}</td>
-                          <td className="py-2 pr-3 capitalize text-[#77786E]">{m.category.replace(/_/g, ' ')}</td>
-                          <td className="py-2 pr-3 tabular-nums text-[#77786E]">
-                            {m.context_length ? `${Math.round(m.context_length / 1000)}K` : '—'}
-                          </td>
-                          <td className="py-2 pr-3">
-                            <ArchiveLabel
-                              tone={
-                                m.live_status === 'ga' || m.live_status === 'api_service'
-                                  ? 'forest'
-                                  : m.live_status === 'beta' || m.live_status === 'beta_service'
-                                    ? 'olive'
-                                    : m.live_status === 'unavailable_on_account'
-                                      ? 'terracotta'
-                                      : 'stone'
-                              }
-                            >
-                              {m.live_status.replace(/_/g, ' ')}
-                            </ArchiveLabel>
-                          </td>
-                          <td className="py-2 text-[#77786E]">
-                            {m.implemented ? '' : '[Candidate] '}
-                            {m.role}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-
-            <section className="paper-sheet space-y-4 p-6">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
-                Archive retention &amp; conversation defaults
-              </h2>
-              <div className="grid gap-4 font-sans text-xs text-[#292D28] sm:grid-cols-2 lg:grid-cols-4">
-                <label className="stone-panel flex items-start gap-2.5 p-3.5">
+                <label className="inline-flex items-center gap-2.5 text-sm text-[#29342D]">
                   <input
                     type="checkbox"
-                    disabled={savingPrefs}
+                    disabled={saving}
+                    checked={state.preferences.auto_vad_enabled}
+                    onChange={(e) => void handlePrefChange({ auto_vad_enabled: e.target.checked })}
+                  />
+                  Automatically detect when I finish speaking
+                </label>
+              </div>
+            </section>
+
+            {/* 4. Notifications */}
+            <section className="paper-sheet space-y-3 p-6">
+              <h2 className="font-editorial text-2xl text-[#29342D]">Notifications</h2>
+              <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                <input
+                  type="checkbox"
+                  disabled={saving}
+                  checked={state.preferences.notifications_enabled ?? true}
+                  onChange={(e) => void handlePrefChange({ notifications_enabled: e.target.checked })}
+                  className="mt-0.5"
+                />
+                <span>
+                  Show gentle in-app reminders for family contributions waiting for review.
+                </span>
+              </label>
+            </section>
+
+            {/* 5. Accessibility preferences */}
+            <section className="paper-sheet space-y-3 p-6">
+              <h2 className="font-editorial text-2xl text-[#29342D]">Accessibility</h2>
+              <div className="space-y-3">
+                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                  <input
+                    type="checkbox"
+                    disabled={saving}
+                    checked={Boolean(state.preferences.larger_text)}
+                    onChange={(e) => void handlePrefChange({ larger_text: e.target.checked })}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="font-medium">Larger readable text</span>
+                    <span className="block text-xs text-[#72796F]">
+                      Increases text and button size across Smritiya AI.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                  <input
+                    type="checkbox"
+                    disabled={saving}
+                    checked={Boolean(state.preferences.simplified_mode)}
+                    onChange={(e) => void handlePrefChange({ simplified_mode: e.target.checked })}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="font-medium">Simplified view</span>
+                    <span className="block text-xs text-[#72796F]">
+                      Hides extra secondary controls for a calmer screen.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </section>
+
+            {/* 6. Privacy and data management */}
+            <section className="paper-sheet space-y-4 p-6">
+              <h2 className="font-editorial text-2xl text-[#29342D]">Privacy &amp; data</h2>
+              <div className="space-y-3">
+                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                  <input
+                    type="checkbox"
+                    disabled={saving}
                     checked={state.preferences.retain_conversation_audio}
                     onChange={(e) =>
-                      void handlePrefToggle({ retain_conversation_audio: e.target.checked })
+                      void handlePrefChange({ retain_conversation_audio: e.target.checked })
                     }
                     className="mt-0.5"
                   />
-                  <span>Retain AI conversation audio clips locally</span>
+                  <span>Save conversation voice clips so I can replay them later.</span>
                 </label>
-                <label className="stone-panel flex items-start gap-2.5 p-3.5">
+                <label className="flex items-start gap-3 text-sm text-[#29342D]">
                   <input
                     type="checkbox"
-                    disabled={savingPrefs}
+                    disabled={saving}
                     checked={state.preferences.retain_conversation_transcripts}
                     onChange={(e) =>
-                      void handlePrefToggle({ retain_conversation_transcripts: e.target.checked })
+                      void handlePrefChange({ retain_conversation_transcripts: e.target.checked })
                     }
                     className="mt-0.5"
                   />
-                  <span>Retain conversation transcripts locally</span>
+                  <span>Save written conversation transcripts.</span>
                 </label>
-                <label className="stone-panel flex items-start gap-2.5 p-3.5">
-                  <input
-                    type="checkbox"
-                    disabled={savingPrefs}
-                    checked={state.preferences.auto_vad_enabled}
-                    onChange={(e) => void handlePrefToggle({ auto_vad_enabled: e.target.checked })}
-                    className="mt-0.5"
-                  />
-                  <span>Automatic speech pause detection in listening room</span>
-                </label>
-                <div className="stone-panel p-3.5">
-                  <label htmlFor="pref-res-len" className="field-label">
-                    Default reply length
-                  </label>
-                  <select
-                    id="pref-res-len"
-                    disabled={savingPrefs}
-                    value={state.preferences.default_response_length}
-                    onChange={(e) =>
-                      void handlePrefToggle({
-                        default_response_length: e.target.value as 'concise' | 'balanced' | 'detailed',
-                      })
-                    }
-                    className="input-field py-1.5 text-xs"
-                  >
-                    <option value="concise">Concise (1-2 sentences)</option>
-                    <option value="balanced">Balanced (2-4 sentences)</option>
-                    <option value="detailed">Detailed (4-7 sentences)</option>
-                  </select>
+              </div>
+              <div className="flex flex-wrap gap-3 pt-1">
+                <a href="/api/privacy/export" className="btn-secondary">
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Download my family data
+                </a>
+                <Link to="/privacy" className="btn-quiet">
+                  Voice consent &amp; deletion
+                </Link>
+              </div>
+            </section>
+
+            {/* 7. Help and support */}
+            <section className="paper-sheet space-y-3 p-6">
+              <h2 className="font-editorial text-2xl text-[#29342D]">Help &amp; support</h2>
+              <div className="space-y-3 text-sm text-[#72796F]">
+                <div>
+                  <p className="font-semibold text-[#29342D]">Can&apos;t hear sound?</p>
+                  <p>Check that your device volume is up, click anywhere inside the page, and press &ldquo;Test speaker sound&rdquo; above.</p>
+                </div>
+                <div>
+                  <p className="font-semibold text-[#29342D]">How does voice permission work?</p>
+                  <p>Only upload a voice recording when you have permission from that person or authorized family. You can remove a saved voice at any time from their profile or Privacy &amp; consent.</p>
+                </div>
+                <div>
+                  <p className="font-semibold text-[#29342D]">Is this really my family member speaking?</p>
+                  <p>No. Smritiya AI creates a gentle AI simulation based only on the memories and voice samples you save. It does not invent memories or bring back a deceased person.</p>
                 </div>
               </div>
             </section>
 
-            <section className="paper-sheet space-y-3 p-6">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
-                Recent API activity ({state.recent_usage.length})
-              </h2>
-              {state.recent_usage.length === 0 ? (
-                <p className="font-sans text-xs text-[#77786E]">
-                  No live Sarvam API calls logged yet. Real usage metrics appear here automatically when services are invoked.
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left font-sans text-xs">
-                    <thead>
-                      <tr className="border-b border-[#D9D5CA] text-[#77786E]">
-                        <th scope="col" className="py-2 pr-3 font-medium">Service</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">Operation</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">Usage</th>
-                        <th scope="col" className="py-2 pr-3 font-medium">Latency</th>
-                        <th scope="col" className="py-2 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#D9D5CA] text-[#292D28]">
-                      {state.recent_usage.map((u) => (
-                        <tr key={u.id}>
-                          <td className="py-2.5 pr-3 font-medium">{u.service_key} ({u.model})</td>
-                          <td className="py-2.5 pr-3 text-[#77786E]">{u.operation}</td>
-                          <td className="py-2.5 pr-3 tabular-nums text-[#77786E]">{u.tokens_used} tok · {u.chars_used} ch</td>
-                          <td className="py-2.5 pr-3 tabular-nums">{u.latency_ms != null ? `${u.latency_ms} ms` : '—'}</td>
-                          <td className={`py-2.5 ${u.success ? 'text-[#35483A]' : 'text-[#8E3F35]'}`}>
-                            {u.success ? 'Succeeded' : u.error_message}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+            {/* 8. About Smritiya */}
+            <section className="paper-sheet space-y-2 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-editorial text-2xl text-[#29342D]">About Smritiya</h2>
+                <ArchiveLabel tone={state.sarvam_api_configured ? 'forest' : 'terracotta'}>
+                  {state.sarvam_api_configured ? 'Voice service connected' : 'Not connected yet'}
+                </ArchiveLabel>
+              </div>
+              <p className="text-sm leading-relaxed text-[#72796F]">
+                <strong className="text-[#29342D]">Smritiya AI — Every Voice Holds a Memory.</strong>{' '}
+                Created to help families preserve voices, stories, and warmth across generations and Indian languages.
+              </p>
             </section>
-          </>
+          </div>
         )}
       </div>
     </div>

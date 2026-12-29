@@ -203,3 +203,33 @@ def test_vercel_config_and_ephemeral_tmp_default(monkeypatch):
     assert s.db_path.parent.name == "smritiya"
     assert s.storage_dir.parent.name == "smritiya"
     get_settings.cache_clear()
+
+
+def test_health_diagnostics_and_admin_guard(tmp_path: Path, monkeypatch):
+    with _fresh_client(tmp_path) as client:
+        h = client.get("/api/health")
+        assert h.status_code == 200
+        hd = h.json()
+        assert hd["database_available"] is True
+        assert hd["storage_available"] is True
+        assert hd["sarvam_api_configured"] is False
+        assert hd["sarvam_auth_state"] == "key_not_configured"
+        assert "version" in hd and "environment" in hd
+
+        # Misnamed env var warning without leaking value
+        monkeypatch.setenv("SARVAM_KEY", "secret-never-shown")
+        from app.config import get_settings
+
+        get_settings.cache_clear()
+        h2 = client.get("/api/health").json()
+        assert h2["sarvam_auth_state"] == "key_not_configured"
+        assert "SARVAM_KEY" in h2["sarvam_note"]
+        assert "secret-never-shown" not in h2["sarvam_note"]
+
+        # Admin diagnostics blocked in production without token
+        monkeypatch.setenv("VERCEL_ENV", "production")
+        monkeypatch.delenv("ADMIN_DIAGNOSTICS_TOKEN", raising=False)
+        get_settings.cache_clear()
+        blocked = client.get("/api/admin/diagnostics")
+        assert blocked.status_code == 403
+        get_settings.cache_clear()

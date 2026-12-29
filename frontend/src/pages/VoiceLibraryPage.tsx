@@ -210,12 +210,12 @@ export function VoiceLibraryPage() {
           }
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D9D5CA] pb-4">
-          <p className="font-sans text-xs text-[#77786E]">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E3E5DC] pb-4">
+          <p className="font-sans text-xs text-[#72796F]">
             Showing {filteredCompanions.length} of {companions.length} family profiles
           </p>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-2 font-sans text-xs text-[#77786E]">
+            <label className="inline-flex items-center gap-2 font-sans text-xs text-[#72796F]">
               <input
                 type="checkbox"
                 checked={showArchived}
@@ -224,7 +224,7 @@ export function VoiceLibraryPage() {
               Show archived
             </label>
             <div className="flex items-center gap-2">
-              <label htmlFor="vl-status-filter" className="font-sans text-xs font-medium text-[#77786E]">
+              <label htmlFor="vl-status-filter" className="font-sans text-xs font-medium text-[#72796F]">
                 Voice status
               </label>
               <select
@@ -234,10 +234,10 @@ export function VoiceLibraryPage() {
                 className="input-field w-auto py-1.5 text-xs"
               >
                 <option value="all">All</option>
-                <option value="active">Cloned voice ready</option>
-                <option value="pending_registration">Consent pending</option>
-                <option value="failed">Registration failed</option>
-                <option value="bulbul_preset">Bulbul narrator</option>
+                <option value="active">Ready to talk</option>
+                <option value="pending_registration">Voice setup pending</option>
+                <option value="failed">Needs retry</option>
+                <option value="bulbul_preset">Narrator voice</option>
                 <option value="archived">Archived</option>
               </select>
             </div>
@@ -271,8 +271,8 @@ export function VoiceLibraryPage() {
                 <article key={comp.id} className="paper-sheet p-6 sm:p-8">
                   {isEditing ? (
                     <form onSubmit={(e) => void handleSaveEdit(e, comp.id)} className="space-y-4">
-                      <div className="flex items-center justify-between border-b border-[#D9D5CA] pb-3">
-                        <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                      <div className="flex items-center justify-between border-b border-[#E3E5DC] pb-3">
+                        <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                           Edit {comp.name}&apos;s details
                         </h2>
                         <button
@@ -371,15 +371,15 @@ export function VoiceLibraryPage() {
                           />
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h2 className="font-editorial text-2xl font-normal text-[#292D28] sm:text-3xl">
-                                <Link to={`/companions/${comp.id}`} className="hover:text-[#35483A]">
+                              <h2 className="font-editorial text-2xl font-normal text-[#29342D] sm:text-3xl">
+                                <Link to={`/companions/${comp.id}`} className="hover:text-[#3E5945]">
                                   {comp.name}
                                 </Link>
                               </h2>
                               {comp.is_archived && <ArchiveLabel tone="muted">Archived</ArchiveLabel>}
                               {comp.is_deceased && <ArchiveLabel tone="terracotta">Memorial</ArchiveLabel>}
                             </div>
-                            <p className="font-sans text-xs text-[#77786E]">
+                            <p className="font-sans text-xs text-[#72796F]">
                               {[
                                 comp.relationship,
                                 getLanguageLabel(comp.preferred_language),
@@ -413,7 +413,7 @@ export function VoiceLibraryPage() {
                                         : 'No voice sample'}
                               </ArchiveLabel>
                               {comp.consent_authorizer_name && (
-                                <span className="font-sans text-xs text-[#77786E]">
+                                <span className="font-sans text-xs text-[#72796F]">
                                   Authorized by {comp.consent_authorizer_name}
                                 </span>
                               )}
@@ -459,7 +459,7 @@ export function VoiceLibraryPage() {
                       </div>
 
                       {comp.biography && (
-                        <p className="max-w-3xl font-sans text-sm leading-relaxed text-[#77786E]">
+                        <p className="max-w-3xl font-sans text-sm leading-relaxed text-[#72796F]">
                           {comp.biography}
                         </p>
                       )}
@@ -467,7 +467,7 @@ export function VoiceLibraryPage() {
                       {vp && (
                         <div className="stone-panel space-y-4 p-4 sm:p-5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-sans text-xs font-medium text-[#292D28]">
+                            <span className="font-sans text-xs font-medium text-[#29342D]">
                               Authorized voice profile · Status: {vp.status.replace('_', ' ')}
                             </span>
                             <div className="flex flex-wrap gap-2">
@@ -525,8 +525,8 @@ export function VoiceLibraryPage() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9D5CA] pt-3">
-                        <span className="font-sans text-xs text-[#77786E]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E5DC] pt-3">
+                        <span className="font-sans text-xs text-[#72796F]">
                           Last conversation: {comp.last_conversation_at ? new Date(comp.last_conversation_at).toLocaleDateString() : 'None recorded yet'}
                         </span>
                         <button

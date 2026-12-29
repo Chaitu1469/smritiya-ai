@@ -440,6 +440,10 @@ export interface SettingsState {
     default_response_length: 'concise' | 'balanced' | 'detailed'
     default_language: string
     auto_vad_enabled: boolean
+    simplified_mode?: boolean
+    larger_text?: boolean
+    notifications_enabled?: boolean
+    playback_speed?: string
   }
   service_health: ServiceHealthCheck[]
   recent_usage: ApiUsageRecord[]

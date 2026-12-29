@@ -185,7 +185,7 @@ export function MemoryDetailPage() {
   if (!memory) {
     return (
       <div className="archive-wide space-y-4 py-12">
-        <h1 className="font-editorial text-3xl text-[#292D28]">Memory not found</h1>
+        <h1 className="font-editorial text-3xl text-[#29342D]">Memory not found</h1>
         <ErrorAlert message={error || 'Memory not found.'} />
         <Link to="/vault" className="btn-secondary">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -197,12 +197,12 @@ export function MemoryDetailPage() {
 
   return (
     <div className="pb-20">
-      <section className="border-b border-[#D9D5CA] bg-[#FAF9F5] pb-10 pt-8 sm:pt-10">
+      <section className="border-b border-[#E3E5DC] bg-[#FFFFFF] pb-10 pt-8 sm:pt-10">
         <div className="archive-wide space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/vault"
-              className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-sm text-[#77786E] hover:text-[#292D28]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-sm text-[#72796F] hover:text-[#29342D]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               All memories
@@ -239,7 +239,7 @@ export function MemoryDetailPage() {
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-[#D9D5CA] pt-5">
+          <div className="space-y-2 border-t border-[#E3E5DC] pt-5">
             <div className="flex flex-wrap gap-2">
               <ArchiveLabel tone="olive">Preserved Family Story</ArchiveLabel>
               {memory.detected_language && (
@@ -248,10 +248,10 @@ export function MemoryDetailPage() {
                 </ArchiveLabel>
               )}
             </div>
-            <h1 className="font-editorial text-3xl font-normal text-[#292D28] sm:text-5xl">
+            <h1 className="font-editorial text-3xl font-normal text-[#29342D] sm:text-5xl">
               {titleInput.trim() || memory.title}
             </h1>
-            <p className="font-sans text-xs text-[#77786E]">
+            <p className="font-sans text-xs text-[#72796F]">
               {[
                 memory.family_member_name,
                 memory.relationship,
@@ -279,13 +279,13 @@ export function MemoryDetailPage() {
           {/* Transcript & Memoir Editor */}
           <div className="space-y-6 lg:col-span-7">
             <div className="paper-sheet space-y-5 p-6 sm:p-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D9D5CA] pb-3">
-                <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E5DC] pb-3">
+                <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                   Story transcript &amp; memoir notes
                 </h2>
                 <div className="flex items-center gap-2">
                   {savedFlag && (
-                    <span className="inline-flex items-center gap-1 font-sans text-xs text-[#35483A]">
+                    <span className="inline-flex items-center gap-1 font-sans text-xs text-[#3E5945]">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Saved
                     </span>
@@ -358,14 +358,14 @@ export function MemoryDetailPage() {
 
             {memory.chapters.length > 0 && (
               <div className="paper-sheet space-y-4 p-6 sm:p-8">
-                <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+                <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
                   Chapters
                 </h2>
-                <div className="divide-y divide-[#D9D5CA]">
+                <div className="divide-y divide-[#E3E5DC]">
                   {memory.chapters.map((ch, idx) => (
                     <div key={idx} className="py-3 first:pt-0 last:pb-0">
-                      <h3 className="font-editorial text-lg text-[#292D28]">{ch.title}</h3>
-                      <p className="mt-1 font-sans text-sm leading-relaxed text-[#77786E]">{ch.summary}</p>
+                      <h3 className="font-editorial text-lg text-[#29342D]">{ch.title}</h3>
+                      <p className="mt-1 font-sans text-sm leading-relaxed text-[#72796F]">{ch.summary}</p>
                     </div>
                   ))}
                 </div>
@@ -376,7 +376,7 @@ export function MemoryDetailPage() {
           {/* Right rail: Transcription controls, grounded metadata, prompts */}
           <aside className="space-y-6 lg:col-span-5">
             <div className="paper-sheet space-y-4 p-6">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
                 Process audio &amp; story
               </h2>
 
@@ -406,7 +406,7 @@ export function MemoryDetailPage() {
                 </select>
               </div>
 
-              <label className="flex items-center gap-2 font-sans text-xs text-[#77786E]">
+              <label className="flex items-center gap-2 font-sans text-xs text-[#72796F]">
                 <input
                   type="checkbox"
                   checked={withDiarization}
@@ -439,12 +439,12 @@ export function MemoryDetailPage() {
 
             {(memory.people.length > 0 || memory.places.length > 0 || memory.dates_events.length > 0) && (
               <div className="paper-sheet space-y-4 p-6">
-                <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-xl font-normal text-[#292D28]">
+                <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-xl font-normal text-[#29342D]">
                   Details mentioned
                 </h2>
                 {memory.people.length > 0 && (
                   <div className="space-y-1.5">
-                    <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#77786E]">
+                    <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#72796F]">
                       <Users className="h-3.5 w-3.5" aria-hidden="true" /> People
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -458,7 +458,7 @@ export function MemoryDetailPage() {
                 )}
                 {memory.places.length > 0 && (
                   <div className="space-y-1.5">
-                    <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#77786E]">
+                    <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#72796F]">
                       <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> Places
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -472,10 +472,10 @@ export function MemoryDetailPage() {
                 )}
                 {memory.dates_events.length > 0 && (
                   <div className="space-y-1.5">
-                    <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#77786E]">
+                    <p className="inline-flex items-center gap-1.5 font-sans text-xs font-medium text-[#72796F]">
                       <Calendar className="h-3.5 w-3.5" aria-hidden="true" /> Dates &amp; events
                     </p>
-                    <ul className="space-y-1 font-sans text-xs text-[#292D28]">
+                    <ul className="space-y-1 font-sans text-xs text-[#29342D]">
                       {memory.dates_events.map((d) => (
                         <li key={d}>{d}</li>
                       ))}
@@ -487,10 +487,10 @@ export function MemoryDetailPage() {
                   <>
                     <EditorialDivider />
                     <div className="space-y-1.5">
-                      <p className="font-sans text-xs font-medium text-[#292D28]">
+                      <p className="font-sans text-xs font-medium text-[#29342D]">
                         Explicitly stated facts
                       </p>
-                      <ul className="list-disc space-y-1 pl-4 font-sans text-xs text-[#77786E]">
+                      <ul className="list-disc space-y-1 pl-4 font-sans text-xs text-[#72796F]">
                         {memory.explicit_facts.map((f, i) => (
                           <li key={i}>{f}</li>
                         ))}
@@ -503,13 +503,13 @@ export function MemoryDetailPage() {
 
             {prompts.length > 0 && (
               <div className="paper-sheet space-y-3 p-6">
-                <div className="flex items-center justify-between border-b border-[#D9D5CA] pb-2">
-                  <h2 className="font-editorial text-xl font-normal text-[#292D28]">
+                <div className="flex items-center justify-between border-b border-[#E3E5DC] pb-2">
+                  <h2 className="font-editorial text-xl font-normal text-[#29342D]">
                     Questions for your next call
                   </h2>
                   <Link
                     to={`/call-companion?memory=${memory.id}`}
-                    className="inline-flex items-center gap-1 font-sans text-xs font-medium text-[#35483A] hover:underline"
+                    className="inline-flex items-center gap-1 font-sans text-xs font-medium text-[#3E5945] hover:underline"
                   >
                     <PhoneCall className="h-3 w-3" aria-hidden="true" />
                     Call notes
@@ -517,7 +517,7 @@ export function MemoryDetailPage() {
                 </div>
                 <ul className="space-y-2.5">
                   {prompts.map((p) => (
-                    <li key={p.id} className="stone-panel p-3.5 font-sans text-sm leading-relaxed text-[#292D28]">
+                    <li key={p.id} className="stone-panel p-3.5 font-sans text-sm leading-relaxed text-[#29342D]">
                       “{p.question_text}”
                     </li>
                   ))}

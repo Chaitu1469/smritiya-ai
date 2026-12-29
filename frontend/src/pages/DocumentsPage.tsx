@@ -156,13 +156,13 @@ export function DocumentsPage() {
         <ErrorAlert message={error} onRetry={() => void load()} />
 
         {notice && (
-          <div role="status" className="paper-sheet border-[#A4AD96] p-4 font-sans text-sm text-[#35483A]">
+          <div role="status" className="paper-sheet border-[#A7B69D] p-4 font-sans text-sm text-[#3E5945]">
             {notice}
           </div>
         )}
 
         <form onSubmit={(e) => void handleUpload(e)} className="paper-sheet space-y-4 p-6">
-          <h2 className="font-editorial text-2xl text-[#292D28]">Upload a family document</h2>
+          <h2 className="font-editorial text-2xl text-[#29342D]">Upload a family document</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="doc-title" className="field-label">Document title</label>
@@ -214,7 +214,7 @@ export function DocumentsPage() {
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 font-sans text-xs text-[#292D28]">
+          <label className="flex items-start gap-2.5 font-sans text-xs text-[#29342D]">
             <input
               type="checkbox"
               checked={consent}
@@ -250,13 +250,13 @@ export function DocumentsPage() {
               const docDir = getLanguageDir(doc.language_code)
               return (
                 <article key={doc.id} className="paper-sheet space-y-4 p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9D5CA] pb-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E3E5DC] pb-3">
                     <div className="space-y-1">
-                      <h3 className="flex items-center gap-2 font-editorial text-2xl text-[#292D28]">
-                        <FileText className="h-4 w-4 text-[#35483A]" aria-hidden="true" />
+                      <h3 className="flex items-center gap-2 font-editorial text-2xl text-[#29342D]">
+                        <FileText className="h-4 w-4 text-[#3E5945]" aria-hidden="true" />
                         {doc.title}
                       </h3>
-                      <p className="font-sans text-xs text-[#77786E]">
+                      <p className="font-sans text-xs text-[#72796F]">
                         {doc.original_filename} · {getLanguageLabel(doc.language_code)} · Model: {doc.model_used}
                       </p>
                     </div>

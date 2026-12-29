@@ -4,7 +4,8 @@ import time
 import uuid
 import wave
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Response
+import httpx
+from fastapi import APIRouter, Header, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -46,15 +47,125 @@ class SettingsUpdateIn(BaseModel):
     default_response_length: str | None = None
     default_language: str | None = None
     auto_vad_enabled: bool | None = None
+    simplified_mode: bool | None = None
+    larger_text: bool | None = None
+    notifications_enabled: bool | None = None
+    playback_speed: str | None = None
+
+
+def _classify_sarvam_auth_probe(settings) -> tuple[str, str]:
+    """Perform a single safe non-retried GET /v2/models auth probe and classify 8 exact states."""
+    if not settings.has_api_key:
+        if settings.misnamed_sarvam_env_vars:
+            return (
+                "key_not_configured",
+                f"Canonical SARVAM_API_KEY is missing (found non-canonical env var name: {', '.join(settings.misnamed_sarvam_env_vars)}). Rename it to SARVAM_API_KEY and redeploy.",
+            )
+        return (
+            "key_not_configured",
+            "SARVAM_API_KEY is not configured on the backend service.",
+        )
+
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            resp = client.get(
+                f"{settings.sarvam_base_url}/v2/models",
+                headers={"api-subscription-key": settings.sarvam_api_key},
+            )
+    except httpx.TimeoutException:
+        return ("service_unavailable", "Sarvam API timed out while checking connectivity.")
+    except Exception:
+        return ("service_unavailable", "Unable to reach Sarvam API from backend.")
+
+    if resp.status_code == 200:
+        return ("verified_ok", "Sarvam authentication succeeded via a live request.")
+    if resp.status_code == 401:
+        return ("auth_rejected", "Sarvam rejected the API key (HTTP 401). Check or rotate SARVAM_API_KEY.")
+    if resp.status_code == 403:
+        return ("permission_denied", "API key authenticated but lacks permission for this endpoint/model (HTTP 403).")
+    if resp.status_code == 429:
+        return ("rate_limited", "Sarvam rate limit reached (HTTP 429). Retry shortly.")
+    if 400 <= resp.status_code < 500:
+        return ("invalid_request", f"Sarvam returned HTTP {resp.status_code} during health check.")
+    return ("service_unavailable", f"Sarvam returned HTTP {resp.status_code}.")
 
 
 @router.get("/health")
-def health_check() -> dict[str, object]:
+def health_check(verify: bool = False) -> dict[str, object]:
     settings = get_settings()
+    db_ok = False
+    try:
+        with get_db() as conn:
+            conn.execute("SELECT 1").fetchone()
+        db_ok = True
+    except Exception:
+        db_ok = False
+
+    storage_ok = False
+    try:
+        settings.storage_dir.mkdir(parents=True, exist_ok=True)
+        storage_ok = settings.storage_dir.exists() and settings.storage_dir.is_dir()
+    except Exception:
+        storage_ok = False
+
+    if verify:
+        auth_state, sarvam_note = _classify_sarvam_auth_probe(settings)
+    elif not settings.has_api_key:
+        if settings.misnamed_sarvam_env_vars:
+            auth_state = "key_not_configured"
+            sarvam_note = (
+                f"Canonical SARVAM_API_KEY is missing (detected {', '.join(settings.misnamed_sarvam_env_vars)}). "
+                "Rename to SARVAM_API_KEY on the backend service and redeploy."
+            )
+        else:
+            auth_state = "key_not_configured"
+            sarvam_note = "SARVAM_API_KEY is not configured on the backend service."
+    else:
+        auth_state = "key_configured_unverified"
+        sarvam_note = "SARVAM_API_KEY is present on the backend (use ?verify=true to test live authentication)."
+
     return {
-        "status": "ok",
+        "status": "ok" if db_ok else "degraded",
         "service": "smritiya-ai-backend",
+        "version": settings.app_version,
+        "environment": settings.deployment_env,
+        "database_available": db_ok,
+        "storage_available": storage_ok,
+        "storage_ephemeral": settings.is_ephemeral_serverless,
         "sarvam_api_configured": settings.has_api_key,
+        "sarvam_auth_state": auth_state,
+        "sarvam_note": sarvam_note,
+    }
+
+
+@router.get("/admin/diagnostics")
+def get_protected_diagnostics(x_admin_token: str | None = Header(default=None)) -> dict[str, object]:
+    """Protected developer diagnostics (disabled in production unless ADMIN_DIAGNOSTICS_TOKEN matches)."""
+    settings = get_settings()
+    is_local = settings.deployment_env == "local"
+    if not is_local:
+        if not settings.admin_diagnostics_token or x_admin_token != settings.admin_diagnostics_token:
+            raise HTTPException(status_code=403, detail="Developer diagnostics are restricted in production.")
+    auth_state, note = _classify_sarvam_auth_probe(settings)
+    with get_db() as conn:
+        usage = [
+            dict(r)
+            for r in conn.execute("SELECT * FROM api_usage_records ORDER BY created_at DESC LIMIT 25").fetchall()
+        ]
+    return {
+        "environment": settings.deployment_env,
+        "version": settings.app_version,
+        "storage_ephemeral": settings.is_ephemeral_serverless,
+        "storage": compute_storage_usage(settings),
+        "sarvam_auth_state": auth_state,
+        "sarvam_note": note,
+        "misnamed_env_vars": settings.misnamed_sarvam_env_vars,
+        "models": {
+            "stt": settings.stt_model,
+            "conversation": settings.conversation_model,
+            "story": settings.story_model,
+        },
+        "recent_usage": usage,
     }
 
 
@@ -223,6 +334,10 @@ def get_app_settings() -> dict[str, object]:
             "default_response_length": prefs.get("default_response_length", "balanced"),
             "default_language": prefs.get("default_language", "te-IN"),
             "auto_vad_enabled": prefs.get("auto_vad_enabled", "true") == "true",
+            "simplified_mode": prefs.get("simplified_mode", "false") == "true",
+            "larger_text": prefs.get("larger_text", "false") == "true",
+            "notifications_enabled": prefs.get("notifications_enabled", "true") == "true",
+            "playback_speed": prefs.get("playback_speed", "1.0"),
         },
         "service_health": health,
         "recent_usage": usage,

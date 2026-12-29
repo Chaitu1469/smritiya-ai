@@ -60,7 +60,7 @@ export function LanguagePicker({
         ))}
       </select>
       {showLimitation && selected && selected.limitations && (
-        <p className="mt-1 font-sans text-[11px] leading-snug text-[#7D4730]">
+        <p className="mt-1 font-sans text-[11px] leading-snug text-[#8D5436]">
           {getLanguageTierBadge(selected)}: {selected.limitations}
         </p>
       )}

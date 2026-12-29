@@ -15,6 +15,22 @@ class Settings:
     def __init__(self) -> None:
         self.project_root: Path = PROJECT_ROOT
         self.sarvam_api_key: str = os.getenv("SARVAM_API_KEY", "").strip()
+        # Detect legacy/misnamed environment variables without ever exposing their values
+        legacy_candidates = ("SARVAM_API_SUBSCRIPTION_KEY", "SARVAM_KEY", "SARVAM_TOKEN")
+        self.misnamed_sarvam_env_vars: list[str] = [
+            name for name in legacy_candidates if os.getenv(name, "").strip()
+        ]
+        self.admin_diagnostics_token: str = os.getenv("ADMIN_DIAGNOSTICS_TOKEN", "").strip()
+        self.app_version: str = "1.0.0"
+        vercel_env = os.getenv("VERCEL_ENV", "").strip().lower()
+        if vercel_env == "production":
+            self.deployment_env: str = "vercel-production"
+        elif vercel_env:
+            self.deployment_env = f"vercel-{vercel_env}"
+        elif os.getenv("VERCEL"):
+            self.deployment_env = "vercel"
+        else:
+            self.deployment_env = "local"
         self.sarvam_base_url: str = os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").strip().rstrip("/")
         self.stt_model: str = os.getenv("STT_MODEL", "saaras:v4").strip()
         self.conversation_model: str = os.getenv("CONVERSATION_MODEL", "sarvam-105b-conversations").strip()

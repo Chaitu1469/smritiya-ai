@@ -27,7 +27,7 @@ export function PersonIdentity({
       <img
         src={photoUrl}
         alt={name}
-        className={`${dims.box} shrink-0 border border-[#D9D5CA] bg-[#EAE6DC] object-cover ${className}`}
+        className={`${dims.box} shrink-0 border border-[#E3E5DC] bg-[#ECEFE8] object-cover ${className}`}
       />
     )
   }
@@ -41,8 +41,8 @@ export function PersonIdentity({
 
   const colorStyle =
     tone === 'olive'
-      ? 'border-[#35483A]/30 bg-[#35483A] text-[#FAF9F5]'
-      : 'border-[#D9D5CA] bg-[#EAE6DC] text-[#414B3B]'
+      ? 'border-[#3E5945]/30 bg-[#3E5945] text-[#FFFFFF]'
+      : 'border-[#E3E5DC] bg-[#ECEFE8] text-[#3E5945]'
 
   return (
     <div

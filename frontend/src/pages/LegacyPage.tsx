@@ -137,14 +137,14 @@ export function LegacyPage() {
 
         <div className="grid gap-10 lg:grid-cols-12">
           <form onSubmit={(e) => void handleSubmit(e)} className="paper-sheet h-fit space-y-4 p-6 lg:col-span-5 sm:p-7">
-            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+            <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
               Write a milestone message
             </h2>
 
             {companions.length === 0 ? (
-              <p className="font-sans text-xs text-[#77786E]">
+              <p className="font-sans text-xs text-[#72796F]">
                 No family profiles found yet.{' '}
-                <Link to="/companions/new" className="font-medium text-[#35483A] underline">
+                <Link to="/companions/new" className="font-medium text-[#3E5945] underline">
                   Add a family member first
                 </Link>
                 .
@@ -290,8 +290,8 @@ export function LegacyPage() {
               />
             </div>
 
-            <label className="stone-panel flex cursor-pointer items-center gap-2.5 p-3 font-sans text-xs text-[#292D28]">
-              <FileAudio className="h-4 w-4 text-[#414B3B]" aria-hidden="true" />
+            <label className="stone-panel flex cursor-pointer items-center gap-2.5 p-3 font-sans text-xs text-[#29342D]">
+              <FileAudio className="h-4 w-4 text-[#3E5945]" aria-hidden="true" />
               <span className="flex-1 truncate">
                 {audioFile ? audioFile.name : 'Attach original voice recording (optional)'}
               </span>
@@ -303,7 +303,7 @@ export function LegacyPage() {
               />
             </label>
 
-            <label className="flex items-start gap-2.5 font-sans text-xs text-[#292D28]">
+            <label className="flex items-start gap-2.5 font-sans text-xs text-[#29342D]">
               <input
                 type="checkbox"
                 checked={consentConfirmed}
@@ -324,7 +324,7 @@ export function LegacyPage() {
           </form>
 
           <div className="space-y-4 lg:col-span-7">
-            <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+            <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
               Sealed keepsakes ({messages.length})
             </h2>
 
@@ -339,7 +339,7 @@ export function LegacyPage() {
               <div className="space-y-5">
                 {messages.map((m) => (
                   <article key={m.id} className="paper-sheet space-y-4 p-6">
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#D9D5CA] pb-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#E3E5DC] pb-3">
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap gap-2">
                           <ArchiveLabel tone="olive">{m.milestone_type}</ArchiveLabel>
@@ -347,10 +347,10 @@ export function LegacyPage() {
                             {m.is_delivered ? 'Released' : 'Sealed · Conditional'}
                           </ArchiveLabel>
                         </div>
-                        <h3 className="font-editorial text-2xl text-[#292D28]">{m.title}</h3>
-                        <p className="font-sans text-xs text-[#77786E]">
-                          From <strong className="text-[#292D28]">{m.creator_name}</strong> → For{' '}
-                          <strong className="text-[#292D28]">{m.recipient_name}</strong>{' '}
+                        <h3 className="font-editorial text-2xl text-[#29342D]">{m.title}</h3>
+                        <p className="font-sans text-xs text-[#72796F]">
+                          From <strong className="text-[#29342D]">{m.creator_name}</strong> → For{' '}
+                          <strong className="text-[#29342D]">{m.recipient_name}</strong>{' '}
                           {m.recipient_relationship ? `(${m.recipient_relationship})` : ''}
                         </p>
                       </div>
@@ -358,14 +358,14 @@ export function LegacyPage() {
                         type="button"
                         onClick={() => setRevokeTarget(m)}
                         aria-label={`Revoke ${m.title}`}
-                        className="rounded p-1.5 text-[#77786E] hover:text-[#8E3F35]"
+                        className="rounded p-1.5 text-[#72796F] hover:text-[#8E3F35]"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
 
                     {m.message_text && (
-                      <p className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[#292D28]">
+                      <p className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[#29342D]">
                         {m.message_text}
                       </p>
                     )}
@@ -377,9 +377,9 @@ export function LegacyPage() {
                       />
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9D5CA] pt-3 font-sans text-xs text-[#77786E]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E5DC] pt-3 font-sans text-xs text-[#72796F]">
                       <span className="inline-flex items-center gap-1.5">
-                        <Lock className="h-3.5 w-3.5 text-[#35483A]" aria-hidden="true" />
+                        <Lock className="h-3.5 w-3.5 text-[#3E5945]" aria-hidden="true" />
                         {m.delivery_condition}
                         {m.scheduled_unlock_at ? (
                           <span className="ml-2 inline-flex items-center gap-1">

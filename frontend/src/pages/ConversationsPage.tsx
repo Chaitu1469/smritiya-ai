@@ -134,7 +134,7 @@ export function ConversationsPage() {
           }
         />
 
-        <div className="grid grid-cols-1 gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
+        <div className="grid grid-cols-1 gap-3 border-b border-[#E3E5DC] pb-5 md:grid-cols-12" role="search">
           <div className="min-w-0 md:col-span-7">
             <SearchField
               value={query}
@@ -176,7 +176,7 @@ export function ConversationsPage() {
           />
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            <div className="paper-sheet min-w-0 divide-y divide-[#D9D5CA] lg:col-span-4">
+            <div className="paper-sheet min-w-0 divide-y divide-[#E3E5DC] lg:col-span-4">
               {conversations.map((conv) => {
                 const selected = selectedDetail?.conversation.id === conv.id
                 return (
@@ -185,18 +185,18 @@ export function ConversationsPage() {
                     type="button"
                     onClick={() => void handleSelectConversation(conv.id)}
                     className={`block w-full px-5 py-4 text-left transition ${
-                      selected ? 'bg-[#EAE6DC]/75' : 'hover:bg-[#F3F0E9]/70'
+                      selected ? 'bg-[#ECEFE8]/75' : 'hover:bg-[#F5F4EF]/70'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate font-editorial text-xl text-[#292D28]">
+                      <span className="min-w-0 truncate font-editorial text-xl text-[#29342D]">
                         {conv.companion_name}
                       </span>
-                      <span className="shrink-0 font-sans text-xs tabular-nums text-[#77786E]">
+                      <span className="shrink-0 font-sans text-xs tabular-nums text-[#72796F]">
                         {Math.round(conv.duration_seconds)}s
                       </span>
                     </div>
-                    <p className="mt-0.5 font-sans text-xs text-[#77786E]">
+                    <p className="mt-0.5 font-sans text-xs text-[#72796F]">
                       {new Date(conv.started_at).toLocaleDateString()} · {conv.turn_count} turns ·{' '}
                       {getLanguageLabel(conv.language_code)}
                     </p>
@@ -208,12 +208,12 @@ export function ConversationsPage() {
             <div className="min-w-0 lg:col-span-8">
               {selectedDetail ? (
                 <div className="paper-sheet min-w-0 space-y-6 p-6 sm:p-8">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9D5CA] pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E3E5DC] pb-4">
                     <div className="min-w-0">
-                      <h2 className="break-words font-editorial text-2xl font-normal text-[#292D28]">
+                      <h2 className="break-words font-editorial text-2xl font-normal text-[#29342D]">
                         {selectedDetail.conversation.companion_name}
                       </h2>
-                      <p className="font-sans text-xs text-[#77786E]">
+                      <p className="font-sans text-xs text-[#72796F]">
                         {new Date(selectedDetail.conversation.started_at).toLocaleString()} ·{' '}
                         {selectedDetail.conversation.turn_count} turns
                       </p>
@@ -245,7 +245,7 @@ export function ConversationsPage() {
                   </div>
 
                   {selectedDetail.turns.length === 0 ? (
-                    <p className="font-sans text-sm text-[#77786E]">No turns saved in this session.</p>
+                    <p className="font-sans text-sm text-[#72796F]">No turns saved in this session.</p>
                   ) : (
                     <div className="space-y-4">
                       {selectedDetail.turns.map((turn) => (
@@ -253,8 +253,8 @@ export function ConversationsPage() {
                           key={turn.id}
                           className={`rounded-lg border p-4 space-y-3 ${
                             turn.speaker_role === 'user'
-                              ? 'border-[#D9D5CA] bg-[#F3F0E9]'
-                              : 'border-[#A4AD96]/60 bg-[#FAF9F5]'
+                              ? 'border-[#E3E5DC] bg-[#F5F4EF]'
+                              : 'border-[#A7B69D]/60 bg-[#FFFFFF]'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -268,7 +268,7 @@ export function ConversationsPage() {
 
                             {turn.speaker_role === 'companion' &&
                               (turn.promoted_fact_id ? (
-                                <span className="inline-flex items-center gap-1 font-sans text-xs text-[#35483A]">
+                                <span className="inline-flex items-center gap-1 font-sans text-xs text-[#3E5945]">
                                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                                   Saved in biography
                                 </span>
@@ -287,7 +287,7 @@ export function ConversationsPage() {
                               ))}
                           </div>
 
-                          <p className="break-words font-sans text-sm leading-relaxed text-[#292D28]">{turn.text}</p>
+                          <p className="break-words font-sans text-sm leading-relaxed text-[#29342D]">{turn.text}</p>
 
                           {turn.audio_url && (
                             <AudioWaveformPlayer
@@ -303,7 +303,7 @@ export function ConversationsPage() {
                   )}
                 </div>
               ) : (
-                <div className="paper-sheet p-8 font-sans text-sm text-[#77786E]">
+                <div className="paper-sheet p-8 font-sans text-sm text-[#72796F]">
                   Select a session from the list to read its transcript and audio.
                 </div>
               )}

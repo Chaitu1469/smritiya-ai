@@ -180,7 +180,7 @@ export function CallCompanionPage() {
           }
         />
 
-        <div className="grid gap-4 border-b border-[#D9D5CA] pb-5 sm:grid-cols-2">
+        <div className="grid gap-4 border-b border-[#E3E5DC] pb-5 sm:grid-cols-2">
           <div>
             <label htmlFor="cc-member-filter" className="field-label">
               Filter by family member
@@ -223,7 +223,7 @@ export function CallCompanionPage() {
 
         <div className="grid gap-10 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-8">
-            <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+            <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
               Questions for your next call ({prompts.length})
             </h2>
 
@@ -260,7 +260,7 @@ export function CallCompanionPage() {
 
           <aside className="space-y-6 lg:col-span-4" aria-label="Call log">
             <form onSubmit={(e) => void handleCreateCallLog(e)} className="paper-sheet space-y-4 p-6">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
                 Log a call
               </h2>
               <div>
@@ -307,14 +307,14 @@ export function CallCompanionPage() {
             </form>
 
             {logs.length > 0 && (
-              <div className="paper-sheet divide-y divide-[#D9D5CA] p-5">
-                <h3 className="pb-2 font-editorial text-xl font-normal text-[#292D28]">
+              <div className="paper-sheet divide-y divide-[#E3E5DC] p-5">
+                <h3 className="pb-2 font-editorial text-xl font-normal text-[#29342D]">
                   Recent call notes ({logs.length})
                 </h3>
                 {logs.map((log) => (
                   <div key={log.id} className="space-y-1 py-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-sans text-sm font-medium text-[#292D28]">
+                      <span className="font-sans text-sm font-medium text-[#29342D]">
                         {log.family_member_name}
                       </span>
                       <button
@@ -324,15 +324,15 @@ export function CallCompanionPage() {
                           setLogs((prev) => prev.filter((item) => item.id !== log.id))
                         }}
                         aria-label="Delete call note"
-                        className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
+                        className="rounded p-1 text-[#72796F] hover:text-[#8E3F35]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                     {log.notes && (
-                      <p className="font-sans text-xs leading-relaxed text-[#77786E]">{log.notes}</p>
+                      <p className="font-sans text-xs leading-relaxed text-[#72796F]">{log.notes}</p>
                     )}
-                    <p className="font-sans text-[11px] text-[#77786E]">
+                    <p className="font-sans text-[11px] text-[#72796F]">
                       {new Date(log.called_at).toLocaleDateString()}
                     </p>
                   </div>
@@ -374,17 +374,17 @@ function PromptCard({
             {prompt.memory_title && (
               <Link
                 to={`/memories/${prompt.memory_id}`}
-                className="font-sans text-xs font-medium text-[#35483A] hover:underline"
+                className="font-sans text-xs font-medium text-[#3E5945] hover:underline"
               >
                 From: {prompt.memory_title}
               </Link>
             )}
           </div>
-          <h3 className="font-editorial text-xl leading-snug text-[#292D28]">
+          <h3 className="font-editorial text-xl leading-snug text-[#29342D]">
             {prompt.question_text}
           </h3>
           {prompt.source_context && (
-            <p className="font-sans text-xs text-[#77786E]">Inspired by: {prompt.source_context}</p>
+            <p className="font-sans text-xs text-[#72796F]">Inspired by: {prompt.source_context}</p>
           )}
         </div>
 
@@ -397,7 +397,7 @@ function PromptCard({
             className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               prompt.is_favorite
                 ? 'border-[#A38B62] bg-[#A38B62]/15 text-[#755F3A]'
-                : 'border-[#D9D5CA] bg-[#FAF9F5] text-[#77786E] hover:text-[#292D28]'
+                : 'border-[#E3E5DC] bg-[#FFFFFF] text-[#72796F] hover:text-[#29342D]'
             }`}
           >
             <Star className={`h-4 w-4 ${prompt.is_favorite ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -410,8 +410,8 @@ function PromptCard({
             aria-label="Mark question discussed"
             className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               prompt.is_discussed
-                ? 'border-[#35483A] bg-[#35483A]/15 text-[#35483A]'
-                : 'border-[#D9D5CA] bg-[#FAF9F5] text-[#77786E] hover:text-[#35483A]'
+                ? 'border-[#3E5945] bg-[#3E5945]/15 text-[#3E5945]'
+                : 'border-[#E3E5DC] bg-[#FFFFFF] text-[#72796F] hover:text-[#3E5945]'
             }`}
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -421,7 +421,7 @@ function PromptCard({
             type="button"
             onClick={onDelete}
             aria-label="Delete prompt"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] text-[#77786E] hover:text-[#8E3F35]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E3E5DC] bg-[#FFFFFF] text-[#72796F] hover:text-[#8E3F35]"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -433,7 +433,7 @@ function PromptCard({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
-          className="font-sans text-xs font-medium text-[#35483A] hover:underline"
+          className="font-sans text-xs font-medium text-[#3E5945] hover:underline"
         >
           {expanded ? 'Hide reflection note' : 'Add reflection note or reminder'}
         </button>

@@ -20,7 +20,7 @@ export function SearchField({
   return (
     <div className={`relative flex items-center ${className}`}>
       <Search
-        className="pointer-events-none absolute left-3 h-4 w-4 text-[#77786E]"
+        className="pointer-events-none absolute left-3 h-4 w-4 text-[#72796F]"
         aria-hidden="true"
       />
       <input
@@ -37,7 +37,7 @@ export function SearchField({
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="absolute right-2 rounded p-1 text-[#77786E] hover:bg-[#EAE6DC] hover:text-[#292D28]"
+          className="absolute right-2 rounded p-1 text-[#72796F] hover:bg-[#ECEFE8] hover:text-[#29342D]"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

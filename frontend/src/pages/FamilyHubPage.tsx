@@ -207,7 +207,7 @@ export function FamilyHubPage() {
           }
         />
 
-        <div className="grid gap-3 border-b border-[#D9D5CA] pb-5 md:grid-cols-12" role="search">
+        <div className="grid gap-3 border-b border-[#E3E5DC] pb-5 md:grid-cols-12" role="search">
           <div className="md:col-span-7">
             <SearchField
               value={graphQuery}
@@ -240,8 +240,8 @@ export function FamilyHubPage() {
             {/* Botanical / Paper Relationship Diagram */}
             <div className="space-y-6 lg:col-span-8">
               <div className="paper-sheet p-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D5CA] pb-3">
-                  <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E3E5DC] pb-3">
+                  <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                     Relationship map
                   </h2>
                   <div className="flex flex-wrap gap-2">
@@ -259,7 +259,7 @@ export function FamilyHubPage() {
                     description="Add people, memories, timeline events, or explicit links on the right to map how your family connects."
                   />
                 ) : (
-                  <div className="overflow-x-auto rounded-lg border border-[#D9D5CA] bg-[#F3F0E9] p-3">
+                  <div className="overflow-x-auto rounded-lg border border-[#E3E5DC] bg-[#F5F4EF] p-3">
                     <svg
                       viewBox="0 0 640 370"
                       className="h-auto w-full min-w-[460px]"
@@ -277,13 +277,13 @@ export function FamilyHubPage() {
                               y1={s.y}
                               x2={t.x}
                               y2={t.y}
-                              stroke="#A4AD96"
+                              stroke="#A7B69D"
                               strokeWidth="1.5"
                             />
                             <text
                               x={(s.x + t.x) / 2}
                               y={(s.y + t.y) / 2 - 4}
-                              fill="#77786E"
+                              fill="#72796F"
                               fontSize="9"
                               textAnchor="middle"
                             >
@@ -296,9 +296,9 @@ export function FamilyHubPage() {
                       {positionedNodes.map((n) => {
                         const fill =
                           n.kind === 'person'
-                            ? '#35483A'
+                            ? '#3E5945'
                             : n.kind === 'place'
-                              ? '#414B3B'
+                              ? '#3E5945'
                               : '#A38B62'
                         return (
                           <g key={n.id}>
@@ -306,7 +306,7 @@ export function FamilyHubPage() {
                               cx={n.x}
                               cy={n.y}
                               r="17"
-                              fill="#FAF9F5"
+                              fill="#FFFFFF"
                               stroke={fill}
                               strokeWidth="2"
                             />
@@ -314,7 +314,7 @@ export function FamilyHubPage() {
                             <text
                               x={n.x}
                               y={n.y + 30}
-                              fill="#292D28"
+                              fill="#29342D"
                               fontSize="11"
                               fontWeight="500"
                               textAnchor="middle"
@@ -330,17 +330,17 @@ export function FamilyHubPage() {
               </div>
 
               {graph.relationships.length > 0 && (
-                <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                <div className="paper-sheet divide-y divide-[#E3E5DC]">
                   <div className="px-6 py-4">
-                    <h3 className="font-editorial text-xl font-normal text-[#292D28]">
+                    <h3 className="font-editorial text-xl font-normal text-[#29342D]">
                       Explicit links ({graph.relationships.length})
                     </h3>
                   </div>
                   {graph.relationships.map((rel) => (
                     <div key={rel.id} className="flex items-center justify-between gap-3 px-6 py-3 font-sans text-sm">
-                      <p className="text-[#292D28]">
+                      <p className="text-[#29342D]">
                         <span className="font-medium">{rel.source_label}</span>{' '}
-                        <span className="text-[#77786E]">— {rel.relation_label} →</span>{' '}
+                        <span className="text-[#72796F]">— {rel.relation_label} →</span>{' '}
                         <span className="font-medium">{rel.target_label}</span>
                       </p>
                       <button
@@ -350,7 +350,7 @@ export function FamilyHubPage() {
                           await loadAll()
                         }}
                         aria-label="Remove connection"
-                        className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
+                        className="rounded p-1 text-[#72796F] hover:text-[#8E3F35]"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -362,7 +362,7 @@ export function FamilyHubPage() {
 
             {/* Add link form */}
             <form onSubmit={(e) => void handleAddRelationship(e)} className="paper-sheet h-fit space-y-4 p-6 lg:col-span-4">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
                 Add a connection
               </h2>
               <select
@@ -436,7 +436,7 @@ export function FamilyHubPage() {
         ) : (
           <div className="grid gap-8 lg:grid-cols-12">
             <form onSubmit={(e) => void handleAddContribution(e)} className="paper-sheet space-y-4 p-6 lg:col-span-4">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
                 Submit family story
               </h2>
               <div>
@@ -539,7 +539,7 @@ export function FamilyHubPage() {
                   className="sr-only"
                 />
               </label>
-              <label className="flex items-start gap-2 font-sans text-xs text-[#292D28]">
+              <label className="flex items-start gap-2 font-sans text-xs text-[#29342D]">
                 <input
                   type="checkbox"
                   checked={cConsent}
@@ -560,13 +560,13 @@ export function FamilyHubPage() {
                   description="Invite relatives to share first-hand stories or photographs on the left; entries require review before joining the biography."
                 />
               ) : (
-                <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                <div className="paper-sheet divide-y divide-[#E3E5DC]">
                   {contributions.map((item) => (
                     <article key={item.id} className="space-y-3 p-6">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-editorial text-xl text-[#292D28]">{item.title}</h3>
+                            <h3 className="font-editorial text-xl text-[#29342D]">{item.title}</h3>
                             <ArchiveLabel
                               tone={
                                 item.status === 'approved'
@@ -579,7 +579,7 @@ export function FamilyHubPage() {
                               {item.status}
                             </ArchiveLabel>
                           </div>
-                          <p className="font-sans text-xs text-[#77786E]">
+                          <p className="font-sans text-xs text-[#72796F]">
                             Shared by {item.contributor_name}
                             {item.contributor_relation ? ` (${item.contributor_relation})` : ''} · For{' '}
                             {item.companion_name}
@@ -614,13 +614,13 @@ export function FamilyHubPage() {
                               setContributions((prev) => prev.filter((c) => c.id !== item.id))
                             }}
                             aria-label={`Delete ${item.title}`}
-                            className="rounded p-1.5 text-[#77786E] hover:text-[#8E3F35]"
+                            className="rounded p-1.5 text-[#72796F] hover:text-[#8E3F35]"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
-                      <p className="font-sans text-sm leading-relaxed text-[#292D28]">{item.content}</p>
+                      <p className="font-sans text-sm leading-relaxed text-[#29342D]">{item.content}</p>
                     </article>
                   ))}
                 </div>

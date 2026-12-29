@@ -258,19 +258,24 @@ export function VaultPage() {
     <div className="pb-20 pt-10 sm:pt-12">
       <div className="archive-wide space-y-8">
         <PageHeader
-          eyebrow="Digital Family Archive"
+          eyebrow="Family Archive"
           title="Memories"
-          description="Search and browse preserved voice stories, transcripts, family photographs, and private audio reflections."
+          description="Browse saved voice stories, family photographs, scanned letters, and private reflections."
           actions={
-            <Link to="/record" className="btn-primary">
-              <Mic className="h-4 w-4" aria-hidden="true" />
-              Record a story
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/documents" className="btn-secondary">
+                Scan a letter
+              </Link>
+              <Link to="/record" className="btn-primary">
+                <Mic className="h-4 w-4" aria-hidden="true" />
+                Add a memory
+              </Link>
+            </div>
           }
         />
 
         {/* Editorial Section Switch & Search */}
-        <div className="flex flex-col gap-4 border-b border-[#D9D5CA] pb-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 border-b border-[#E3E5DC] pb-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Archive collection type">
             <button
               type="button"
@@ -349,7 +354,7 @@ export function VaultPage() {
                     ))}
                   </select>
                 )}
-                <label className="inline-flex items-center gap-1.5 font-sans text-xs text-[#77786E]">
+                <label className="inline-flex items-center gap-1.5 font-sans text-xs text-[#72796F]">
                   <input
                     type="checkbox"
                     checked={favoriteOnly}
@@ -368,17 +373,17 @@ export function VaultPage() {
         {vaultSection === 'stories' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="font-sans text-xs text-[#77786E]">
+              <p className="font-sans text-xs text-[#72796F]">
                 {memories.length} audio stories preserved
               </p>
-              <div className="inline-flex rounded-lg border border-[#D9D5CA] bg-[#FAF9F5] p-0.5">
+              <div className="inline-flex rounded-lg border border-[#E3E5DC] bg-[#FFFFFF] p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('index')}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-sans text-xs ${
                     viewMode === 'index'
-                      ? 'bg-[#EAE6DC] font-medium text-[#292D28]'
-                      : 'text-[#77786E] hover:text-[#292D28]'
+                      ? 'bg-[#ECEFE8] font-medium text-[#29342D]'
+                      : 'text-[#72796F] hover:text-[#29342D]'
                   }`}
                 >
                   <List className="h-3.5 w-3.5" aria-hidden="true" />
@@ -389,8 +394,8 @@ export function VaultPage() {
                   onClick={() => setViewMode('timeline')}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-sans text-xs ${
                     viewMode === 'timeline'
-                      ? 'bg-[#EAE6DC] font-medium text-[#292D28]'
-                      : 'text-[#77786E] hover:text-[#292D28]'
+                      ? 'bg-[#ECEFE8] font-medium text-[#29342D]'
+                      : 'text-[#72796F] hover:text-[#29342D]'
                   }`}
                 >
                   <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -417,14 +422,14 @@ export function VaultPage() {
             ) : viewMode === 'timeline' ? (
               <MemoryTimeline memories={memories} />
             ) : (
-              <div className="paper-sheet divide-y divide-[#D9D5CA]">
+              <div className="paper-sheet divide-y divide-[#E3E5DC]">
                 {memories.map((mem) => (
                   <article key={mem.id} className="space-y-4 p-6 sm:p-7">
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
-                            <Link to={`/memories/${mem.id}`} className="hover:text-[#35483A]">
+                          <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
+                            <Link to={`/memories/${mem.id}`} className="hover:text-[#3E5945]">
                               {mem.title}
                             </Link>
                           </h2>
@@ -434,7 +439,7 @@ export function VaultPage() {
                             {mem.transcription_status === 'completed' ? 'Transcribed' : 'Audio saved'}
                           </ArchiveLabel>
                         </div>
-                        <p className="font-sans text-xs text-[#77786E]">
+                        <p className="font-sans text-xs text-[#72796F]">
                           {[
                             mem.family_member_name,
                             mem.relationship,
@@ -456,7 +461,7 @@ export function VaultPage() {
                           className={`rounded-lg p-1.5 ${
                             mem.is_favorite
                               ? 'text-[#755F3A]'
-                              : 'text-[#77786E] hover:text-[#292D28]'
+                              : 'text-[#72796F] hover:text-[#29342D]'
                           }`}
                         >
                           <Star className={`h-4 w-4 ${mem.is_favorite ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -478,7 +483,7 @@ export function VaultPage() {
                           type="button"
                           onClick={() => setDeleteTarget({ kind: 'memory', item: mem })}
                           aria-label={`Delete ${mem.title}`}
-                          className="rounded-lg p-1.5 text-[#77786E] hover:text-[#8E3F35]"
+                          className="rounded-lg p-1.5 text-[#72796F] hover:text-[#8E3F35]"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -486,7 +491,7 @@ export function VaultPage() {
                     </div>
 
                     {(mem.short_summary || mem.edited_transcript || mem.transcript) && (
-                      <p className="max-w-3xl font-sans text-sm leading-relaxed text-[#77786E]">
+                      <p className="max-w-3xl font-sans text-sm leading-relaxed text-[#72796F]">
                         {mem.short_summary || (mem.edited_transcript || mem.transcript).slice(0, 260)}
                       </p>
                     )}
@@ -507,7 +512,7 @@ export function VaultPage() {
         {vaultSection === 'photos' && (
           <div className="grid gap-8 lg:grid-cols-12">
             <form onSubmit={(e) => void handleUploadPhotoAsset(e)} className="paper-sheet space-y-4 p-6 lg:col-span-4">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-xl font-normal text-[#29342D]">
                 Add family photograph
               </h2>
               <div>
@@ -593,24 +598,24 @@ export function VaultPage() {
                       <img
                         src={asset.file_url}
                         alt={asset.title}
-                        className="aspect-[4/3] w-full border-b border-[#D9D5CA] object-cover"
+                        className="aspect-[4/3] w-full border-b border-[#E3E5DC] object-cover"
                       />
                       <div className="space-y-2 p-5">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-editorial text-xl text-[#292D28]">{asset.title}</h3>
+                          <h3 className="font-editorial text-xl text-[#29342D]">{asset.title}</h3>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ kind: 'asset', item: asset })}
                             aria-label={`Delete ${asset.title}`}
-                            className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
+                            className="rounded p-1 text-[#72796F] hover:text-[#8E3F35]"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                         {asset.caption && (
-                          <p className="font-sans text-xs leading-relaxed text-[#77786E]">{asset.caption}</p>
+                          <p className="font-sans text-xs leading-relaxed text-[#72796F]">{asset.caption}</p>
                         )}
-                        <p className="font-sans text-[11px] text-[#77786E]">
+                        <p className="font-sans text-[11px] text-[#72796F]">
                           {[asset.event_label, ...asset.person_tags].filter(Boolean).join(' · ')}
                         </p>
                       </div>
@@ -626,7 +631,7 @@ export function VaultPage() {
         {vaultSection === 'journal' && (
           <div className="grid gap-8 lg:grid-cols-12">
             <form onSubmit={(e) => void handleCreateJournal(e)} className="paper-sheet space-y-4 p-6 lg:col-span-4">
-              <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-xl font-normal text-[#292D28]">
+              <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-xl font-normal text-[#29342D]">
                 Write or record a reflection
               </h2>
               <div>
@@ -693,7 +698,7 @@ export function VaultPage() {
 
             <div className="space-y-4 lg:col-span-8">
               <div className="flex items-center justify-between">
-                <p className="font-sans text-xs text-[#77786E]">{journals.length} saved entries</p>
+                <p className="font-sans text-xs text-[#72796F]">{journals.length} saved entries</p>
                 <input
                   type="month"
                   value={jDateFilter}
@@ -709,7 +714,7 @@ export function VaultPage() {
                   description="Capture voice or written notes after family conversations to remember subtle details."
                 />
               ) : (
-                <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                <div className="paper-sheet divide-y divide-[#E3E5DC]">
                   {journals.map((j) => (
                     <article key={j.id} className="space-y-3 p-6">
                       {editingJournalId === j.id ? (
@@ -746,8 +751,8 @@ export function VaultPage() {
                         <>
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <h3 className="font-editorial text-xl text-[#292D28]">{j.title}</h3>
-                              <p className="font-sans text-xs text-[#77786E]">
+                              <h3 className="font-editorial text-xl text-[#29342D]">{j.title}</h3>
+                              <p className="font-sans text-xs text-[#72796F]">
                                 {[j.companion_name, new Date(j.created_at).toLocaleDateString()]
                                   .filter(Boolean)
                                   .join(' · ')}
@@ -762,7 +767,7 @@ export function VaultPage() {
                                   setEditJournalNotes(j.reflection_notes)
                                 }}
                                 aria-label={`Edit ${j.title}`}
-                                className="rounded p-1 text-[#77786E] hover:text-[#292D28]"
+                                className="rounded p-1 text-[#72796F] hover:text-[#29342D]"
                               >
                                 <Pencil className="h-4 w-4" aria-hidden="true" />
                               </button>
@@ -770,17 +775,17 @@ export function VaultPage() {
                                 type="button"
                                 onClick={() => setDeleteTarget({ kind: 'journal', item: j })}
                                 aria-label={`Delete ${j.title}`}
-                                className="rounded p-1 text-[#77786E] hover:text-[#8E3F35]"
+                                className="rounded p-1 text-[#72796F] hover:text-[#8E3F35]"
                               >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
                           {j.reflection_notes && (
-                            <p className="font-sans text-sm leading-relaxed text-[#292D28]">{j.reflection_notes}</p>
+                            <p className="font-sans text-sm leading-relaxed text-[#29342D]">{j.reflection_notes}</p>
                           )}
                           {j.transcript && (
-                            <p className="stone-panel p-3 font-sans text-xs text-[#292D28]">
+                            <p className="stone-panel p-3 font-sans text-xs text-[#29342D]">
                               Transcript: {j.transcript}
                             </p>
                           )}

@@ -604,6 +604,10 @@ def init_db(db_path: Path | None = None) -> None:
             "default_response_length": "balanced",
             "default_language": "te-IN",
             "auto_vad_enabled": "true",
+            "simplified_mode": "false",
+            "larger_text": "false",
+            "notifications_enabled": "true",
+            "playback_speed": "1.0",
         }
         for k, v in defaults.items():
             conn.execute(

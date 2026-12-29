@@ -161,20 +161,20 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
         {/* Safeguard Commitments */}
         <div className="grid gap-5 md:grid-cols-3">
           <div className="paper-sheet space-y-1.5 p-5">
-            <h2 className="font-editorial text-xl text-[#292D28]">Server-only credentials</h2>
-            <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+            <h2 className="font-editorial text-xl text-[#29342D]">Server-only credentials</h2>
+            <p className="font-sans text-xs leading-relaxed text-[#72796F]">
               Sarvam credentials stay strictly inside backend configuration ({capabilities?.sarvam_api_configured ? 'Active' : 'Pending'}). Original and AI-synthesized files stay in separate directories.
             </p>
           </div>
           <div className="paper-sheet space-y-1.5 p-5">
-            <h2 className="font-editorial text-xl text-[#292D28]">Explicit voice consent</h2>
-            <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+            <h2 className="font-editorial text-xl text-[#29342D]">Explicit voice consent</h2>
+            <p className="font-sans text-xs leading-relaxed text-[#72796F]">
               No voice sample is sent to cloning services without documented family authorization and clear AI-generated labeling on playback.
             </p>
           </div>
           <div className="paper-sheet space-y-1.5 p-5">
-            <h2 className="font-editorial text-xl text-[#292D28]">Revocable anytime</h2>
-            <p className="font-sans text-xs leading-relaxed text-[#77786E]">
+            <h2 className="font-editorial text-xl text-[#29342D]">Revocable anytime</h2>
+            <p className="font-sans text-xs leading-relaxed text-[#72796F]">
               Revoking a voice permanently deletes stored sample clips, derived speech profiles, and logs an entry in the custody ledger below.
             </p>
           </div>
@@ -184,7 +184,7 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
 
         <div className="grid gap-10 lg:grid-cols-12">
           <form onSubmit={handleOpenConsent} className="paper-sheet h-fit space-y-4 p-6 lg:col-span-5">
-            <h2 className="border-b border-[#D9D5CA] pb-2 font-editorial text-2xl font-normal text-[#292D28]">
+            <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
               Register voice consent
             </h2>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -232,8 +232,8 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
               </select>
             </div>
 
-            <label className="stone-panel flex cursor-pointer items-center gap-2.5 p-3 font-sans text-xs text-[#292D28]">
-              <Upload className="h-4 w-4 text-[#35483A]" aria-hidden="true" />
+            <label className="stone-panel flex cursor-pointer items-center gap-2.5 p-3 font-sans text-xs text-[#29342D]">
+              <Upload className="h-4 w-4 text-[#3E5945]" aria-hidden="true" />
               <span className="flex-1 truncate">
                 {sampleFile ? sampleFile.name : 'Select 10-15s voice clip (WAV, MP3)'}
               </span>
@@ -253,7 +253,7 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
 
           <div className="space-y-8 lg:col-span-7">
             <section className="space-y-4">
-              <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+              <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                 Authorized voice samples ({profiles.length})
               </h2>
 
@@ -270,10 +270,10 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
                     <div key={p.id} className="paper-sheet space-y-3 p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h3 className="font-editorial text-xl text-[#292D28]">
+                          <h3 className="font-editorial text-xl text-[#29342D]">
                             {p.family_member_name}
                           </h3>
-                          <p className="font-sans text-xs text-[#77786E]">
+                          <p className="font-sans text-xs text-[#72796F]">
                             {[p.relationship, getLanguageLabel(p.language_code), `Authorized by ${p.consent_speaker_name}`]
                               .filter(Boolean)
                               .join(' · ')}
@@ -319,18 +319,18 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
             </section>
 
             {companions.length > 0 && (
-              <section className="space-y-3 border-t border-[#D9D5CA] pt-6">
-                <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+              <section className="space-y-3 border-t border-[#E3E5DC] pt-6">
+                <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                   Family profile permissions ({companions.length})
                 </h2>
-                <div className="paper-sheet divide-y divide-[#D9D5CA]">
+                <div className="paper-sheet divide-y divide-[#E3E5DC]">
                   {companions.map((c) => (
                     <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
                       <div>
-                        <p className="font-sans text-sm font-medium text-[#292D28]">
+                        <p className="font-sans text-sm font-medium text-[#29342D]">
                           {c.name} {c.relationship ? `(${c.relationship})` : ''}
                         </p>
-                        <p className="text-[#77786E]">
+                        <p className="text-[#72796F]">
                           Authorizer: {c.consent_authorizer_name || c.name} · Access: {c.access_rule.replace('_', ' ')}
                         </p>
                       </div>
@@ -347,25 +347,25 @@ export function PrivacyPage({ capabilities }: PrivacyPageProps) {
               </section>
             )}
 
-            <section className="space-y-3 border-t border-[#D9D5CA] pt-6">
-              <h2 className="font-editorial text-2xl font-normal text-[#292D28]">
+            <section className="space-y-3 border-t border-[#E3E5DC] pt-6">
+              <h2 className="font-editorial text-2xl font-normal text-[#29342D]">
                 Consent &amp; custody trail ({auditEvents.length})
               </h2>
               {auditEvents.length === 0 ? (
-                <p className="font-sans text-xs text-[#77786E]">
+                <p className="font-sans text-xs text-[#72796F]">
                   No consent updates, exports, or revocations logged yet.
                 </p>
               ) : (
-                <ul className="paper-sheet max-h-64 divide-y divide-[#D9D5CA] overflow-y-auto px-5 font-sans text-xs">
+                <ul className="paper-sheet max-h-64 divide-y divide-[#E3E5DC] overflow-y-auto px-5 font-sans text-xs">
                   {auditEvents.map((ev) => (
                     <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                       <span>
-                        <strong className="font-medium text-[#292D28]">
+                        <strong className="font-medium text-[#29342D]">
                           {ev.event_type.replace(/_/g, ' ')}
                         </strong>{' '}
-                        <span className="text-[#77786E]">— {ev.detail}</span>
+                        <span className="text-[#72796F]">— {ev.detail}</span>
                       </span>
-                      <span className="text-[#77786E]">{new Date(ev.created_at).toLocaleString()}</span>
+                      <span className="text-[#72796F]">{new Date(ev.created_at).toLocaleString()}</span>
                     </li>
                   ))}
                 </ul>
