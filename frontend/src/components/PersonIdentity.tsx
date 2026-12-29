@@ -2,15 +2,22 @@ interface PersonIdentityProps {
   name: string
   photoUrl?: string | null
   size?: 'sm' | 'md' | 'lg' | 'xl'
-  tone?: 'stone' | 'olive'
+  tone?: 'stone' | 'olive' | 'peach' | 'sage'
+  variant?: 'rounded' | 'circle' | 'arch'
   className?: string
 }
 
 const SIZE_MAP: Record<NonNullable<PersonIdentityProps['size']>, { box: string; text: string }> = {
-  sm: { box: 'h-10 w-10 rounded-md', text: 'text-sm' },
-  md: { box: 'h-12 w-12 rounded-md', text: 'text-base' },
-  lg: { box: 'h-16 w-16 rounded-lg', text: 'text-xl' },
-  xl: { box: 'h-24 w-24 rounded-lg', text: 'text-3xl' },
+  sm: { box: 'h-10 w-10', text: 'text-sm' },
+  md: { box: 'h-14 w-14', text: 'text-lg' },
+  lg: { box: 'h-20 w-20', text: 'text-2xl' },
+  xl: { box: 'h-28 w-28', text: 'text-4xl' },
+}
+
+const VARIANT_MAP: Record<NonNullable<PersonIdentityProps['variant']>, string> = {
+  rounded: 'rounded-2xl',
+  circle: 'rounded-full',
+  arch: 'portrait-arch',
 }
 
 export function PersonIdentity({
@@ -18,16 +25,18 @@ export function PersonIdentity({
   photoUrl,
   size = 'md',
   tone = 'stone',
+  variant = 'circle',
   className = '',
 }: PersonIdentityProps) {
   const dims = SIZE_MAP[size]
+  const shape = VARIANT_MAP[variant]
 
   if (photoUrl) {
     return (
       <img
         src={photoUrl}
         alt={name}
-        className={`${dims.box} shrink-0 border border-[#E3E5DC] bg-[#ECEFE8] object-cover ${className}`}
+        className={`${dims.box} ${shape} shrink-0 border-2 border-[#FFFFFF] bg-[#EEF0E8] object-cover object-top shadow-subtle ${className}`}
       />
     )
   }
@@ -41,12 +50,16 @@ export function PersonIdentity({
 
   const colorStyle =
     tone === 'olive'
-      ? 'border-[#3E5945]/30 bg-[#3E5945] text-[#FFFFFF]'
-      : 'border-[#E3E5DC] bg-[#ECEFE8] text-[#3E5945]'
+      ? 'border-[#F6F5F0]/25 bg-[#304A39] text-[#F6F5F0]'
+      : tone === 'peach'
+        ? 'border-[#D78F77]/35 bg-[#F3DCD0] text-[#8E4C35]'
+        : tone === 'sage'
+          ? 'border-[#B7C3A9]/70 bg-[#EEF0E8] text-[#304A39]'
+          : 'border-[#E4E5DC] bg-gradient-to-br from-[#EEF0E8] to-[#F3DCD0]/70 text-[#304A39]'
 
   return (
     <div
-      className={`${dims.box} ${colorStyle} ${dims.text} flex shrink-0 items-center justify-center border font-editorial select-none ${className}`}
+      className={`${dims.box} ${shape} ${colorStyle} ${dims.text} flex shrink-0 items-center justify-center border font-editorial select-none shadow-subtle ${className}`}
       aria-hidden="true"
     >
       {initials || 'F'}

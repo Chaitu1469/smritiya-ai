@@ -18,7 +18,7 @@ const mockCaps: CapabilitiesStatus = {
 }
 
 describe('Smritiya AI — Living Family Archive UI', () => {
-  it('renders HomePage with family illustration, 4 main actions, and welcoming empty state', async () => {
+  it('renders HomePage with original family illustration, 6 editorial sections, and welcoming empty state', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => [],
@@ -30,17 +30,21 @@ describe('Smritiya AI — Living Family Archive UI', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText("Your family's stories live here.")).toBeInTheDocument()
+    expect(screen.getByText('Every family has a story worth keeping.')).toBeInTheDocument()
     expect(
-      screen.getByText('Keep memories close. Listen, remember and talk with the people who matter.'),
+      screen.getByText('Bring memories closer. Preserve familiar voices. Stay connected with the people who matter.'),
     ).toBeInTheDocument()
     expect(
-      screen.getByAltText('Diverse generations of family members standing together'),
-    ).toHaveAttribute('src', '/assets/family-illustration.png')
-    expect(screen.getByRole('link', { name: /Add a family member/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Talk to family/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Add a memory/i })).toBeInTheDocument()
+      screen.getByAltText(/Original multi-generational editorial illustration of a warm, diverse family/i),
+    ).toHaveAttribute('src', '/images/smritiya-family-illustration.jpg')
+    expect(screen.getByAltText(/family memory journal, teacup/i)).toHaveAttribute(
+      'src',
+      '/images/smritiya-connection-spot.jpg',
+    )
+    expect(screen.getAllByRole('link', { name: /Create your family space/i }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('link', { name: /Explore memories/i })).toBeInTheDocument()
+    expect(screen.getByText('Your people. Your memories. Always close.')).toBeInTheDocument()
+    expect(screen.getByText('How Smritiya works')).toBeInTheDocument()
 
     await waitFor(() => {
       expect(screen.getByText('Start with someone special.')).toBeInTheDocument()

@@ -1,9 +1,10 @@
 interface BrandMarkProps {
   size?: number
+  inverted?: boolean
   className?: string
 }
 
-export function BrandMark({ size = 32, className = '' }: BrandMarkProps) {
+export function BrandMark({ size = 34, inverted = false, className = '' }: BrandMarkProps) {
   return (
     <svg
       width={size}
@@ -14,9 +15,22 @@ export function BrandMark({ size = 32, className = '' }: BrandMarkProps) {
       className={className}
       aria-hidden="true"
     >
-      <rect x="1" y="1" width="34" height="34" rx="8" fill="#FFFFFF" stroke="#E3E5DC" strokeWidth="1.25" />
-      <path d="M9.5 18C12 18 12.5 12.5 15 12.5C17.5 12.5 17 23.5 19.5 23.5C22 23.5 21.5 14.5 24 14.5C25.8 14.5 26 18 27.5 18" stroke="#3E5945" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="18" cy="18" r="13.5" stroke="#A38B62" strokeOpacity="0.35" strokeWidth="1" />
+      <rect
+        x="1"
+        y="1"
+        width="34"
+        height="34"
+        rx="11"
+        fill={inverted ? '#F6F5F0' : '#304A39'}
+      />
+      <path
+        d="M8.5 18.5C11 18.5 11.8 12.5 14.5 12.5C17.2 12.5 16.8 24 19.5 24C22.2 24 21.8 14.5 24.5 14.5C26 14.5 26.5 18.5 27.5 18.5"
+        stroke={inverted ? '#304A39' : '#F6F5F0'}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="26.5" cy="10.5" r="2.2" fill="#D78F77" />
     </svg>
   )
 }

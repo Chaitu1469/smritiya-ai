@@ -211,29 +211,33 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
   }
 
   return (
-    <div className="pb-20 pt-10 sm:pt-12">
-      <div className="archive-shell space-y-8">
-        <PageHeader
-          eyebrow="Preserving Stories"
-          title="Record or upload a family story"
-          description="Record directly in a quiet room or upload an existing voice recording. The original audio is preserved intact alongside its transcript."
-        />
+    <div className="pb-20">
+      <section className="band-peach border-b border-[#E4E5DC] pb-10 pt-10 sm:pt-12">
+        <div className="archive-shell">
+          <PageHeader
+            eyebrow="Preserving stories"
+            title="Record or upload a family story"
+            description="Record directly in a quiet room or upload an existing voice recording. The original audio stays safely preserved alongside its transcript."
+          />
+        </div>
+      </section>
 
+      <div className="archive-shell mt-8 space-y-8">
         <StatusBanner capabilities={capabilities} />
 
-        <div className="inline-flex rounded-lg border border-[#E3E5DC] bg-[#FFFFFF] p-1" role="tablist">
+        <div className="inline-flex rounded-full border border-[#E4E5DC] bg-[#FFFFFF] p-1 shadow-subtle" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={modeTab === 'record'}
             onClick={() => setModeTab('record')}
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-md px-4 py-1.5 font-sans text-xs transition ${
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 py-1.5 font-sans text-sm transition ${
               modeTab === 'record'
-                ? 'bg-[#3E5945] font-medium text-[#FFFFFF]'
-                : 'text-[#72796F] hover:text-[#29342D]'
+                ? 'bg-[#304A39] font-semibold text-[#FFFFFF]'
+                : 'text-[#747B70] hover:text-[#28332B]'
             }`}
           >
-            <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+            <Mic className="h-4 w-4" aria-hidden="true" />
             Record microphone
           </button>
           <button
@@ -241,13 +245,13 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
             role="tab"
             aria-selected={modeTab === 'upload'}
             onClick={() => setModeTab('upload')}
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-md px-4 py-1.5 font-sans text-xs transition ${
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 py-1.5 font-sans text-sm transition ${
               modeTab === 'upload'
-                ? 'bg-[#3E5945] font-medium text-[#FFFFFF]'
-                : 'text-[#72796F] hover:text-[#29342D]'
+                ? 'bg-[#304A39] font-semibold text-[#FFFFFF]'
+                : 'text-[#747B70] hover:text-[#28332B]'
             }`}
           >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <Upload className="h-4 w-4" aria-hidden="true" />
             Upload audio file
           </button>
         </div>
@@ -291,12 +295,12 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
             </div>
           ) : (
             <div className="paper-sheet space-y-4 p-6 text-center sm:p-8">
-              <FileAudio className="mx-auto h-7 w-7 text-[#3E5945]" aria-hidden="true" />
+              <FileAudio className="mx-auto h-7 w-7 text-[#304A39]" aria-hidden="true" />
               <div className="space-y-1">
-                <p className="font-sans text-sm font-medium text-[#29342D]">
+                <p className="font-sans text-sm font-medium text-[#28332B]">
                   Choose a voice recording (WAV, MP3, M4A, OGG, WebM — up to 25 MB)
                 </p>
-                <p className="font-sans text-xs text-[#72796F]">
+                <p className="font-sans text-xs text-[#747B70]">
                   Stored locally alongside optional transcription and story notes.
                 </p>
               </div>
@@ -315,7 +319,7 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
 
           {audioFile && previewUrl && (
             <div className="stone-panel space-y-3 p-5">
-              <p className="font-sans text-xs font-medium text-[#29342D]">
+              <p className="font-sans text-xs font-medium text-[#28332B]">
                 Selected file: {audioFile.name} ({formatBytes(audioFile.size)}
                 {measuredDuration != null ? ` · ${formatDuration(measuredDuration)}` : ''})
               </p>
@@ -324,7 +328,7 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
           )}
 
           <div className="paper-sheet space-y-5 p-6 sm:p-8">
-            <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-2xl font-normal text-[#29342D]">
+            <h2 className="border-b border-[#E4E5DC] pb-2 font-editorial text-2xl font-normal text-[#28332B]">
               Story details
             </h2>
 
@@ -417,8 +421,8 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
               </div>
             </div>
 
-            <div className="space-y-2.5 border-t border-[#E3E5DC] pt-4">
-              <label className="flex items-start gap-2.5 font-sans text-sm text-[#29342D]">
+            <div className="space-y-2.5 border-t border-[#E4E5DC] pt-4">
+              <label className="flex items-start gap-2.5 font-sans text-sm text-[#28332B]">
                 <input
                   type="checkbox"
                   checked={recordingConsent}
@@ -429,7 +433,7 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
                   I confirm that the speaker or family gave permission to record and preserve this memory.
                 </span>
               </label>
-              <label className="flex items-start gap-2.5 font-sans text-sm text-[#72796F]">
+              <label className="flex items-start gap-2.5 font-sans text-sm text-[#747B70]">
                 <input
                   type="checkbox"
                   checked={runAiAfterSave}
@@ -450,18 +454,18 @@ export function RecorderPage({ capabilities = null }: RecorderPageProps) {
           )}
 
           {stageMessage && uploadProgress === 100 && (
-            <div className="stone-panel flex items-center gap-2 p-3.5 font-sans text-xs text-[#29342D]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#3E5945]" aria-hidden="true" />
+            <div className="stone-panel flex items-center gap-2 p-3.5 font-sans text-xs text-[#28332B]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#304A39]" aria-hidden="true" />
               <span>{stageMessage}</span>
             </div>
           )}
 
           {dictatePreview && (
-            <div className="paper-sheet space-y-1.5 border-[#A7B69D] p-4">
-              <p className="font-sans text-xs font-medium text-[#3E5945]">
+            <div className="paper-sheet space-y-1.5 border-[#B7C3A9] p-4">
+              <p className="font-sans text-xs font-medium text-[#304A39]">
                 Dictate polished preview (dictate-v1-2026-11-05)
               </p>
-              <p className="font-sans text-sm leading-relaxed text-[#29342D]">{dictatePreview}</p>
+              <p className="font-sans text-sm leading-relaxed text-[#28332B]">{dictatePreview}</p>
             </div>
           )}
 

@@ -145,24 +145,29 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="pb-20 pt-10 sm:pt-12">
-      <div className="archive-wide space-y-10">
-        <PageHeader
-          eyebrow="Sarvam Vision · Document AI"
-          title="Family documents & letters"
-          description="Digitize scanned handwritten letters, records, and keepsakes across 23 Indian languages. Original files stay attached and OCR text requires human review before joining verified companion memory."
-        />
+    <div className="pb-20">
+      <section className="band-sage border-b border-[#E4E5DC] pb-10 pt-10 sm:pt-12">
+        <div className="archive-wide">
+          <PageHeader
+            eyebrow="Family archive"
+            title="Family documents & letters"
+            description="Save scanned handwritten letters, recipes, and keepsakes in 23 Indian languages. Review any extracted text carefully before adding it to a family profile."
+          />
+        </div>
+      </section>
+
+      <div className="archive-wide mt-8 space-y-10">
 
         <ErrorAlert message={error} onRetry={() => void load()} />
 
         {notice && (
-          <div role="status" className="paper-sheet border-[#A7B69D] p-4 font-sans text-sm text-[#3E5945]">
+          <div role="status" className="paper-sheet border-[#B7C3A9] p-4 font-sans text-sm text-[#304A39]">
             {notice}
           </div>
         )}
 
         <form onSubmit={(e) => void handleUpload(e)} className="paper-sheet space-y-4 p-6">
-          <h2 className="font-editorial text-2xl text-[#29342D]">Upload a family document</h2>
+          <h2 className="font-editorial text-2xl text-[#28332B]">Upload a family document</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="doc-title" className="field-label">Document title</label>
@@ -214,7 +219,7 @@ export function DocumentsPage() {
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 font-sans text-xs text-[#29342D]">
+          <label className="flex items-start gap-2.5 font-sans text-xs text-[#28332B]">
             <input
               type="checkbox"
               checked={consent}
@@ -250,13 +255,13 @@ export function DocumentsPage() {
               const docDir = getLanguageDir(doc.language_code)
               return (
                 <article key={doc.id} className="paper-sheet space-y-4 p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E3E5DC] pb-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E4E5DC] pb-3">
                     <div className="space-y-1">
-                      <h3 className="flex items-center gap-2 font-editorial text-2xl text-[#29342D]">
-                        <FileText className="h-4 w-4 text-[#3E5945]" aria-hidden="true" />
+                      <h3 className="flex items-center gap-2 font-editorial text-2xl text-[#28332B]">
+                        <FileText className="h-4 w-4 text-[#304A39]" aria-hidden="true" />
                         {doc.title}
                       </h3>
-                      <p className="font-sans text-xs text-[#72796F]">
+                      <p className="font-sans text-xs text-[#747B70]">
                         {doc.original_filename} · {getLanguageLabel(doc.language_code)} · Model: {doc.model_used}
                       </p>
                     </div>

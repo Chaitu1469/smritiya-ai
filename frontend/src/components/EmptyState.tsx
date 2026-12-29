@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BotanicalSprig } from './archive/BotanicalAccents'
 
 interface EmptyStateProps {
   title: string
@@ -17,15 +18,16 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
-      className={`paper-sheet px-6 py-12 text-center sm:px-10 sm:py-16 ${className}`}
+      className={`relative overflow-hidden rounded-[2rem] border border-[#E4E5DC] bg-gradient-to-br from-[#FFFFFF] via-[#FAF9F5] to-[#F3DCD0]/38 px-6 py-12 text-center shadow-card sm:px-10 sm:py-16 ${className}`}
     >
-      <div className="mx-auto max-w-md space-y-3">
-        <h2 className="font-editorial text-2xl font-normal text-[#29342D] sm:text-3xl">
+      <div className="relative z-10 mx-auto max-w-md space-y-3">
+        <BotanicalSprig className="mx-auto h-8 w-24 text-[#687B5A]" />
+        <h2 className="font-editorial text-3xl font-normal text-[#28332B] sm:text-[2.1rem]">
           {title}
         </h2>
-        <p className="font-sans text-sm leading-relaxed text-[#72796F]">{description}</p>
+        <p className="font-sans text-sm leading-relaxed text-[#747B70] sm:text-base">{description}</p>
         {(action || secondaryAction) && (
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
             {action}
             {secondaryAction}
           </div>

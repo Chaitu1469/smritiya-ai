@@ -205,25 +205,25 @@ export function AudioWaveformPlayer({
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0
 
   return (
-    <div ref={containerRef} className="rounded-lg border border-[#E3E5DC] bg-[#FFFFFF] p-4 shadow-subtle">
+    <div ref={containerRef} className="rounded-lg border border-[#E4E5DC] bg-[#FFFFFF] p-4 shadow-subtle">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isAiGenerated ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#C98C68]/40 bg-[#C98C68]/10 px-2 py-0.5 text-xs font-medium text-[#8D5436]">
-              <Sparkles className="h-3 w-3 text-[#C98C68]" aria-hidden="true" />
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#D78F77]/40 bg-[#D78F77]/10 px-2 py-0.5 text-xs font-medium text-[#8E4C35]">
+              <Sparkles className="h-3 w-3 text-[#D78F77]" aria-hidden="true" />
               AI-generated speech
             </span>
           ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#3E5945]/30 bg-[#3E5945]/10 px-2 py-0.5 text-xs font-medium text-[#3E5945]">
-              <Volume2 className="h-3 w-3 text-[#3E5945]" aria-hidden="true" />
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#304A39]/30 bg-[#304A39]/10 px-2 py-0.5 text-xs font-medium text-[#304A39]">
+              <Volume2 className="h-3 w-3 text-[#304A39]" aria-hidden="true" />
               Original recording
             </span>
           )}
-          <span className="min-w-0 break-words text-sm font-semibold text-[#29342D]">
+          <span className="min-w-0 break-words text-sm font-semibold text-[#28332B]">
             {title}
           </span>
           {providerLabel && (
-            <span className="rounded border border-[#E3E5DC] bg-[#ECEFE8]/60 px-2 py-0.5 text-[11px] text-[#72796F]">
+            <span className="rounded border border-[#E4E5DC] bg-[#EEF0E8]/60 px-2 py-0.5 text-[11px] text-[#747B70]">
               {providerLabel}
             </span>
           )}
@@ -235,20 +235,20 @@ export function AudioWaveformPlayer({
             download={downloadFilename}
             className="btn-quiet min-h-[36px] px-3 py-1.5 text-xs"
           >
-            <Download className="h-3.5 w-3.5 text-[#72796F]" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 text-[#747B70]" aria-hidden="true" />
             Download
           </a>
         )}
       </div>
 
-      <div className="flex items-center gap-3 rounded-md border border-[#E3E5DC] bg-[#F5F4EF]/65 px-3 py-2">
+      <div className="flex items-center gap-3 rounded-md border border-[#E4E5DC] bg-[#F6F5F0]/65 px-3 py-2">
         <button
           type="button"
           onClick={() => void togglePlay()}
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#FFFFFF] transition active:scale-95 ${
             isAiGenerated
               ? 'bg-[#8E533B] hover:bg-[#7A442E]'
-              : 'bg-[#3E5945] hover:bg-[#3E5945]'
+              : 'bg-[#304A39] hover:bg-[#304A39]'
           }`}
           aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
         >
@@ -284,9 +284,9 @@ export function AudioWaveformPlayer({
                 className={`min-w-[2px] flex-1 rounded-full transition-colors ${
                   passed
                     ? isAiGenerated
-                      ? 'bg-[#C98C68]'
-                      : 'bg-[#3E5945]'
-                    : 'bg-[#E3E5DC]'
+                      ? 'bg-[#D78F77]'
+                      : 'bg-[#304A39]'
+                    : 'bg-[#E4E5DC]'
                 }`}
                 style={{ height: `${Math.round(amp * 100)}%` }}
               />
@@ -294,13 +294,13 @@ export function AudioWaveformPlayer({
           })}
         </div>
 
-        <span className="shrink-0 text-right font-sans text-xs tabular-nums text-[#72796F] sm:w-24">
+        <span className="shrink-0 text-right font-sans text-xs tabular-nums text-[#747B70] sm:w-24">
           {formatDuration(currentTime)} / {formatDuration(duration)}
         </span>
       </div>
 
       {loadError && (
-        <p className="mt-2 text-xs font-medium text-[#8D5436]">{loadError}</p>
+        <p className="mt-2 text-xs font-medium text-[#8E4C35]">{loadError}</p>
       )}
 
       <audio

@@ -38,7 +38,6 @@ import type { Companion, RoutePreviewResponse } from '../types'
 import { AudioLevelVisualizer, type AudioVisualState } from '../components/AudioLevelVisualizer'
 import { AudioWaveformPlayer } from '../components/AudioWaveformPlayer'
 import { PersonIdentity } from '../components/PersonIdentity'
-import { ArchiveLabel } from '../components/archive/ArchiveLabel'
 
 type CallState =
   | 'connecting'
@@ -801,70 +800,95 @@ export function LiveCallPage() {
   }
 
   const visualState = toAudioVisualState(callState, micMuted)
+  const haloScale =
+    (callState === 'listening' && !micMuted) || callState === 'playing_audio'
+      ? 1 + Math.min(0.18, audioLevel * 0.24)
+      : 1
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F5F4EF] pb-16 pt-6 sm:pt-8">
+    <div className="call-sanctuary min-h-[calc(100vh-4.25rem)] pb-24 pt-6 text-[#F6F5F0] sm:pt-8 md:pb-16">
       <div className="archive-shell space-y-6">
-        {/* Top quiet room bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E5DC] pb-4">
+        {/* Top tranquil room bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F6F5F0]/15 pb-4">
           <div className="flex flex-wrap items-center gap-3">
             <Link
               to={companion ? `/companions/${companion.id}` : '/call'}
-              className="inline-flex min-h-[40px] items-center gap-1.5 font-sans text-sm font-medium text-[#72796F] hover:text-[#29342D]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[#F6F5F0]/25 bg-[#FFFFFF]/10 px-4 py-1.5 font-sans text-sm font-medium text-[#FFFFFF] transition hover:bg-[#FFFFFF]/20"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to profile
             </Link>
-            <ArchiveLabel tone="olive">AI companion · Not the real person</ArchiveLabel>
+            <span className="inline-flex items-center rounded-full border border-[#D78F77]/45 bg-[#D78F77]/15 px-3.5 py-1 text-xs font-semibold text-[#F3DCD0]">
+              AI companion · Not the real person
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-[#72796F]">
-            <span className="tabular-nums">{formatDuration(elapsedSeconds)}</span>
+          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-[#B7C3A9]">
+            <span className="tabular-nums font-semibold text-[#FFFFFF]">{formatDuration(elapsedSeconds)}</span>
             {companion && <span>{getLanguageLabel(outputLang)}</span>}
             {companion && (
-              <ArchiveLabel tone={companion.voice_status === 'active' || companion.voice_mode === 'bulbul_preset' ? 'forest' : 'stone'}>
+              <span className="inline-flex items-center rounded-full border border-[#F6F5F0]/20 bg-[#FFFFFF]/10 px-3 py-0.5 font-semibold text-[#EEF0E8]">
                 {companion.voice_mode === 'bulbul_preset'
                   ? 'Narrator voice'
                   : companion.voice_status === 'active'
                     ? 'Saved family voice'
                     : 'Voice not set up yet'}
-              </ArchiveLabel>
+              </span>
             )}
           </div>
         </div>
 
-        {/* Calm Central Listening Space */}
-        <section className="paper-sheet space-y-6 p-6 sm:p-10">
-          <div className="flex flex-col items-center text-center space-y-4">
-            <PersonIdentity
-              name={companion?.name || 'Family member'}
-              photoUrl={companion?.photo_url}
-              size="xl"
-              tone="olive"
-            />
+        {/* Evening Listening Sanctuary */}
+        <section className="space-y-5 rounded-[2.25rem] border border-[#F6F5F0]/15 bg-[#FFFFFF]/[0.07] p-5 shadow-floating backdrop-blur-md sm:p-8">
+          <div className="flex flex-col items-center space-y-4 text-center">
+            <div className="relative flex items-center justify-center p-2.5">
+              {/* Real audio-reactive coral/sage halo — stays still when idle */}
+              <div
+                aria-hidden="true"
+                style={{
+                  transform: `scale(${haloScale})`,
+                  opacity: audioLevel > 0.02 ? 0.35 + audioLevel * 0.5 : 0.16,
+                }}
+                className={`absolute inset-0 rounded-full transition-transform duration-150 ${
+                  callState === 'playing_audio'
+                    ? 'bg-[#D78F77]'
+                    : 'bg-[#B7C3A9]'
+                }`}
+              />
+              <PersonIdentity
+                name={companion?.name || 'Family member'}
+                photoUrl={companion?.photo_url}
+                variant="circle"
+                size="xl"
+                tone="peach"
+                className="relative z-10 h-28 w-28 border-4 border-[#F6F5F0]/25 text-4xl sm:h-32 sm:w-32 sm:text-5xl"
+              />
+            </div>
+
             <div className="space-y-1">
-              <h1 className="font-editorial text-3xl font-normal text-[#29342D] sm:text-4xl">
+              <h1 className="font-editorial text-3xl font-normal text-[#FFFFFF] sm:text-5xl">
                 {companion?.name || 'Connecting...'}
               </h1>
               {companion?.relationship && (
-                <p className="font-sans text-sm text-[#72796F]">{companion.relationship}</p>
+                <p className="font-sans text-sm text-[#B7C3A9]">{companion.relationship}</p>
               )}
             </div>
           </div>
 
           <AudioLevelVisualizer
+            theme="dark"
             mode={visualState}
             level={audioLevel}
             label={STATE_LABELS[callState]}
           />
 
           {(partialText || streamingReply) && (
-            <div className="stone-panel space-y-2 p-4 font-sans text-sm">
+            <div className="space-y-2 rounded-2xl border border-[#F6F5F0]/15 bg-[#213529]/70 p-4 font-sans text-sm">
               {partialText && (
-                <p className="italic text-[#72796F]">You: {partialText}</p>
+                <p className="italic text-[#B7C3A9]">You: {partialText}</p>
               )}
               {streamingReply && (
-                <p className="text-[#29342D]">
-                  <span className="font-medium">{companion?.name}:</span> {streamingReply}
+                <p className="text-[#FFFFFF]">
+                  <span className="font-semibold text-[#F3DCD0]">{companion?.name}:</span> {streamingReply}
                 </p>
               )}
             </div>
@@ -873,7 +897,7 @@ export function LiveCallPage() {
           {audioBlocked && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A38B62]/60 bg-[#A38B62]/15 p-3.5 font-sans text-xs text-[#5D4C2F]"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D78F77]/55 bg-[#D78F77]/20 p-4 font-sans text-xs text-[#F3DCD0]"
             >
               <span>
                 {audioBlockedReason || 'Browser autoplay protection paused speaker output.'}
@@ -881,7 +905,7 @@ export function LiveCallPage() {
               <button
                 type="button"
                 onClick={() => void handleUnlockAudio()}
-                className="btn-primary px-3.5 py-1.5 text-xs"
+                className="btn-coral px-4 py-1.5 text-xs"
               >
                 Enable audio
               </button>
@@ -891,7 +915,7 @@ export function LiveCallPage() {
           {speakerTestNotice && (
             <div
               role="status"
-              className="rounded-lg border border-[#3E5945]/35 bg-[#3E5945]/10 p-3 font-sans text-xs text-[#3E5945]"
+              className="rounded-2xl border border-[#B7C3A9]/45 bg-[#B7C3A9]/15 p-3.5 font-sans text-xs text-[#EEF0E8]"
             >
               {speakerTestNotice}
             </div>
@@ -900,7 +924,7 @@ export function LiveCallPage() {
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-[#C98C68]/45 bg-[#C98C68]/10 p-3.5 font-sans text-xs text-[#8D5436]"
+              className="flex items-start gap-2.5 rounded-2xl border border-[#D78F77]/65 bg-[#D78F77]/20 p-4 font-sans text-xs text-[#F3DCD0]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div className="flex-1 space-y-1">
@@ -909,7 +933,7 @@ export function LiveCallPage() {
                   <button
                     type="button"
                     onClick={() => void handleReconnect()}
-                    className="font-medium underline"
+                    className="font-semibold underline"
                   >
                     Reconnect room
                   </button>
@@ -917,7 +941,7 @@ export function LiveCallPage() {
                   <button
                     type="button"
                     onClick={handleReconnectStt}
-                    className="font-medium underline"
+                    className="font-semibold underline"
                   >
                     Reconnect speech recognition
                   </button>
@@ -926,12 +950,12 @@ export function LiveCallPage() {
             </div>
           )}
 
-          {/* Tactile Call Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 border-t border-[#E3E5DC] pt-5">
+          {/* Oversized Accessible Call Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#F6F5F0]/15 pt-6">
             <button
               type="button"
               onClick={handleToggleMic}
-              className={`btn-secondary text-xs ${micMuted ? 'border-[#C98C68] text-[#8D5436]' : ''}`}
+              className={`btn-ghost-light text-sm ${micMuted ? 'border-[#D78F77] bg-[#D78F77]/25 text-[#F3DCD0]' : ''}`}
             >
               {micMuted ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
               {micMuted ? 'Unmute mic' : 'Mute mic'}
@@ -941,9 +965,9 @@ export function LiveCallPage() {
               type="button"
               onClick={handleFlushSpeech}
               disabled={callState !== 'listening'}
-              className="btn-secondary text-xs"
+              className="btn-ghost-light text-sm"
             >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <Send className="h-4 w-4" aria-hidden="true" />
               Send speech
             </button>
 
@@ -951,13 +975,13 @@ export function LiveCallPage() {
               type="button"
               onClick={handleInterrupt}
               disabled={callState !== 'playing_audio'}
-              className="btn-secondary text-xs"
+              className="btn-ghost-light text-sm"
             >
-              <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+              <Hand className="h-4 w-4" aria-hidden="true" />
               Pause AI reply
             </button>
 
-            <button type="button" onClick={handleToggleSpeaker} className="btn-secondary text-xs">
+            <button type="button" onClick={handleToggleSpeaker} className="btn-ghost-light text-sm">
               {speakerMuted ? (
                 <VolumeX className="h-4 w-4" aria-hidden="true" />
               ) : (
@@ -970,36 +994,36 @@ export function LiveCallPage() {
               type="button"
               disabled={!companion || testingSpeaker}
               onClick={() => void handleTestSpeakerAudio()}
-              className="btn-secondary text-xs"
+              className="btn-ghost-light text-sm"
             >
               <Volume2 className="h-4 w-4" aria-hidden="true" />
               {testingSpeaker ? 'Testing audio...' : 'Test audio'}
             </button>
 
-            <button type="button" onClick={() => void handleEndCall()} className="btn-terracotta text-xs">
-              <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+            <button type="button" onClick={() => void handleEndCall()} className="btn-coral text-sm">
+              <PhoneOff className="h-4 w-4" aria-hidden="true" />
               End conversation
             </button>
           </div>
 
           {/* Written input fallback / accessibility */}
-          <form onSubmit={handleSendTextTurn} className="flex flex-wrap gap-2">
+          <form onSubmit={handleSendTextTurn} className="flex flex-wrap gap-2.5">
             <input
               type="text"
               value={typedInput}
               onChange={(e) => setTypedInput(e.target.value)}
               placeholder={`Write a message to ${companion?.name || 'companion'}...`}
               aria-label="Write a message"
-              className="input-field flex-1"
+              className="min-h-[48px] flex-1 rounded-full border border-[#F6F5F0]/25 bg-[#213529]/75 px-5 py-2.5 text-sm text-[#FFFFFF] placeholder:text-[#B7C3A9]/80 focus:border-[#D78F77] focus:outline-none"
             />
-            <button type="submit" disabled={!typedInput.trim()} className="btn-primary">
+            <button type="submit" disabled={!typedInput.trim()} className="btn-coral px-7">
               Send
             </button>
           </form>
 
-          {/* Calm Preferences — collapsed so main call view stays simple for every age */}
-          <details className="border-t border-[#E3E5DC] pt-4 font-sans text-sm text-[#72796F]">
-            <summary className="cursor-pointer list-none font-medium text-[#29342D] hover:text-[#3E5945]">
+          {/* Collapsible Preferences */}
+          <details className="rounded-2xl border border-[#F6F5F0]/15 bg-[#213529]/50 px-5 py-3.5 font-sans text-sm text-[#EEF0E8]">
+            <summary className="cursor-pointer list-none font-semibold text-[#FFFFFF] hover:text-[#F3DCD0]">
               Language &amp; sound options
             </summary>
             <div className="mt-4 space-y-4 text-xs">
@@ -1079,14 +1103,14 @@ export function LiveCallPage() {
               </div>
 
               {routePreview?.tts_limitation && (
-                <p className="rounded-xl border border-[#C98C68]/45 bg-[#F2DDD2]/45 px-3 py-2 text-xs text-[#8D5436]">
+                <p className="rounded-xl border border-[#D78F77]/45 bg-[#F3DCD0]/45 px-3 py-2 text-xs text-[#8E4C35]">
                   {routePreview.tts_limitation}
                 </p>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-4">
-                  <label className="inline-flex items-center gap-2 text-[#29342D]">
+                  <label className="inline-flex items-center gap-2 text-[#EEF0E8]">
                     <input
                       type="checkbox"
                       checked={autoVadEnabled}
@@ -1094,7 +1118,7 @@ export function LiveCallPage() {
                     />
                     Detect when I finish speaking
                   </label>
-                  <label className="inline-flex items-center gap-2 text-[#29342D]">
+                  <label className="inline-flex items-center gap-2 text-[#EEF0E8]">
                     <input
                       type="checkbox"
                       checked={autoBargeInEnabled}
@@ -1104,7 +1128,7 @@ export function LiveCallPage() {
                     />
                     Pause reply when I speak
                   </label>
-                  <label className="inline-flex items-center gap-2 text-[#29342D]">
+                  <label className="inline-flex items-center gap-2 text-[#EEF0E8]">
                     <input
                       type="checkbox"
                       checked={useDeepReasoning}
@@ -1138,12 +1162,12 @@ export function LiveCallPage() {
 
         {/* Transcript & Referenced Family Memories */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <section className="paper-sheet space-y-4 p-6 lg:col-span-8">
-            <h2 className="border-b border-[#E3E5DC] pb-2 font-editorial text-xl font-normal text-[#29342D]">
+          <section className="space-y-4 rounded-[2rem] border border-[#F6F5F0]/15 bg-[#FFFFFF]/[0.06] p-6 lg:col-span-8">
+            <h2 className="border-b border-[#F6F5F0]/15 pb-3 font-editorial text-2xl font-normal text-[#FFFFFF]">
               Conversation transcript
             </h2>
             {feed.length === 0 ? (
-              <p className="font-sans text-sm text-[#72796F]">
+              <p className="font-sans text-sm text-[#B7C3A9]">
                 Speak naturally or write a message above to begin.
               </p>
             ) : (
@@ -1151,26 +1175,26 @@ export function LiveCallPage() {
                 {feed.map((entry) => (
                   <div
                     key={entry.id}
-                    className={`rounded-lg border p-4 font-sans text-sm ${
+                    className={`rounded-2xl border p-4 font-sans text-sm ${
                       entry.role === 'user'
-                        ? 'border-[#E3E5DC] bg-[#F5F4EF]'
-                        : 'border-[#A7B69D]/60 bg-[#FFFFFF]'
+                        ? 'border-[#F6F5F0]/15 bg-[#213529]/65 text-[#F6F5F0]'
+                        : 'border-[#D78F77]/30 bg-[#FFFFFF] text-[#28332B]'
                     }`}
                   >
-                    <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#72796F]">
-                      <span className="font-medium text-[#29342D]">
+                    <div className="mb-1 flex items-center justify-between gap-2 text-xs opacity-75">
+                      <span className="font-semibold">
                         {entry.role === 'user' ? 'You' : `${companion?.name || 'Companion'} (AI simulation)`}
                       </span>
                       {entry.provider && <span>{entry.provider}</span>}
                     </div>
                     <p
                       dir={getLanguageDir(entry.language || (entry.role === 'companion' ? outputLang : selectedLang))}
-                      className="leading-relaxed text-[#29342D]"
+                      className="leading-relaxed"
                     >
                       {entry.text}
                     </p>
                     {translitMap[entry.id] && (
-                      <p className="mt-1.5 border-t border-[#E3E5DC] pt-1.5 font-sans text-xs italic text-[#72796F]">
+                      <p className="mt-1.5 border-t border-[#E4E5DC] pt-1.5 font-sans text-xs italic opacity-75">
                         Romanized: {translitMap[entry.id]}
                       </p>
                     )}
@@ -1180,7 +1204,7 @@ export function LiveCallPage() {
                         <button
                           type="button"
                           onClick={() => void handleTransliterateEntry(entry)}
-                          className="mt-1.5 font-sans text-[11px] font-medium text-[#3E5945] underline"
+                          className="mt-1.5 font-sans text-xs font-semibold text-[#304A39] underline"
                         >
                           Show transliteration
                         </button>
@@ -1201,23 +1225,23 @@ export function LiveCallPage() {
             )}
           </section>
 
-          <aside className="paper-sheet space-y-4 p-6 lg:col-span-4">
-            <div className="flex items-center gap-2 border-b border-[#E3E5DC] pb-2">
-              <BookOpen className="h-4 w-4 text-[#3E5945]" aria-hidden="true" />
-              <h2 className="font-editorial text-xl font-normal text-[#29342D]">
+          <aside className="space-y-4 rounded-[2rem] border border-[#F6F5F0]/15 bg-[#FFFFFF]/[0.06] p-6 lg:col-span-4">
+            <div className="flex items-center gap-2 border-b border-[#F6F5F0]/15 pb-3">
+              <BookOpen className="h-4 w-4 text-[#D78F77]" aria-hidden="true" />
+              <h2 className="font-editorial text-2xl font-normal text-[#FFFFFF]">
                 Grounded memories
               </h2>
             </div>
             {citations.length === 0 ? (
-              <p className="font-sans text-xs text-[#72796F]">
+              <p className="font-sans text-sm text-[#B7C3A9]">
                 Memories referenced during replies appear here for transparency.
               </p>
             ) : (
               <ul className="space-y-2.5">
                 {citations.map((cit) => (
-                  <li key={cit.id} className="stone-panel p-3">
-                    <p className="font-sans text-xs font-medium text-[#29342D]">{cit.title}</p>
-                    <p className="mt-0.5 font-sans text-[11px] text-[#72796F]">
+                  <li key={cit.id} className="rounded-2xl border border-[#F6F5F0]/15 bg-[#213529]/70 p-3.5">
+                    <p className="font-sans text-xs font-semibold text-[#FFFFFF]">{cit.title}</p>
+                    <p className="mt-0.5 font-sans text-[11px] text-[#B7C3A9]">
                       {cit.category} · {cit.provenance.replace('_', ' ')}
                     </p>
                   </li>
@@ -1226,7 +1250,7 @@ export function LiveCallPage() {
             )}
 
             {lastMetrics && (
-              <p className="border-t border-[#E3E5DC] pt-3 font-sans text-[11px] text-[#72796F]">
+              <p className="border-t border-[#F6F5F0]/15 pt-3 font-sans text-[11px] text-[#B7C3A9]">
                 Last turn:{' '}
                 {lastMetrics.total_turn_ms != null ? `${Math.round(lastMetrics.total_turn_ms)} ms` : '—'}
                 {!lastMetrics.evidence_sufficient ? ' · Insufficient memory evidence noted' : ''}

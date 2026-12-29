@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
 import { fetchCapabilities, fetchSettingsState } from './lib/api'
 import type { CapabilitiesStatus } from './types'
 import { Header } from './components/Header'
+import { BrandMark } from './components/archive/BrandMark'
 import { HomePage } from './pages/HomePage'
 
 const VoiceLibraryPage = lazy(() =>
@@ -59,8 +60,9 @@ const DocumentsPage = lazy(() =>
 
 function RouteLoadingFallback() {
   return (
-    <div className="archive-wide py-12" role="status" aria-label="Loading page">
-      <div className="skeleton-stone h-8 w-48 rounded-xl" />
+    <div className="archive-wide py-14" role="status" aria-label="Loading page">
+      <div className="skeleton-stone h-9 w-56 rounded-full" />
+      <div className="mt-4 skeleton-stone h-44 w-full rounded-[1.5rem]" />
     </div>
   )
 }
@@ -103,6 +105,43 @@ export function applyAccessibilityPrefs(prefs: { larger_text?: boolean; simplifi
   else delete root.dataset.simplified
 }
 
+function AppFooter() {
+  const { pathname } = useLocation()
+  if (pathname.startsWith('/call/')) return null
+
+  return (
+    <footer className="band-forest mt-auto pb-24 pt-12 md:pb-12">
+      <div className="archive-hero">
+        <div className="flex flex-col justify-between gap-8 border-b border-[#F6F5F0]/15 pb-8 sm:flex-row sm:items-end">
+          <div className="max-w-sm space-y-3">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <BrandMark size={32} inverted />
+              <span className="font-editorial text-2xl tracking-tight text-[#FFFFFF]">
+                Smritiya AI
+              </span>
+            </Link>
+            <p className="font-sans text-sm leading-relaxed text-[#B7C3A9]">
+              Every Voice Holds a Memory. A quiet, private place to keep family stories and familiar voices close.
+            </p>
+          </div>
+
+          <nav aria-label="Footer navigation" className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#F6F5F0]/85">
+            <Link to="/" className="transition hover:text-[#F3DCD0]">Home</Link>
+            <Link to="/companions" className="transition hover:text-[#F3DCD0]">Family</Link>
+            <Link to="/vault" className="transition hover:text-[#F3DCD0]">Memories</Link>
+            <Link to="/settings" className="transition hover:text-[#F3DCD0]">Settings</Link>
+            <Link to="/privacy" className="transition hover:text-[#F3DCD0]">Privacy</Link>
+          </nav>
+        </div>
+        <div className="flex flex-col items-start justify-between gap-2 pt-5 text-xs text-[#B7C3A9]/80 sm:flex-row sm:items-center">
+          <p>Private family space · Voice permission required before saving a voice.</p>
+          <p>AI companions reflect saved memories only and never replace a real loved one.</p>
+        </div>
+      </div>
+    </footer>
+  )
+}
+
 export function App() {
   const [capabilities, setCapabilities] = useState<CapabilitiesStatus | null>(null)
 
@@ -133,10 +172,10 @@ export function App() {
   return (
     <BrowserRouter>
       <PageTitleUpdater />
-      <div className="flex min-h-screen flex-col overflow-x-clip bg-[#F5F4EF] pb-20 text-[#29342D] md:pb-0">
+      <div className="flex min-h-screen flex-col overflow-x-clip bg-[#F6F5F0] text-[#28332B]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-[#3E5945] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[#FFFFFF]"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-[#304A39] focus:px-5 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-[#FFFFFF]"
         >
           Skip to main content
         </a>
@@ -165,16 +204,7 @@ export function App() {
             </Routes>
           </Suspense>
         </main>
-        <footer className="border-t border-[#E3E5DC] bg-[#ECEFE8] py-7 text-[#72796F]">
-          <div className="archive-wide flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
-            <p className="font-editorial text-base text-[#29342D]">
-              Smritiya AI — Every Voice Holds a Memory.
-            </p>
-            <p className="font-sans text-xs text-[#72796F]">
-              Private family memories · Authorized voice consent
-            </p>
-          </div>
-        </footer>
+        <AppFooter />
       </div>
     </BrowserRouter>
   )

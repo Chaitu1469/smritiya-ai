@@ -54,10 +54,10 @@ export function ConfirmDialog({
         e.preventDefault()
         if (!busy) onCancel()
       }}
-      className="m-auto w-full max-w-md rounded-xl border border-[#E3E5DC] bg-[#FFFFFF] p-6 text-[#29342D] shadow-editorial"
+      className="m-auto w-full max-w-md rounded-xl border border-[#E4E5DC] bg-[#FFFFFF] p-6 text-[#28332B] shadow-editorial"
     >
       <div className="flex items-start justify-between gap-3">
-        <h2 id={headingId} className="font-editorial text-2xl font-normal text-[#29342D]">
+        <h2 id={headingId} className="font-editorial text-2xl font-normal text-[#28332B]">
           {title}
         </h2>
         <button
@@ -65,17 +65,17 @@ export function ConfirmDialog({
           onClick={onCancel}
           disabled={busy}
           aria-label="Close confirmation dialog"
-          className="rounded-lg p-1.5 text-[#72796F] hover:bg-[#ECEFE8] hover:text-[#29342D]"
+          className="rounded-lg p-1.5 text-[#747B70] hover:bg-[#EEF0E8] hover:text-[#28332B]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <p id={descId} className="mt-3 font-sans text-sm leading-relaxed text-[#72796F]">
+      <p id={descId} className="mt-3 font-sans text-sm leading-relaxed text-[#747B70]">
         {description}
       </p>
 
-      <div className="mt-6 flex flex-wrap justify-end gap-2.5 border-t border-[#E3E5DC] pt-4">
+      <div className="mt-6 flex flex-wrap justify-end gap-2.5 border-t border-[#E4E5DC] pt-4">
         <button type="button" onClick={onCancel} disabled={busy} className="btn-secondary">
           {cancelLabel}
         </button>

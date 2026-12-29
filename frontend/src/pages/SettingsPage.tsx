@@ -110,19 +110,23 @@ export function SettingsPage() {
   )
 
   return (
-    <div className="pb-16 pt-8 sm:pt-10">
-      <div className="archive-shell space-y-6">
-        <PageHeader
-          eyebrow="Preferences"
-          title="Settings"
-          description="Choose your language, sound, accessibility, and privacy preferences."
-        />
+    <div className="pb-20">
+      <section className="band-sage border-b border-[#E4E5DC] pb-10 pt-10 sm:pt-12">
+        <div className="archive-shell">
+          <PageHeader
+            eyebrow="Preferences"
+            title="Settings"
+            description="Choose your language, sound, accessibility, and privacy preferences."
+          />
+        </div>
+      </section>
 
+      <div className="archive-shell mt-8 space-y-6">
         <ErrorAlert message={error} onRetry={() => void loadSettings()} />
 
         {notice && (
-          <div role="status" className="paper-sheet flex items-center gap-2 border-[#A7B69D] bg-[#ECEFE8]/65 px-4 py-3 text-sm text-[#29342D]">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3E5945]" aria-hidden="true" />
+          <div role="status" className="paper-sheet flex items-center gap-2 border-[#B7C3A9] bg-[#EEF0E8]/65 px-4 py-3 text-sm text-[#28332B]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#304A39]" aria-hidden="true" />
             <span>{notice}</span>
           </div>
         )}
@@ -136,7 +140,7 @@ export function SettingsPage() {
           <div className="space-y-5">
             {/* 1. Language */}
             <section className="paper-sheet space-y-3 p-6">
-              <h2 className="font-editorial text-2xl text-[#29342D]">Language</h2>
+              <h2 className="font-editorial text-2xl text-[#28332B]">Language</h2>
               <label htmlFor="setting-lang" className="field-label">
                 Preferred language
               </label>
@@ -154,7 +158,7 @@ export function SettingsPage() {
                 ))}
               </select>
               {selectedLangObj && !selectedLangObj.supportsCloning && (
-                <p className="text-xs text-[#8D5436]">
+                <p className="text-xs text-[#8E4C35]">
                   {selectedLangObj.label} supports stories and written translation. Spoken replies are not yet available in this language.
                 </p>
               )}
@@ -162,7 +166,7 @@ export function SettingsPage() {
 
             {/* 2. Voice playback preferences */}
             <section className="paper-sheet space-y-4 p-6">
-              <h2 className="font-editorial text-2xl text-[#29342D]">Voice playback</h2>
+              <h2 className="font-editorial text-2xl text-[#28332B]">Voice playback</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="setting-reply-length" className="field-label">
@@ -217,7 +221,7 @@ export function SettingsPage() {
                 {testingAudio ? 'Playing speaker check...' : 'Test speaker sound'}
               </button>
               {!state.sarvam_api_configured && (
-                <p className="text-xs text-[#72796F]">
+                <p className="text-xs text-[#747B70]">
                   Speaker voice testing becomes available once voice services are connected.
                 </p>
               )}
@@ -226,7 +230,7 @@ export function SettingsPage() {
             {/* 3. Microphone permissions */}
             <section className="paper-sheet space-y-3 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-editorial text-2xl text-[#29342D]">Microphone</h2>
+                <h2 className="font-editorial text-2xl text-[#28332B]">Microphone</h2>
                 <ArchiveLabel
                   tone={micState === 'granted' ? 'forest' : micState === 'denied' ? 'terracotta' : 'stone'}
                 >
@@ -237,7 +241,7 @@ export function SettingsPage() {
                       : 'Not checked yet'}
                 </ArchiveLabel>
               </div>
-              <p className="text-sm text-[#72796F]">
+              <p className="text-sm text-[#747B70]">
                 Needed when recording a story or talking with a family companion.
               </p>
               <div className="flex flex-wrap items-center gap-3">
@@ -245,7 +249,7 @@ export function SettingsPage() {
                   <Mic className="h-4 w-4" aria-hidden="true" />
                   Allow microphone
                 </button>
-                <label className="inline-flex items-center gap-2.5 text-sm text-[#29342D]">
+                <label className="inline-flex items-center gap-2.5 text-sm text-[#28332B]">
                   <input
                     type="checkbox"
                     disabled={saving}
@@ -259,8 +263,8 @@ export function SettingsPage() {
 
             {/* 4. Notifications */}
             <section className="paper-sheet space-y-3 p-6">
-              <h2 className="font-editorial text-2xl text-[#29342D]">Notifications</h2>
-              <label className="flex items-start gap-3 text-sm text-[#29342D]">
+              <h2 className="font-editorial text-2xl text-[#28332B]">Notifications</h2>
+              <label className="flex items-start gap-3 text-sm text-[#28332B]">
                 <input
                   type="checkbox"
                   disabled={saving}
@@ -276,9 +280,9 @@ export function SettingsPage() {
 
             {/* 5. Accessibility preferences */}
             <section className="paper-sheet space-y-3 p-6">
-              <h2 className="font-editorial text-2xl text-[#29342D]">Accessibility</h2>
+              <h2 className="font-editorial text-2xl text-[#28332B]">Accessibility</h2>
               <div className="space-y-3">
-                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                <label className="flex items-start gap-3 text-sm text-[#28332B]">
                   <input
                     type="checkbox"
                     disabled={saving}
@@ -288,12 +292,12 @@ export function SettingsPage() {
                   />
                   <span>
                     <span className="font-medium">Larger readable text</span>
-                    <span className="block text-xs text-[#72796F]">
+                    <span className="block text-xs text-[#747B70]">
                       Increases text and button size across Smritiya AI.
                     </span>
                   </span>
                 </label>
-                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                <label className="flex items-start gap-3 text-sm text-[#28332B]">
                   <input
                     type="checkbox"
                     disabled={saving}
@@ -303,7 +307,7 @@ export function SettingsPage() {
                   />
                   <span>
                     <span className="font-medium">Simplified view</span>
-                    <span className="block text-xs text-[#72796F]">
+                    <span className="block text-xs text-[#747B70]">
                       Hides extra secondary controls for a calmer screen.
                     </span>
                   </span>
@@ -313,9 +317,9 @@ export function SettingsPage() {
 
             {/* 6. Privacy and data management */}
             <section className="paper-sheet space-y-4 p-6">
-              <h2 className="font-editorial text-2xl text-[#29342D]">Privacy &amp; data</h2>
+              <h2 className="font-editorial text-2xl text-[#28332B]">Privacy &amp; data</h2>
               <div className="space-y-3">
-                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                <label className="flex items-start gap-3 text-sm text-[#28332B]">
                   <input
                     type="checkbox"
                     disabled={saving}
@@ -327,7 +331,7 @@ export function SettingsPage() {
                   />
                   <span>Save conversation voice clips so I can replay them later.</span>
                 </label>
-                <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                <label className="flex items-start gap-3 text-sm text-[#28332B]">
                   <input
                     type="checkbox"
                     disabled={saving}
@@ -353,18 +357,18 @@ export function SettingsPage() {
 
             {/* 7. Help and support */}
             <section className="paper-sheet space-y-3 p-6">
-              <h2 className="font-editorial text-2xl text-[#29342D]">Help &amp; support</h2>
-              <div className="space-y-3 text-sm text-[#72796F]">
+              <h2 className="font-editorial text-2xl text-[#28332B]">Help &amp; support</h2>
+              <div className="space-y-3 text-sm text-[#747B70]">
                 <div>
-                  <p className="font-semibold text-[#29342D]">Can&apos;t hear sound?</p>
+                  <p className="font-semibold text-[#28332B]">Can&apos;t hear sound?</p>
                   <p>Check that your device volume is up, click anywhere inside the page, and press &ldquo;Test speaker sound&rdquo; above.</p>
                 </div>
                 <div>
-                  <p className="font-semibold text-[#29342D]">How does voice permission work?</p>
+                  <p className="font-semibold text-[#28332B]">How does voice permission work?</p>
                   <p>Only upload a voice recording when you have permission from that person or authorized family. You can remove a saved voice at any time from their profile or Privacy &amp; consent.</p>
                 </div>
                 <div>
-                  <p className="font-semibold text-[#29342D]">Is this really my family member speaking?</p>
+                  <p className="font-semibold text-[#28332B]">Is this really my family member speaking?</p>
                   <p>No. Smritiya AI creates a gentle AI simulation based only on the memories and voice samples you save. It does not invent memories or bring back a deceased person.</p>
                 </div>
               </div>
@@ -373,13 +377,13 @@ export function SettingsPage() {
             {/* 8. About Smritiya */}
             <section className="paper-sheet space-y-2 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-editorial text-2xl text-[#29342D]">About Smritiya</h2>
+                <h2 className="font-editorial text-2xl text-[#28332B]">About Smritiya</h2>
                 <ArchiveLabel tone={state.sarvam_api_configured ? 'forest' : 'terracotta'}>
                   {state.sarvam_api_configured ? 'Voice service connected' : 'Not connected yet'}
                 </ArchiveLabel>
               </div>
-              <p className="text-sm leading-relaxed text-[#72796F]">
-                <strong className="text-[#29342D]">Smritiya AI — Every Voice Holds a Memory.</strong>{' '}
+              <p className="text-sm leading-relaxed text-[#747B70]">
+                <strong className="text-[#28332B]">Smritiya AI — Every Voice Holds a Memory.</strong>{' '}
                 Created to help families preserve voices, stories, and warmth across generations and Indian languages.
               </p>
             </section>

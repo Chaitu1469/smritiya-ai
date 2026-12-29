@@ -366,39 +366,43 @@ export function CreateCompanionPage() {
   const selectedLang = getLanguageOption(preferredLanguage)
 
   return (
-    <div className="pb-20 pt-8 sm:pt-10">
-      <div className="archive-shell space-y-6">
-        <PageHeader
-          eyebrow="New family profile"
-          title="Add a family member"
-          description="Follow five short steps to save their photo, voice, stories, and preferred language."
-        />
+    <div className="pb-20">
+      <section className="band-peach border-b border-[#E4E5DC] pb-10 pt-8 sm:pt-10">
+        <div className="archive-shell space-y-6">
+          <PageHeader
+            eyebrow="New family space"
+            title="Add a family member"
+            description="Follow five short steps to save their photo, voice, stories, and preferred language."
+          />
 
-        {/* Clear 5-step progress indicator */}
-        <ol className="flex flex-wrap gap-2" aria-label="Setup steps">
-          {WIZARD_STEPS.map((label, idx) => (
-            <li key={label}>
-              <button
-                type="button"
-                onClick={() => setStep(idx)}
-                aria-current={step === idx ? 'step' : undefined}
-                className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 font-sans text-xs font-medium transition sm:text-sm ${
-                  step === idx
-                    ? 'border-[#3E5945] bg-[#3E5945] text-[#FFFFFF]'
-                    : idx < step
-                      ? 'border-[#A7B69D] bg-[#ECEFE8] text-[#29342D]'
-                      : 'border-[#E3E5DC] bg-[#FFFFFF] text-[#72796F]'
-                }`}
-              >
-                {idx + 1}. {label}
-              </button>
-            </li>
-          ))}
-        </ol>
+          {/* Clear 5-step progress indicator */}
+          <ol className="flex flex-wrap gap-2" aria-label="Setup steps">
+            {WIZARD_STEPS.map((label, idx) => (
+              <li key={label}>
+                <button
+                  type="button"
+                  onClick={() => setStep(idx)}
+                  aria-current={step === idx ? 'step' : undefined}
+                  className={`min-h-[42px] rounded-full border px-4 py-1.5 font-sans text-xs font-semibold transition sm:text-sm ${
+                    step === idx
+                      ? 'border-[#304A39] bg-[#304A39] text-[#FFFFFF] shadow-subtle'
+                      : idx < step
+                        ? 'border-[#687B5A] bg-[#FFFFFF] text-[#304A39]'
+                        : 'border-[#E4E5DC] bg-[#FFFFFF]/75 text-[#747B70] hover:bg-[#FFFFFF]'
+                  }`}
+                >
+                  {idx + 1}. {label}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
 
+      <div className="archive-shell mt-8 space-y-6">
         <ErrorAlert message={error} />
 
-        <div className="paper-sheet p-6 sm:p-8">
+        <div className="paper-sheet p-6 sm:p-9">
           {/* STEP 1 — WHO IS THIS? */}
           {step === 0 && (
             <div className="space-y-6">
@@ -415,14 +419,14 @@ export function CreateCompanionPage() {
                       onChange={(e) => handlePhotoPick(e.target.files?.[0] || null)}
                     />
                   </label>
-                  <p className="text-xs text-[#72796F]">If you skip a photo, we show their initials cleanly.</p>
+                  <p className="text-xs text-[#747B70]">If you skip a photo, we show their initials cleanly.</p>
                 </div>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label htmlFor="fam-name" className="field-label">
-                    Name <span className="text-[#8D5436]">*</span>
+                    Name <span className="text-[#8E4C35]">*</span>
                   </label>
                   <input
                     id="fam-name"
@@ -458,8 +462,8 @@ export function CreateCompanionPage() {
                       onClick={() => setRelationship(rel)}
                       className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm transition ${
                         relationship === rel
-                          ? 'border-[#3E5945] bg-[#3E5945] font-medium text-[#FFFFFF]'
-                          : 'border-[#E3E5DC] bg-[#F5F4EF] text-[#29342D] hover:border-[#A7B69D]'
+                          ? 'border-[#304A39] bg-[#304A39] font-medium text-[#FFFFFF]'
+                          : 'border-[#E4E5DC] bg-[#F6F5F0] text-[#28332B] hover:border-[#B7C3A9]'
                       }`}
                     >
                       {rel}
@@ -482,7 +486,7 @@ export function CreateCompanionPage() {
                 />
               </div>
 
-              <label className="stone-panel flex items-start gap-3 p-4 text-sm text-[#29342D]">
+              <label className="stone-panel flex items-start gap-3 p-4 text-sm text-[#28332B]">
                 <input
                   type="checkbox"
                   checked={isDeceased}
@@ -491,7 +495,7 @@ export function CreateCompanionPage() {
                 />
                 <span>
                   <span className="font-medium">Memorial profile for someone who has passed away</span>
-                  <span className="block text-xs text-[#72796F]">
+                  <span className="block text-xs text-[#747B70]">
                     Smritiya AI always stays honest that this is an AI keepsake of saved memories, never the real person returning.
                   </span>
                 </span>
@@ -503,8 +507,8 @@ export function CreateCompanionPage() {
           {step === 1 && (
             <div className="space-y-6">
               <div className="space-y-1">
-                <h2 className="font-editorial text-2xl text-[#29342D]">Add their voice (optional)</h2>
-                <p className="text-sm text-[#72796F]">
+                <h2 className="font-editorial text-2xl text-[#28332B]">Add their voice (optional)</h2>
+                <p className="text-sm text-[#747B70]">
                   Upload or record 10 to 15 seconds of clear speaking in a quiet room so conversations can use an authorized saved voice.
                 </p>
               </div>
@@ -515,12 +519,12 @@ export function CreateCompanionPage() {
                   onClick={() => setVoiceMode('cloned_voice')}
                   className={`rounded-2xl border p-4 text-left transition ${
                     voiceMode === 'cloned_voice'
-                      ? 'border-[#3E5945] bg-[#ECEFE8]'
-                      : 'border-[#E3E5DC] bg-[#FFFFFF]'
+                      ? 'border-[#304A39] bg-[#EEF0E8]'
+                      : 'border-[#E4E5DC] bg-[#FFFFFF]'
                   }`}
                 >
-                  <p className="text-sm font-semibold text-[#29342D]">Use their voice sample</p>
-                  <p className="mt-1 text-xs text-[#72796F]">
+                  <p className="text-sm font-semibold text-[#28332B]">Use their voice sample</p>
+                  <p className="mt-1 text-xs text-[#747B70]">
                     Requires clear permission from the speaker or authorized family.
                   </p>
                 </button>
@@ -529,12 +533,12 @@ export function CreateCompanionPage() {
                   onClick={() => setVoiceMode('bulbul_preset')}
                   className={`rounded-2xl border p-4 text-left transition ${
                     voiceMode === 'bulbul_preset'
-                      ? 'border-[#3E5945] bg-[#ECEFE8]'
-                      : 'border-[#E3E5DC] bg-[#FFFFFF]'
+                      ? 'border-[#304A39] bg-[#EEF0E8]'
+                      : 'border-[#E4E5DC] bg-[#FFFFFF]'
                   }`}
                 >
-                  <p className="text-sm font-semibold text-[#29342D]">Use a standard narrator voice</p>
-                  <p className="mt-1 text-xs text-[#72796F]">
+                  <p className="text-sm font-semibold text-[#28332B]">Use a standard narrator voice</p>
+                  <p className="mt-1 text-xs text-[#747B70]">
                     Easy option when no voice recording is available yet.
                   </p>
                 </button>
@@ -578,32 +582,32 @@ export function CreateCompanionPage() {
                     )}
                   </div>
 
-                  <p className="text-xs text-[#72796F]">
+                  <p className="text-xs text-[#747B70]">
                     Accepted formats: WAV, MP3, M4A, OGG, WebM, FLAC (up to 25 MB, ideally 10–15 seconds of one speaker).
                   </p>
 
                   {sampleFile && samplePreviewUrl && (
                     <div className="stone-panel space-y-3 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span className="font-medium text-[#29342D]">{sampleFile.name}</span>
-                        <span className="text-xs text-[#72796F]">{formatBytes(sampleFile.size)}</span>
+                        <span className="font-medium text-[#28332B]">{sampleFile.name}</span>
+                        <span className="text-xs text-[#747B70]">{formatBytes(sampleFile.size)}</span>
                       </div>
                       <AudioWaveformPlayer src={samplePreviewUrl} title="Original voice sample" />
                       {validatingAudio && (
-                        <p className="flex items-center gap-2 text-xs text-[#72796F]">
+                        <p className="flex items-center gap-2 text-xs text-[#747B70]">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                           Checking sound clarity...
                         </p>
                       )}
                       {quality && (
-                        <p className={`text-xs font-medium ${quality.status === 'pass' ? 'text-[#3E5945]' : 'text-[#8D5436]'}`}>
+                        <p className={`text-xs font-medium ${quality.status === 'pass' ? 'text-[#304A39]' : 'text-[#8E4C35]'}`}>
                           {quality.note}
                         </p>
                       )}
                     </div>
                   )}
 
-                  <div className="space-y-3 border-t border-[#E3E5DC] pt-4">
+                  <div className="space-y-3 border-t border-[#E4E5DC] pt-4">
                     <div>
                       <label htmlFor="auth-name" className="field-label">
                         Who gave permission? (optional)
@@ -617,7 +621,7 @@ export function CreateCompanionPage() {
                         className="input-field max-w-md"
                       />
                     </div>
-                    <label className="flex items-start gap-3 text-sm text-[#29342D]">
+                    <label className="flex items-start gap-3 text-sm text-[#28332B]">
                       <input
                         type="checkbox"
                         checked={consentChecked}
@@ -656,7 +660,7 @@ export function CreateCompanionPage() {
                       </div>
                     )}
                     {voiceStatusNote && (
-                      <p className="text-xs text-[#72796F]">{voiceStatusNote}</p>
+                      <p className="text-xs text-[#747B70]">{voiceStatusNote}</p>
                     )}
                   </div>
                 </div>
@@ -668,8 +672,8 @@ export function CreateCompanionPage() {
           {step === 2 && (
             <div className="space-y-6">
               <div className="space-y-1">
-                <h2 className="font-editorial text-2xl text-[#29342D]">Add memories (optional)</h2>
-                <p className="text-sm text-[#72796F]">
+                <h2 className="font-editorial text-2xl text-[#28332B]">Add memories (optional)</h2>
+                <p className="text-sm text-[#747B70]">
                   Conversations only remember stories and facts you add. You can add more anytime later.
                 </p>
               </div>
@@ -736,11 +740,11 @@ export function CreateCompanionPage() {
                   {draftMemories.map((m, idx) => (
                     <li
                       key={`${m.title}-${idx}`}
-                      className="flex items-start justify-between gap-3 rounded-xl border border-[#E3E5DC] bg-[#FFFFFF] p-4"
+                      className="flex items-start justify-between gap-3 rounded-xl border border-[#E4E5DC] bg-[#FFFFFF] p-4"
                     >
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#29342D]">{m.title}</p>
-                        <p className="mt-0.5 text-sm text-[#72796F]">{m.content}</p>
+                        <p className="font-semibold text-[#28332B]">{m.title}</p>
+                        <p className="mt-0.5 text-sm text-[#747B70]">{m.content}</p>
                       </div>
                       <button
                         type="button"
@@ -761,8 +765,8 @@ export function CreateCompanionPage() {
           {step === 3 && (
             <div className="space-y-5">
               <div className="space-y-1">
-                <h2 className="font-editorial text-2xl text-[#29342D]">Preferred language</h2>
-                <p className="text-sm text-[#72796F]">
+                <h2 className="font-editorial text-2xl text-[#28332B]">Preferred language</h2>
+                <p className="text-sm text-[#747B70]">
                   Choose the language you most often speak together. You can switch anytime during a conversation.
                 </p>
               </div>
@@ -786,10 +790,10 @@ export function CreateCompanionPage() {
 
               {selectedLang && (
                 <div className="stone-panel space-y-1 p-4 text-sm">
-                  <p className="font-semibold text-[#29342D]">
+                  <p className="font-semibold text-[#28332B]">
                     {selectedLang.label} ({selectedLang.nativeName})
                   </p>
-                  <p className="text-[#72796F]">
+                  <p className="text-[#747B70]">
                     {selectedLang.supportsBulbul
                       ? 'Spoken conversations, saved voice playback, and written memories are supported.'
                       : selectedLang.supportsCloning
@@ -807,17 +811,17 @@ export function CreateCompanionPage() {
               <div className="flex flex-wrap items-center gap-4">
                 <PersonIdentity name={name || 'New person'} photoUrl={photoPreviewUrl || null} size="lg" />
                 <div>
-                  <h2 className="font-editorial text-3xl text-[#29342D]">{name || 'Unnamed family member'}</h2>
-                  <p className="text-sm text-[#72796F]">
+                  <h2 className="font-editorial text-3xl text-[#28332B]">{name || 'Unnamed family member'}</h2>
+                  <p className="text-sm text-[#747B70]">
                     {[relationship, getLanguageLabel(preferredLanguage)].filter(Boolean).join(' · ')}
                   </p>
                 </div>
               </div>
 
-              <dl className="divide-y divide-[#E3E5DC] rounded-xl border border-[#E3E5DC] bg-[#F5F4EF]/60 px-5 text-sm">
+              <dl className="divide-y divide-[#E4E5DC] rounded-xl border border-[#E4E5DC] bg-[#F6F5F0]/60 px-5 text-sm">
                 <div className="flex items-center justify-between gap-4 py-3.5">
-                  <dt className="text-[#72796F]">Voice readiness</dt>
-                  <dd className="font-medium text-[#29342D]">
+                  <dt className="text-[#747B70]">Voice readiness</dt>
+                  <dd className="font-medium text-[#28332B]">
                     {voiceMode === 'bulbul_preset'
                       ? 'Ready with narrator voice'
                       : voiceProfile?.status === 'active'
@@ -828,25 +832,25 @@ export function CreateCompanionPage() {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-3.5">
-                  <dt className="text-[#72796F]">Memories ready to save</dt>
-                  <dd className="font-medium text-[#29342D]">{draftMemories.length}</dd>
+                  <dt className="text-[#747B70]">Memories ready to save</dt>
+                  <dd className="font-medium text-[#28332B]">{draftMemories.length}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 py-3.5">
-                  <dt className="text-[#72796F]">Type</dt>
-                  <dd className="font-medium text-[#29342D]">
+                  <dt className="text-[#747B70]">Type</dt>
+                  <dd className="font-medium text-[#28332B]">
                     {isDeceased ? 'Memorial archive profile' : 'Living family member profile'}
                   </dd>
                 </div>
               </dl>
 
-              <p className="text-xs leading-relaxed text-[#72796F]">
+              <p className="text-xs leading-relaxed text-[#747B70]">
                 AI conversations are gentle simulations built strictly from the details and authorized voice samples you provide.
               </p>
             </div>
           )}
 
           {/* Bottom Step Controls */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E5DC] pt-5">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E5DC] pt-5">
             {step > 0 ? (
               <button type="button" onClick={() => setStep((s) => Math.max(0, s - 1))} className="btn-secondary">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />

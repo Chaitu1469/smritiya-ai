@@ -27,21 +27,26 @@ export function CallHubPage({ capabilities }: CallHubPageProps) {
   }, [])
 
   return (
-    <div className="pb-16 pt-8 sm:pt-10">
-      <div className="archive-wide space-y-7">
-        <PageHeader
-          eyebrow="Voice conversations"
-          title="Talk to family"
-          description="Pick someone below to start a warm conversation based on the stories and voice you saved."
-        />
+    <div className="pb-20">
+      <section className="band-forest pb-12 pt-10 sm:pt-12">
+        <div className="archive-wide">
+          <PageHeader
+            tone="forest"
+            eyebrow="Voice conversations"
+            title="Talk to family"
+            description="Choose someone below to enter a calm conversation room grounded in the stories and voice you saved."
+          />
+        </div>
+      </section>
 
+      <div className="archive-wide mt-8 space-y-7">
         <StatusBanner capabilities={capabilities} />
         <ErrorAlert message={error} />
 
         {loading ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading family members">
-            <div className="skeleton-stone h-44 rounded-2xl" />
-            <div className="skeleton-stone h-44 rounded-2xl" />
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading family members">
+            <div className="skeleton-stone h-64 rounded-[2rem]" />
+            <div className="skeleton-stone h-64 rounded-[2rem]" />
           </div>
         ) : companions.length === 0 ? (
           <EmptyState
@@ -54,40 +59,48 @@ export function CallHubPage({ capabilities }: CallHubPageProps) {
             }
           />
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {companions.map((comp) => (
-              <article key={comp.id} className="paper-sheet flex flex-col justify-between space-y-4 p-6">
-                <div className="flex items-start gap-4">
-                  <PersonIdentity name={comp.name} photoUrl={comp.photo_url} size="md" />
-                  <div className="min-w-0 space-y-1">
-                    <h2 className="truncate font-editorial text-2xl font-normal text-[#29342D]">
-                      {comp.name}
-                    </h2>
-                    <p className="font-sans text-xs text-[#72796F]">
-                      {[comp.relationship, getLanguageLabel(comp.preferred_language)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    <ArchiveLabel tone={comp.voice_status === 'active' ? 'forest' : 'olive'}>
-                      {comp.voice_mode === 'bulbul_preset'
-                        ? 'Narrator voice ready'
-                        : comp.voice_status === 'active'
-                          ? 'Ready to talk'
-                          : 'Story profile'}
-                    </ArchiveLabel>
-                  </div>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {companions.map((comp, idx) => (
+              <article
+                key={comp.id}
+                className="flex flex-col items-center rounded-[2rem] border border-[#E4E5DC] bg-[#FFFFFF] p-7 text-center shadow-card transition hover:-translate-y-0.5 hover:border-[#B7C3A9] hover:shadow-floating"
+              >
+                <PersonIdentity
+                  name={comp.name}
+                  photoUrl={comp.photo_url}
+                  variant="arch"
+                  tone={idx % 2 === 0 ? 'sage' : 'peach'}
+                  size="xl"
+                  className="h-32 w-24 text-4xl"
+                />
+                <div className="mt-4 space-y-1.5">
+                  <ArchiveLabel tone={comp.voice_status === 'active' ? 'forest' : 'olive'}>
+                    {comp.voice_mode === 'bulbul_preset'
+                      ? 'Narrator voice ready'
+                      : comp.voice_status === 'active'
+                        ? 'Ready to talk'
+                        : 'Story profile'}
+                  </ArchiveLabel>
+                  <h2 className="pt-1 font-editorial text-3xl font-normal text-[#28332B]">
+                    {comp.name}
+                  </h2>
+                  <p className="font-sans text-sm text-[#747B70]">
+                    {[comp.relationship, getLanguageLabel(comp.preferred_language)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
                 </div>
 
-                <p className="font-sans text-xs leading-relaxed text-[#72796F]">
+                <p className="mt-3 font-sans text-xs leading-relaxed text-[#747B70]">
                   {comp.memory_count} saved memories · AI simulation based only on what you shared.
                 </p>
 
-                <div className="flex flex-wrap gap-2 border-t border-[#E3E5DC] pt-4">
-                  <Link to={`/call/${comp.id}`} className="btn-primary flex-1 text-sm">
+                <div className="mt-6 flex w-full gap-2.5 border-t border-[#E4E5DC] pt-5">
+                  <Link to={`/call/${comp.id}`} className="btn-coral flex-1 text-sm">
                     <PhoneCall className="h-4 w-4" aria-hidden="true" />
                     Talk
                   </Link>
-                  <Link to={`/companions/${comp.id}`} className="btn-secondary px-4 text-sm">
+                  <Link to={`/companions/${comp.id}`} className="btn-secondary flex-1 text-sm">
                     Profile
                   </Link>
                 </div>

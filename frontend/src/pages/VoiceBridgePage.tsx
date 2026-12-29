@@ -146,22 +146,22 @@ export function VoiceBridgePage() {
 
   return (
     <div className="pb-20">
-      <section className="border-b border-[#E3E5DC] bg-[#FFFFFF] pb-10 pt-8 sm:pt-10">
+      <section className="border-b border-[#E4E5DC] bg-[#FFFFFF] pb-10 pt-8 sm:pt-10">
         <div className="archive-wide space-y-5">
           <Link
             to={`/memories/${memory.id}`}
-            className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-sm text-[#72796F] hover:text-[#29342D]"
+            className="inline-flex min-h-[38px] items-center gap-1.5 font-sans text-sm text-[#747B70] hover:text-[#28332B]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to memory
           </Link>
 
-          <div className="space-y-2 border-t border-[#E3E5DC] pt-5">
+          <div className="space-y-2 border-t border-[#E4E5DC] pt-5">
             <ArchiveLabel tone="olive">Multilingual Voice Bridge</ArchiveLabel>
-            <h1 className="font-editorial text-3xl font-normal text-[#29342D] sm:text-4xl">
+            <h1 className="font-editorial text-3xl font-normal text-[#28332B] sm:text-4xl">
               Share stories across generations
             </h1>
-            <p className="max-w-2xl font-sans text-sm leading-relaxed text-[#72796F]">
+            <p className="max-w-2xl font-sans text-sm leading-relaxed text-[#747B70]">
               Translate “{memory.title}” from {sourceLangLabel} into another language. Original recordings stay strictly separate from AI-generated audio.
             </p>
           </div>
@@ -174,8 +174,8 @@ export function VoiceBridgePage() {
         {/* Original vs Target Language Controls */}
         <div className="grid gap-8 lg:grid-cols-12">
           <section className="paper-sheet space-y-4 p-6 lg:col-span-6">
-            <div className="flex items-center justify-between border-b border-[#E3E5DC] pb-2">
-              <h2 className="font-editorial text-xl font-normal text-[#29342D]">
+            <div className="flex items-center justify-between border-b border-[#E4E5DC] pb-2">
+              <h2 className="font-editorial text-xl font-normal text-[#28332B]">
                 Original voice ({sourceLangLabel})
               </h2>
               <ArchiveLabel tone="forest">Authentic original</ArchiveLabel>
@@ -186,15 +186,15 @@ export function VoiceBridgePage() {
               providerLabel={memory.family_member_name || memory.original_filename}
             />
             {(memory.edited_transcript || memory.transcript) && (
-              <p className="stone-panel max-h-56 overflow-y-auto p-4 font-sans text-sm leading-relaxed text-[#29342D]">
+              <p className="stone-panel max-h-56 overflow-y-auto p-4 font-sans text-sm leading-relaxed text-[#28332B]">
                 {memory.edited_transcript || memory.transcript}
               </p>
             )}
           </section>
 
           <form onSubmit={(e) => void handleGenerate(e)} className="paper-sheet space-y-5 p-6 lg:col-span-6">
-            <div className="border-b border-[#E3E5DC] pb-2">
-              <h2 className="font-editorial text-xl font-normal text-[#29342D]">
+            <div className="border-b border-[#E4E5DC] pb-2">
+              <h2 className="font-editorial text-xl font-normal text-[#28332B]">
                 Translate &amp; speak in another language
               </h2>
             </div>
@@ -255,7 +255,7 @@ export function VoiceBridgePage() {
                 </select>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="font-sans text-xs text-[#72796F]">Need another voice sample?</span>
+                  <span className="font-sans text-xs text-[#747B70]">Need another voice sample?</span>
                   <label className="btn-secondary cursor-pointer px-3 py-1.5 text-xs">
                     <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                     Register voice sample
@@ -274,7 +274,7 @@ export function VoiceBridgePage() {
                   </label>
                 </div>
 
-                <label className="flex items-start gap-2 pt-2 font-sans text-xs text-[#29342D]">
+                <label className="flex items-start gap-2 pt-2 font-sans text-xs text-[#28332B]">
                   <input
                     type="checkbox"
                     checked={consentChecked}
@@ -306,7 +306,7 @@ export function VoiceBridgePage() {
         <EditorialDivider label="Saved translations" />
 
         {outputs.length === 0 ? (
-          <div className="stone-panel p-6 font-sans text-sm text-[#72796F]">
+          <div className="stone-panel p-6 font-sans text-sm text-[#747B70]">
             No translated editions created for this recording yet.
           </div>
         ) : (
@@ -329,7 +329,7 @@ export function VoiceBridgePage() {
                     type="button"
                     onClick={() => void handleDeleteOutput(out.id)}
                     aria-label="Delete translated output"
-                    className="rounded p-1 text-[#72796F] hover:text-[#8E3F35]"
+                    className="rounded p-1 text-[#747B70] hover:text-[#8E3F35]"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -340,7 +340,7 @@ export function VoiceBridgePage() {
                 )}
 
                 {out.translated_text && (
-                  <p className="font-sans text-sm leading-relaxed text-[#29342D]">{out.translated_text}</p>
+                  <p className="font-sans text-sm leading-relaxed text-[#28332B]">{out.translated_text}</p>
                 )}
 
                 {out.generated_audio_url && (
