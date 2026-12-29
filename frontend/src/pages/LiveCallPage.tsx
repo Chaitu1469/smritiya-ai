@@ -47,6 +47,7 @@ import { PersonIdentity } from '../components/PersonIdentity'
  */
 type ConnectionState =
   | 'IDLE'
+  | 'LOADING_COMPANION'
   | 'CREATING_ROOM'
   | 'CONNECTING'
   | 'CONNECTED'
@@ -57,6 +58,7 @@ type ConnectionState =
   | 'DISCONNECTED'
   | 'ERROR'
   | 'ENDING'
+  | 'ENDED'
 
 type TransportMode = 'websocket' | 'http'
 
@@ -78,6 +80,7 @@ interface RetrievedCitation {
 
 const STATE_LABELS: Record<ConnectionState, string> = {
   IDLE: 'Start talking',
+  LOADING_COMPANION: 'Loading companion...',
   CREATING_ROOM: 'Connecting...',
   CONNECTING: 'Connecting...',
   CONNECTED: "You're ready to talk",
@@ -86,8 +89,9 @@ const STATE_LABELS: Record<ConnectionState, string> = {
   SPEAKING: 'Speaking...',
   RECONNECTING: 'Connecting...',
   DISCONNECTED: 'Connection lost',
-  ERROR: 'Connection lost',
+  ERROR: 'Unable to load companion',
   ENDING: 'Ending conversation...',
+  ENDED: 'Conversation ended',
 }
 
 const MAX_AUTO_RETRIES = 3
@@ -185,6 +189,7 @@ export function LiveCallPage() {
     endingRef.current = false
     if (!companionId) return
     const controller = new AbortController()
+    setConnState('LOADING_COMPANION')
     setErrorMessage('')
     Promise.all([
       fetchCompanion(companionId),
@@ -526,6 +531,14 @@ export function LiveCallPage() {
       try {
         const health = await fetchBackendHealth()
         if (cancelled || endingRef.current) return
+        if (!health.database_available) {
+          setErrorMessage(
+            health.database_note ||
+              'Persistent database is not configured yet. Family profiles cannot be loaded reliably until PostgreSQL is connected.',
+          )
+          setConnState('ERROR')
+          return
+        }
         if (!health.sarvam_api_configured) {
           setErrorMessage('Voice service is not connected yet. Check your server configuration and try again.')
           setConnState('ERROR')
@@ -873,7 +886,7 @@ export function LiveCallPage() {
 
             <div className="space-y-1">
               <h1 className="font-editorial text-3xl font-normal text-[#FFFFFF] sm:text-5xl">
-                {companion?.name || 'Connecting...'}
+                {companion?.name || (isDisconnected ? 'Unable to load companion' : 'Loading companion...')}
               </h1>
               {companion?.relationship && (
                 <p className="font-sans text-sm text-[#B7C3A9]">{companion.relationship}</p>
@@ -932,17 +945,29 @@ export function LiveCallPage() {
               <AlertCircle className="mx-auto h-6 w-6 text-[#F3DCD0]" aria-hidden="true" />
               <div className="space-y-1">
                 <p className="font-semibold text-[#FFFFFF]">
-                  We lost the connection. Your saved memories are safe. Please reconnect to continue.
+                  {companion
+                    ? 'We lost the connection. Your saved memories are safe. Please reconnect to continue.'
+                    : "We couldn't load this family member right now."}
                 </p>
                 {errorMessage && <p className="text-xs text-[#F3DCD0]/90">{errorMessage}</p>}
               </div>
               <div className="flex flex-wrap justify-center gap-3">
-                <button type="button" onClick={handleReconnect} className="btn-coral px-7">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!companion) {
+                      window.location.reload()
+                    } else {
+                      handleReconnect()
+                    }
+                  }}
+                  className="btn-coral px-7"
+                >
                   <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                  Reconnect
+                  {companion ? 'Reconnect' : 'Try again'}
                 </button>
                 <button type="button" onClick={() => void handleEndCall()} className="btn-ghost-light">
-                  Back to profile
+                  Back to Family
                 </button>
               </div>
             </div>

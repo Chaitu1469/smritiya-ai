@@ -40,12 +40,13 @@ storage/
 .DS_Store
 Thumbs.db
 
-# Local screenshots, recordings & unpushed video captures
+# Local screenshots, recordings, submission demos & unpushed video captures
 artifacts/
 /artifacts/
 screenshots/
 recordings/
 demo-recordings/
+submission/demo/
 *.mp4
 *.mov
 *.webm

@@ -94,19 +94,49 @@ def _classify_sarvam_auth_probe(settings) -> tuple[str, str]:
 def health_check(verify: bool = False) -> dict[str, object]:
     settings = get_settings()
     db_ok = False
-    try:
-        with get_db() as conn:
-            conn.execute("SELECT 1").fetchone()
-        db_ok = True
-    except Exception:
+    db_note = ""
+    if settings.database_mode == "unconfigured_ephemeral":
         db_ok = False
+        db_note = (
+            "Persistent PostgreSQL database (DATABASE_URL) is not configured on Vercel. "
+            "Connect Neon Postgres or Supabase Postgres and redeploy."
+        )
+    else:
+        try:
+            with get_db() as conn:
+                conn.execute("SELECT 1").fetchone()
+            db_ok = True
+            db_note = (
+                "Connected to persistent PostgreSQL database."
+                if settings.is_postgres
+                else "Connected to local SQLite database."
+            )
+        except Exception:
+            db_ok = False
+            db_note = "Unable to connect to the configured database."
 
     storage_ok = False
-    try:
-        settings.storage_dir.mkdir(parents=True, exist_ok=True)
-        storage_ok = settings.storage_dir.exists() and settings.storage_dir.is_dir()
-    except Exception:
+    storage_note = ""
+    if settings.object_storage_mode == "vercel_blob":
+        storage_ok = bool(settings.blob_read_write_token)
+        storage_note = "Vercel Blob private object storage configured."
+    elif settings.object_storage_mode == "supabase_storage":
+        storage_ok = bool(settings.supabase_url and settings.supabase_service_role_key)
+        storage_note = "Supabase Storage private bucket configured."
+    elif settings.object_storage_mode == "ephemeral_tmp":
         storage_ok = False
+        storage_note = (
+            "Persistent object storage is not configured on Vercel. "
+            "Connect Vercel Blob (BLOB_READ_WRITE_TOKEN) or Supabase Storage for durable photos and voice samples."
+        )
+    else:
+        try:
+            settings.storage_dir.mkdir(parents=True, exist_ok=True)
+            storage_ok = settings.storage_dir.exists() and settings.storage_dir.is_dir()
+            storage_note = "Local disk storage available."
+        except Exception:
+            storage_ok = False
+            storage_note = "Local storage directory unavailable."
 
     if verify:
         auth_state, sarvam_note = _classify_sarvam_auth_probe(settings)
@@ -130,8 +160,13 @@ def health_check(verify: bool = False) -> dict[str, object]:
         "version": settings.app_version,
         "environment": settings.deployment_env,
         "database_available": db_ok,
+        "database_mode": settings.database_mode,
+        "database_persistent": settings.has_persistent_db,
+        "database_note": db_note,
         "storage_available": storage_ok,
-        "storage_ephemeral": settings.is_ephemeral_serverless,
+        "object_storage_mode": settings.object_storage_mode,
+        "storage_ephemeral": not settings.has_persistent_object_storage,
+        "storage_note": storage_note,
         "websocket_supported": not settings.is_ephemeral_serverless,
         "transport_mode": "http_turns" if settings.is_ephemeral_serverless else "websocket_realtime",
         "sarvam_api_configured": settings.has_api_key,

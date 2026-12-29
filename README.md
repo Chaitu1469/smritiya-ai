@@ -1,134 +1,209 @@
 # Smritiya AI
 
-**Every Voice Holds a Memory.** — A local-first family memory archive and multilingual voice companion built with **Sarvam AI**.
+**Every Voice Holds a Memory.** — A private, India-first family memory space and multilingual AI voice companion powered by **Sarvam AI**.
 
-> **Honest AI Disclosure:** AI voice companions in Smritiya AI generate simulated responses grounded strictly in saved family memories and authorized voice samples. They are AI recreations, not the real person.
+> **Honest AI Disclosure:** AI voice companions in Smritiya AI generate simulated responses grounded strictly in saved family memories and authorized voice samples. They are AI recreations, never the real person returning or claiming consciousness.
 
----
-
-## Core Capabilities
-
-- **Family Profiles & Authorized Voice Library (`/companions`, `/companions/new`, `/companions/:id`):** Multi-person isolated profiles with portrait photos, consent verification, and Sarvam Instant Voice Cloning (`POST /voices/create`) or explicitly labeled Bulbul narrator fallback.
-- **Real-Time Voice Companion (`/call`, `/call/:companionId`):** Bi-directional WebSocket audio & text sessions combining Sarvam Saaras Realtime STT, isolated SQLite FTS5 memory retrieval, streaming Sarvam 105B Conversations (`sarvam-105b-conversations`), and authorized cloned-voice streaming (`wss://api.sarvam.ai/voices/clone/ws` with `POST /voices/clone` fallback).
-- **Memory Vault, Recorder, Documents & Multilingual Bridge (`/vault`, `/record`, `/documents`, `/memories/:id`, `/voice-bridge/:id`):** Audio story preservation, Saaras v4 transcription, optional Dictate (`dictate-v1-2026-11-05`) polished preview, Sarvam 105B story intelligence, Sarvam Vision (`sarvam-vision-v1`) scanned document OCR with human review before saving, Sarvam Translate (`sarvam-translate:v1`, 23 languages) & Mayura (`mayura:v1`, 11 languages), photo asset cataloging, and voice reflection journals.
-- **23-Language & Model Registry (`/settings`):** Centralized language registry covering all 22 Scheduled Indian languages + English (`rtl` layout for Urdu, Kashmiri, and Sindhi) with per-model capability truth flags (`11` native 105B/Bulbul/Mayura/transliteration, `12` Instant Voice Cloning incl. Assamese, `23` Saaras v4/Dictate/Sarvam Translate/Sarvam Vision), live `GET /v2/models` discovery, and genuine browser audio checks.
-- **Family Timeline, Connections & Governance (`/timeline`, `/family`, `/conversations`, `/legacy`, `/privacy`, `/settings`):** Chronological milestones, relationship graph, family contribution review, conversation replay & memory promotion, milestone messages, consent revocation ledger, storage accounting, and live Sarvam service diagnostics.
+**Production URL:** https://smritiya-ai.vercel.app/  
+**GitHub Repository:** https://github.com/Chaitu1469/smritiya-ai
 
 ---
 
-## Installation
+## Problem & Solution
+
+Families lose irreplaceable stories, expressions, and everyday warmth as generations live further apart or elders pass on. Existing chatbots feel cold and generic, while rigid voice-cloning apps reject short clips or lock users out if they don't have a clean 15-second recording.
+
+**Smritiya AI** combines a calm, accessible family memory archive with **optional** voice cloning and automatic **standard Sarvam Bulbul voice fallback**:
+- Anyone can create a family member profile in seconds — **no voice sample required**.
+- Short (`1–3s`), silent, or unsupported recordings are handled safely (preserving real short recordings without padding silence) and automatically use a verified, user-selected standard voice (`Feminine-sounding`, `Masculine-sounding`, or `Let me choose`).
+- When an authorized sample meets Sarvam's vocal-duration requirement (`>= 4s` detected speech), Smritiya registers a real Sarvam Instant Voice Clone and keeps the standard voice as a backup.
+- Works for living relatives across distance and memorial keepsakes, clearly labeled as AI-generated simulations.
+
+---
+
+## Key Features
+
+- **Home & Navigation (`/`)**: Original editorial multi-generational family illustration, deep-forest connection band, family arch cards, saved memories, and 4-item navigation (`Home`, `Family`, `Memories`, `Settings`) with floating mobile bottom bar.
+- **5-Step Family Member Creation (`/companions/new`)**:
+  1. Name, relationship, optional photograph (initials fallback if skipped).
+  2. Optional voice sample (live microphone capture with real waveform, upload, playback preview, Retake, Continue without voice).
+  3. Explicit voice preference (`Feminine-sounding voice`, `Masculine-sounding voice`, `Let me choose`) + language selection (23 languages).
+  4. Standard voice preview (SDK-verified Sarvam Bulbul speakers, real synthesized WAV playback).
+  5. Non-blocking save (profile always persists even if cloning fails or sample is too short).
+- **Family Directory & Profile (`/companions`, `/companions/:id`)**: Edit/archive/delete profiles, attach written memories and photos, replace voice sample, retry cloning, switch voice preference/language, preview standard voice, or remove saved voice samples.
+- **Conversation Sanctuary (`/call`, `/call/:companionId`)**:
+  - 13-state connection machine (`IDLE`, `LOADING_COMPANION`, `CREATING_ROOM`, `CONNECTING`, `CONNECTED`, `LISTENING`, `PROCESSING`, `SPEAKING`, `RECONNECTING`, `DISCONNECTED`, `ENDING`, `ENDED`, `ERROR`).
+  - Dual transport: **HTTP conversation rooms with inline WAV audio** on Vercel Serverless (`POST /api/conversations`, `/turns/audio`, `/turns/text`, `/end`) and **WebSocket streaming** (`wss://.../api/ws/conversations/{id}`) on persistent WS-capable hosts.
+  - Real microphone capture, audio-reactive visualizer halo (no fake waveforms), mute/unmute, pause/interrupt reply, speaker toggle, real speaker test, bounded exponential backoff reconnection, and saved conversation history.
+- **Memory Vault, Recorder & Documents (`/vault`, `/record`, `/documents`, `/memories/:id`, `/voice-bridge/:id`)**: Audio story recording, Saaras v4 transcription, optional Dictate polished preview, Sarvam 105B story intelligence, Sarvam Vision document OCR with human review before saving, Sarvam Translate & Mayura translation, photo cataloging, and voice reflection journals.
+- **Settings, Privacy & Timeline (`/settings`, `/privacy`, `/timeline`, `/family`, `/conversations`, `/legacy`)**: Consumer-friendly preferences (language, voice playback speed, microphone permission, larger text & simplified view accessibility toggles), consent audit log, data export, chronological milestones, relationship graph, and saved milestone messages.
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  U["Browser (React + TypeScript + Vite)"] -->|HTTPS /api/*| V["Vercel Services (FastAPI Backend)"]
+  U -.->|"WS when supported (local/container)"| V
+  V --> DB["PostgreSQL (Neon/Supabase) in prod · SQLite local"]
+  V --> ST["Vercel Blob / Supabase Storage (private) · Local disk"]
+  V --> S1["Sarvam Saaras v4 (STT)"]
+  V --> S2["Sarvam 105B Conversations & 105B"]
+  V --> S3["Sarvam Bulbul v4-flash / v3 (Standard TTS)"]
+  V --> S4["Sarvam Content Studio IVC (Optional Cloned Voice)"]
+  V --> S5["Sarvam Translate / Mayura / Vision / Dictate"]
+```
+
+### Technology Stack
+- **Frontend:** React 18, TypeScript, Vite 6, Tailwind CSS, Lucide icons, Web Audio API (`AudioContext` + `AudioWorklet` capture)
+- **Backend:** Python 3.11+, FastAPI, Uvicorn, `sarvamai` SDK, `httpx`, `psycopg[binary]` (PostgreSQL adapter with `sqlite3` preserved for local dev/tests)
+- **Storage:** PostgreSQL (`DATABASE_URL` / `DATABASE_URL_POOLED`) for shared serverless persistence across instances; Vercel Blob (`BLOB_READ_WRITE_TOKEN`) or Supabase Storage for private photos & voice samples; local SQLite + disk for offline development
+- **Sarvam AI Products Used:**
+  - `saaras:v4` (speech-to-text, REST/batch/realtime WS)
+  - `sarvam-105b-conversations` & `sarvam-105b` (memory-grounded dialogue & story analysis)
+  - `bulbul:v4-flash` & `bulbul:v3` (SDK-verified standard voices & speaker check)
+  - Content Studio Instant Voice Cloning (`POST /voices/create`, `POST /voices/clone`, `wss://api.sarvam.ai/voices/clone/ws`)
+  - `sarvam-translate:v1` (23 languages), `mayura:v1` (11 languages + transliteration), `sarvam-vision-v1` (OCR with review), `dictate-v1-2026-11-05`
+
+---
+
+## Voice Cloning & Automatic Standard Fallback
+
+| Input Condition | Cloning API Called? | Saved Sample | Selected Voice Mode |
+| --- | --- | --- | --- |
+| No audio / empty file | No | None | `STANDARD` (user preference) |
+| Silent audio (no speech detected) | No | Not saved | `STANDARD` (user preference) |
+| Short speech (`< 4.0s` detected speech, e.g., `6s` file with `2s` speech) | No (20 ms frame VAD catches it) | Preserved | `STANDARD` (user preference) |
+| Corrupted / unsupported file | No | Not saved | `STANDARD` (profile preserved) |
+| Valid authorized sample (`>= 4.0s` speech) | Yes (`POST /voices/create`) | Preserved | `CLONED` (with `STANDARD` backup) |
+| Sarvam cloning error (e.g., `422 vocal_duration`, `429`, `401`) | Attempted once | Preserved | `STANDARD` (error category saved, retry allowed) |
+
+No silence is ever added to bypass validation. Voice preference is never inferred from a person's name, relationship, photo, or age.
+
+### Supported Languages & Real Limitations
+- **23 languages registered** (22 Scheduled Indian languages + English; RTL layout for Urdu, Kashmiri, and Sindhi).
+- **11 native speech languages** (`en-IN`, `hi-IN`, `te-IN`, `ta-IN`, `kn-IN`, `mr-IN`, `bn-IN`, `gu-IN`, `pa-IN`, `ml-IN`, `od-IN`): native Sarvam 105B, Bulbul TTS, Mayura, and voice cloning.
+- **12 languages total for voice cloning** (adds `as-IN`).
+- **Remaining 11 languages**: Saaras STT, Sarvam Translate, and Sarvam Vision supported; conversation replies are translation-assisted text-only until native Bulbul/cloning support launches.
+
+---
+
+## Privacy & Consent
+
+- Neutral, dynamic consent confirmation required before saving a personal voice sample: *"I confirm that I have the necessary permission or authorization to create this private AI voice profile. I understand that generated speech is AI-generated and is not the person's original recording."*
+- API keys and storage credentials live strictly on the backend (never exposed via `VITE_` variables or client logs).
+- Private recordings can be removed and revoked anytime from the companion profile or `/privacy`.
+
+---
+
+## Local Setup (Windows PowerShell)
 
 ### Prerequisites
-- **Python 3.11+** (tested on Python 3.14)
-- **Node.js 18+** and **npm**
-- **Sarvam AI Indus API Key** ([indus.sarvam.ai](https://indus.sarvam.ai))
+- Python 3.11+
+- Node.js 18+ and npm
+- A Sarvam AI API key from [indus.sarvam.ai](https://indus.sarvam.ai)
 
 ### 1. Backend Setup
-```bash
+```powershell
 cd backend
 python -m venv .venv
-# Windows:
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-# macOS / Linux:
-# .venv/bin/python -m pip install -r requirements.txt
+.venv\Scripts\activate
+pip install -r requirements.txt
 cd ..
 ```
 
 ### 2. Frontend Setup
-```bash
+```powershell
 cd frontend
 npm install
 cd ..
 ```
 
----
-
-## Environment Configuration & Sarvam API Setup
-
-Copy `.env.example` into `backend/.env` and set your Sarvam credentials on the backend server (`.env` and `backend/.env` are ignored by Git and never exposed to the browser):
+### 3. Environment Variables (`backend/.env`)
+Copy `.env.example` to `backend/.env` and replace placeholders (never commit `.env`):
 
 ```env
+# Required for live AI & voice features (backend only — never use VITE_ prefix)
 SARVAM_API_KEY=your_sarvam_api_key_here
 SARVAM_BASE_URL=https://api.sarvam.ai
 CONTENT_STUDIO_ENABLED=true
 VOICE_CLONING_ENABLED=true
-DUBBING_ENABLED=true
+REALTIME_VOICE_ENABLED=true
+
+# Local dev defaults (SQLite + local disk)
 DATABASE_URL=sqlite:///./data/smritiya.db
 STORAGE_DIR=./storage
 MAX_UPLOAD_MB=25
 BACKEND_HOST=127.0.0.1
 BACKEND_PORT=8000
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+
+# Required for persistent Vercel production (do not use /tmp SQLite in prod)
+# DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+# STORAGE_PROVIDER=vercel_blob
+# BLOB_READ_WRITE_TOKEN=your_private_vercel_blob_token_here
+# (or Supabase Storage alternative:)
+# STORAGE_PROVIDER=supabase
+# SUPABASE_URL=https://your-project.supabase.co
+# SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
+# SUPABASE_STORAGE_BUCKET=smritiya-media
 ```
 
-Sarvam products used (all executed server-side via `SARVAM_API_KEY`; rotate any key ever pasted into chat/logs via Indus):
-- **Saaras (`saaras:v4`):** Batch & real-time WebSocket speech-to-text across 23 languages.
-- **Dictate (`dictate-v1-2026-11-05`):** Optional polished dictation preview on `/record` across 23 languages.
-- **Sarvam 105B (`sarvam-105b-conversations` 32K, `sarvam-105b` 128K):** Memory-grounded conversation (native 11 languages; translation-assisted via `sarvam-translate:v1` for the other 12), story intelligence, and call prompts.
-- **Content Studio Instant Voice Cloning (`voices/create`, `voices/clone`, `voices/clone/ws`):** Consented reference voice creation & synthesis (12 Indian languages incl. Assamese). Never silently replaced by Bulbul presets.
-- **Bulbul (`bulbul:v4-flash`, `bulbul:v3`):** Explicitly labeled narrator voice option and Settings browser speaker check (11 languages).
-- **Sarvam Translate (`sarvam-translate:v1`, 23 languages) & Mayura (`mayura:v1`, 11 languages):** Extended formal translation (with English pivot for Indic-to-Indic), colloquial translation, and transliteration.
-- **Sarvam Vision (`sarvam-vision-v1`):** Scanned family document OCR on `/documents` requiring human review before saving into memory.
-- **EmbeddingGemma 2 (`embeddinggemma-2`) & Sarvam Prism (`sarvam-prism`):** Companion-isolated semantic retrieval (`/v2/embeddings`) and System-1 structured decision routing (`/v2/systemone`).
-- **Live Discovery (`GET /v2/models`):** Account-level model availability surfaced in `/settings`.
-
----
-
-## Vercel Multi-Service Deployment
-
-Root [vercel.json](vercel.json) defines a **Vercel Services** monorepo setup routing `/api/*` to FastAPI (`backend/main.py` -> `app.main:app`) and `/*` to Vite (`frontend/`).
-
-> **Important Serverless Constraints:**
-> - **WebSockets & Fluid Compute:** Vercel supports native Python FastAPI WebSockets under Fluid Compute, subject to function execution duration caps (300s Hobby / 800s+ Pro). Client reconnection logic is built in, but long continuous voice sessions run more reliably on a persistent container host (e.g., Render, Railway, or Fly.io) while keeping Vercel for `frontend/`.
-> - **SQLite & Upload Persistence:** Vercel's local filesystem is read-only except for ephemeral `/tmp` (500 MB). When `VERCEL` is set, `backend/app/config.py` defaults to `/tmp/smritiya/` so cold starts succeed, **but uploaded audio/photos/SQLite data will NOT persist across cold starts or instances**. For durable production storage, migrate DB/uploads to persistent cloud storage (e.g., Turso/libSQL or Postgres + S3/R2) or deploy `backend/` on a persistent host with an attached disk volume.
-
----
-
-## Running the Application
-
-### Combined Development Launcher
-From the repository root (`Backend: http://127.0.0.1:8000`, `Frontend: http://localhost:5173`):
-```bash
+### 4. Run Locally
+```powershell
+# Combined launcher (Backend http://127.0.0.1:8000 + Frontend http://localhost:5173)
 npm run dev
+
+# Or separately:
+backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+cd frontend; npm run dev
 ```
 
-### Backend Only
-```bash
-backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+### 5. Database Setup & Migrations
+- **SQLite (local):** Created and migrated automatically on backend startup (`init_db()`).
+- **PostgreSQL (production):** Supply `DATABASE_URL` (pooled URL recommended on Vercel). On first cold start, `init_db()` automatically creates all 20 tables, runs idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` upgrades, creates indexes, and seeds default settings without touching existing data.
+
+### 6. Tests & Production Build
+```powershell
+# Backend offline test suite (no Sarvam credits used)
+backend\.venv\Scripts\python.exe -m pytest tests -v --ignore=tests/test_sarvam_live.py
+
+# Frontend TypeScript check, Vitest unit tests, and Vite build
+cd frontend; npx tsc --noEmit; npm run test; npm run build
 ```
 
-### Frontend Only
-```bash
-cd frontend
-npm run dev
-```
+---
 
-### Frontend Production Build
-```bash
-cd frontend
-npm run build
+## Vercel Deployment Notes
+
+Root `vercel.json` routes `/api/*` to FastAPI (`backend/main.py`) and `/*` to Vite (`frontend/`), including SPA fallback rewrites.
+
+1. Add **`SARVAM_API_KEY`** on the Vercel `backend` service (Production & Preview).
+2. Connect **Neon Postgres** (or Supabase Postgres) so **`DATABASE_URL`** / **`DATABASE_URL_POOLED`** is set on the `backend` service. Without `DATABASE_URL`, production returns HTTP `503` on writes rather than silently saving to isolated ephemeral `/tmp` SQLite instances.
+3. Connect **Vercel Blob** (private store, `BLOB_READ_WRITE_TOKEN`) or **Supabase Storage** for durable photos and voice samples.
+4. Vercel Serverless does not accept persistent inbound WebSockets, so `/api/health` automatically reports `"transport_mode": "http_turns"` and conversations use HTTP rooms with inline `audio_b64` WAV audio.
+
+---
+
+## Submission Demo Video
+
+Local hackathon demo video location (excluded from Git via `.gitignore`):
+- `submission/demo/smritiya-ai-final-demo.mp4`
+
+Verify it is ignored by Git:
+```powershell
+git check-ignore -v submission/demo/smritiya-ai-final-demo.mp4
 ```
 
 ---
 
-## Testing Instructions
+## Known Limitations & Troubleshooting
 
-### Offline Integration & Unit Tests (No Sarvam Credits Used)
-```bash
-# Backend API, SQLite FTS5, WAL, and WebSocket contract tests
-backend/.venv/Scripts/python.exe -m pytest tests -v --ignore=tests/test_sarvam_live.py
-
-# Frontend TypeScript check, Vitest suite, and Vite production build
-cd frontend && npm run test && npm run build
-```
-
-### Live Sarvam API Verification (Uses Minimal Sarvam Credits)
-```bash
-backend/.venv/Scripts/python.exe scripts/verify_sarvam_apis.py
-backend/.venv/Scripts/python.exe -m pytest tests/test_sarvam_live.py -v -s
-```
-
----
+- **Vercel `/api/health` shows `database_mode: "unconfigured_ephemeral"`:** Connect Neon Postgres or Supabase Postgres to the Vercel `backend` service and redeploy.
+- **No sound in browser:** Device volume or browser autoplay protection may pause audio. Click inside the page and tap **Enable audio** or **Test audio**.
+- **Short voice sample:** Sarvam requires at least `4s` of actual detected speech (leading/trailing silence does not count). Smritiya automatically selects your chosen standard voice and keeps your recording saved.
+- **Regional fonts:** Languages such as Santali (Ol Chiki) require system font support on the viewer's device.
 
 ## License
 

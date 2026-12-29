@@ -81,7 +81,11 @@ export function getLanguageOption(code: string): LanguageOption | undefined {
 export function getLanguageLabel(code: string): string {
   if (!code || code === 'unknown' || code === 'auto') return 'Auto-Detect'
   const match = getLanguageOption(code)
-  return match ? `${match.label} (${match.nativeName})` : code
+  if (!match) return code
+  if (match.label.toLowerCase().includes(match.nativeName.toLowerCase())) {
+    return match.label
+  }
+  return `${match.label} (${match.nativeName})`
 }
 
 export function getLanguageDir(code: string): 'ltr' | 'rtl' {

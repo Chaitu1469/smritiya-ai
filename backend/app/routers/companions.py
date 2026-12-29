@@ -28,6 +28,11 @@ from ..services.standard_voice_catalog import (
     normalize_voice_preference,
     select_standard_voice,
 )
+from ..services.blob_storage_service import (
+    delete_stored_ref,
+    persist_upload_bytes,
+    stored_file_response,
+)
 from ..services.storage_service import (
     compute_file_sha256,
     safe_unlink,
@@ -298,11 +303,17 @@ async def create_companion(
     photo_path = ""
     photo_filename = ""
     if photo is not None and photo.filename:
-        saved, safe_name, _mime, _size = await save_validated_image_upload(
+        saved, safe_name, mime_t, _size = await save_validated_image_upload(
             photo, settings.photos_dir, cid
         )
-        photo_path = str(saved)
         photo_filename = safe_name
+        if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+            photo_path = persist_upload_bytes(
+                "photos", cid, saved.suffix, saved.read_bytes(), mime_t, settings.photos_dir
+            )
+            safe_unlink(str(saved))
+        else:
+            photo_path = str(saved)
 
     now = _now_iso()
     authorizer = consent_authorizer_name.strip() or ""
@@ -318,7 +329,7 @@ async def create_companion(
             (clean_name, relationship.strip()),
         ).fetchone()
         if dup:
-            safe_unlink(photo_path)
+            delete_stored_ref(photo_path)
             raise HTTPException(
                 status_code=409,
                 detail=f"An active profile for '{clean_name}' ({relationship.strip() or 'family'}) already exists.",
@@ -491,30 +502,37 @@ async def upload_companion_photo(
             raise HTTPException(status_code=404, detail="Companion not found.")
         old_path = row["photo_path"]
 
-    saved, safe_name, _mime, _size = await save_validated_image_upload(
+    saved, safe_name, mime_t, _size = await save_validated_image_upload(
         photo, settings.photos_dir, companion_id
     )
-    if old_path and old_path != str(saved):
-        safe_unlink(old_path)
+    if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+        stored_ref = persist_upload_bytes(
+            "photos", companion_id, saved.suffix, saved.read_bytes(), mime_t, settings.photos_dir
+        )
+        safe_unlink(str(saved))
+    else:
+        stored_ref = str(saved)
+    if old_path and old_path != stored_ref:
+        delete_stored_ref(old_path)
 
     with get_db() as conn:
         conn.execute(
             "UPDATE companions SET photo_path = ?, photo_filename = ?, updated_at = ? WHERE id = ?",
-            (str(saved), safe_name, _now_iso(), companion_id),
+            (stored_ref, safe_name, _now_iso(), companion_id),
         )
         return _fetch_companion_out(conn, companion_id)
 
 
 @router.get("/{companion_id}/photo")
-def get_companion_photo(companion_id: str) -> FileResponse:
+def get_companion_photo(companion_id: str):
     with get_db() as conn:
         row = conn.execute("SELECT photo_path, photo_filename FROM companions WHERE id = ?", (companion_id,)).fetchone()
         if not row or not row["photo_path"]:
             raise HTTPException(status_code=404, detail="Companion photograph not found.")
-    path = Path(row["photo_path"])
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="Companion photograph missing on disk.")
-    return FileResponse(path=str(path), filename=row["photo_filename"] or "photo.jpg")
+    try:
+        return stored_file_response(row["photo_path"], row["photo_filename"] or "photo.jpg")
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Companion photograph unavailable.")
 
 
 @router.delete("/{companion_id}")
@@ -546,13 +564,13 @@ def delete_companion(companion_id: str) -> dict[str, object]:
             detail=f"Permanently deleted companion '{row['name']}' and associated isolated records",
         )
 
-    safe_unlink(photo_path)
+    delete_stored_ref(photo_path)
     for r in fact_media:
-        safe_unlink(r["media_path"])
+        delete_stored_ref(r["media_path"])
     for r in turn_audio:
-        safe_unlink(r["audio_path"])
+        delete_stored_ref(r["audio_path"])
     for r in legacy_audio:
-        safe_unlink(r["audio_path"])
+        delete_stored_ref(r["audio_path"])
     return {"deleted": True, "companion_id": companion_id}
 
 
@@ -625,7 +643,7 @@ async def create_companion_fact_with_photo(
         raise HTTPException(status_code=400, detail="Memory title and caption/story are required.")
     settings = get_settings()
     fact_id = str(uuid.uuid4())
-    saved, safe_name, _mime, _size = await save_validated_image_upload(
+    saved, safe_name, mime_t, _size = await save_validated_image_upload(
         photo, settings.photos_dir, f"fact-{fact_id}"
     )
     now = _now_iso()
@@ -634,6 +652,13 @@ async def create_companion_fact_with_photo(
         if not comp:
             safe_unlink(str(saved))
             raise HTTPException(status_code=404, detail="Companion not found.")
+        if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+            stored_media_ref = persist_upload_bytes(
+                "photos", f"fact-{fact_id}", saved.suffix, saved.read_bytes(), mime_t, settings.photos_dir
+            )
+            safe_unlink(str(saved))
+        else:
+            stored_media_ref = str(saved)
         conn.execute(
             """
             INSERT INTO companion_facts (
@@ -649,7 +674,7 @@ async def create_companion_fact_with_photo(
                 title.strip(),
                 content.strip(),
                 language_code.strip() or "en-IN",
-                str(saved),
+                stored_media_ref,
                 safe_name,
                 important_date.strip(),
                 now,
@@ -662,7 +687,7 @@ async def create_companion_fact_with_photo(
 
 
 @router.get("/{companion_id}/facts/{fact_id}/media")
-def get_fact_media(companion_id: str, fact_id: str) -> FileResponse:
+def get_fact_media(companion_id: str, fact_id: str):
     with get_db() as conn:
         row = conn.execute(
             "SELECT media_path, media_filename FROM companion_facts WHERE id = ? AND companion_id = ?",
@@ -670,10 +695,10 @@ def get_fact_media(companion_id: str, fact_id: str) -> FileResponse:
         ).fetchone()
         if not row or not row["media_path"]:
             raise HTTPException(status_code=404, detail="Memory photo not found.")
-    path = Path(row["media_path"])
-    if not path.exists():
-        raise HTTPException(status_code=404, detail="Memory photo missing on disk.")
-    return FileResponse(path=str(path), filename=row["media_filename"] or "memory.jpg")
+    try:
+        return stored_file_response(row["media_path"], row["media_filename"] or "memory.jpg")
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Memory photo unavailable.")
 
 
 @router.patch("/{companion_id}/facts/{fact_id}", response_model=CompanionFactOut)
@@ -720,7 +745,7 @@ def delete_companion_fact(companion_id: str, fact_id: str) -> dict[str, object]:
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Memory fact not found.")
-        safe_unlink(row["media_path"])
+        delete_stored_ref(row["media_path"])
         conn.execute(
             "DELETE FROM companion_facts WHERE id = ? AND companion_id = ?",
             (fact_id, companion_id),
@@ -906,8 +931,19 @@ async def attach_optional_voice_sample(
     vocal_dur = analysis.get("vocal_duration_seconds")
     quality_note = str(analysis.get("quality_note") or "")
 
+    def _mirror_voice_ref() -> str:
+        if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+            ctype = (file.content_type or "").split(";")[0].strip() or "audio/wav"
+            return persist_upload_bytes(
+                "voice_samples", vp_id, ext, raw_bytes, ctype, settings.voice_samples_dir
+            )
+        return str(saved_path)
+
     # CASE B — Short speech (< 4s actual vocal duration): preserve recording, NEVER pad silence, fall back to STANDARD
     if condition == "short_speech":
+        stored_voice_ref = _mirror_voice_ref()
+        if stored_voice_ref != str(saved_path):
+            safe_unlink(str(saved_path))
         with get_db() as conn:
             conn.execute(
                 """
@@ -925,7 +961,7 @@ async def attach_optional_voice_sample(
                     comp_dict["name"],
                     comp_dict.get("relationship", ""),
                     lang,
-                    str(saved_path),
+                    stored_voice_ref,
                     safe_name,
                     file_hash,
                     measured_dur,
@@ -949,6 +985,9 @@ async def attach_optional_voice_sample(
 
     # Check API key & cloning support before calling Sarvam
     if not settings.has_api_key or not (settings.content_studio_enabled and settings.voice_cloning_enabled):
+        stored_voice_ref = _mirror_voice_ref()
+        if stored_voice_ref != str(saved_path):
+            safe_unlink(str(saved_path))
         with get_db() as conn:
             conn.execute(
                 """
@@ -966,7 +1005,7 @@ async def attach_optional_voice_sample(
                     comp_dict["name"],
                     comp_dict.get("relationship", ""),
                     lang,
-                    str(saved_path),
+                    stored_voice_ref,
                     safe_name,
                     file_hash,
                     measured_dur,
@@ -1005,6 +1044,10 @@ async def attach_optional_voice_sample(
         failure_cat, friendly_err = classify_voice_error(exc)
         raw_err = str(exc)[:500]
 
+    stored_voice_ref = _mirror_voice_ref()
+    if stored_voice_ref != str(saved_path):
+        safe_unlink(str(saved_path))
+
     if sarvam_voice_id:
         with get_db() as conn:
             conn.execute(
@@ -1024,7 +1067,7 @@ async def attach_optional_voice_sample(
                     comp_dict.get("relationship", ""),
                     lang,
                     sarvam_voice_id,
-                    str(saved_path),
+                    stored_voice_ref,
                     safe_name,
                     file_hash,
                     reference_text,
@@ -1109,7 +1152,7 @@ async def attach_optional_voice_sample(
                 comp_dict["name"],
                 comp_dict.get("relationship", ""),
                 lang,
-                str(saved_path),
+                stored_voice_ref,
                 safe_name,
                 file_hash,
                 measured_dur,

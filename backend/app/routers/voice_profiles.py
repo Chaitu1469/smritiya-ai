@@ -10,6 +10,14 @@ from ..config import get_settings
 from ..database import get_db, record_audit_event
 from ..models import VoiceProfileOut, VoiceTestPhraseIn
 from ..services.sarvam_client import SarvamServiceError
+from ..services.blob_storage_service import (
+    delete_stored_ref,
+    is_remote_ref,
+    persist_upload_bytes,
+    read_stored_bytes,
+    stored_file_response,
+    stored_ref_exists,
+)
 from ..services.storage_service import (
     compute_file_sha256,
     safe_unlink,
@@ -42,7 +50,7 @@ def _parse_meta(raw: str) -> dict:
 
 def _row_to_profile(row) -> VoiceProfileOut:
     pid = row["id"]
-    has_test = bool(row["test_phrase_audio_path"]) and Path(row["test_phrase_audio_path"]).exists()
+    has_test = stored_ref_exists(row["test_phrase_audio_path"])
     return VoiceProfileOut(
         id=pid,
         companion_id=row["companion_id"],
@@ -110,7 +118,7 @@ async def create_voice_profile(
 
     settings = get_settings()
     profile_id = str(uuid.uuid4())
-    saved_path, safe_name, _mime, _size, duration_seconds = await save_validated_audio_upload(
+    saved_path, safe_name, mime_t, _size, duration_seconds = await save_validated_audio_upload(
         file, settings.voice_samples_dir, profile_id
     )
     file_hash = compute_file_sha256(saved_path)
@@ -174,6 +182,19 @@ async def create_voice_profile(
         status = "pending_registration"
         error_message = "Voice sample saved locally. Voice cloning is not connected yet."
 
+    if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+        stored_ref = persist_upload_bytes(
+            "voice_samples",
+            profile_id,
+            saved_path.suffix,
+            saved_path.read_bytes(),
+            mime_t or "audio/wav",
+            settings.voice_samples_dir,
+        )
+        safe_unlink(str(saved_path))
+    else:
+        stored_ref = str(saved_path)
+
     with get_db() as conn:
         conn.execute(
             """
@@ -192,7 +213,7 @@ async def create_voice_profile(
                 relationship.strip(),
                 language_code,
                 sarvam_voice_id,
-                str(saved_path),
+                stored_ref,
                 safe_name,
                 file_hash,
                 reference_text,
@@ -236,13 +257,29 @@ async def create_voice_profile(
 
 @router.post("/{profile_id}/register", response_model=VoiceProfileOut)
 def register_existing_profile_with_sarvam(profile_id: str) -> VoiceProfileOut:
+    settings = get_settings()
     with get_db() as conn:
         row = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (profile_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Voice profile not found.")
         if row["status"] == "revoked" or not (row["consent_granted"] and row["consent_rights_confirmed"]):
             raise HTTPException(status_code=400, detail="Consent has been revoked or is incomplete.")
-        audio_path = Path(row["reference_audio_path"])
+        ref = row["reference_audio_path"]
+        ref_name = row["reference_filename"] or "sample.wav"
+
+    temp_path: Optional[Path] = None
+    if is_remote_ref(ref):
+        try:
+            raw, _ctype = read_stored_bytes(ref)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="Reference audio clip is unavailable in storage.")
+        ext = Path(ref_name).suffix.lower() or ".wav"
+        settings.voice_samples_dir.mkdir(parents=True, exist_ok=True)
+        temp_path = settings.voice_samples_dir / f"tmp-reg-{profile_id}{ext}"
+        temp_path.write_bytes(raw)
+        audio_path = temp_path
+    else:
+        audio_path = Path(ref)
         if not audio_path.exists():
             raise HTTPException(status_code=404, detail="Reference audio clip is missing on disk.")
 
@@ -257,6 +294,9 @@ def register_existing_profile_with_sarvam(profile_id: str) -> VoiceProfileOut:
                 (str(exc), profile_id),
             )
         raise HTTPException(status_code=502, detail=str(exc))
+    finally:
+        if temp_path is not None:
+            safe_unlink(str(temp_path))
 
     with get_db() as conn:
         conn.execute(
@@ -316,39 +356,51 @@ def synthesize_profile_test_phrase(profile_id: str, payload: VoiceTestPhraseIn) 
     except (SarvamServiceError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
+    if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+        stored_test_ref = persist_upload_bytes(
+            "generated", f"voice-test-{profile_id}", ".wav", out_path.read_bytes(), "audio/wav", settings.generated_dir
+        )
+        safe_unlink(str(out_path))
+    else:
+        stored_test_ref = str(out_path)
+
     with get_db() as conn:
         conn.execute(
             "UPDATE voice_profiles SET test_phrase_audio_path = ? WHERE id = ?",
-            (str(out_path), profile_id),
+            (stored_test_ref, profile_id),
         )
         updated = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (profile_id,)).fetchone()
     return _row_to_profile(updated)
 
 
 @router.get("/{profile_id}/audio")
-def get_profile_reference_audio(profile_id: str) -> FileResponse:
+def get_profile_reference_audio(profile_id: str):
     with get_db() as conn:
         row = conn.execute("SELECT * FROM voice_profiles WHERE id = ?", (profile_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Voice profile not found.")
-    path = Path(row["reference_audio_path"])
-    if not path.exists():
+    try:
+        return stored_file_response(row["reference_audio_path"], row["reference_filename"])
+    except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Reference audio has been deleted or revoked.")
-    return FileResponse(path=str(path), filename=row["reference_filename"])
 
 
 @router.get("/{profile_id}/test-audio")
-def get_profile_test_audio(profile_id: str) -> FileResponse:
+def get_profile_test_audio(profile_id: str):
     with get_db() as conn:
         row = conn.execute(
             "SELECT test_phrase_audio_path FROM voice_profiles WHERE id = ?", (profile_id,)
         ).fetchone()
         if not row or not row["test_phrase_audio_path"]:
             raise HTTPException(status_code=404, detail="No test phrase generated for this profile yet.")
-    path = Path(row["test_phrase_audio_path"])
-    if not path.exists():
+    try:
+        return stored_file_response(
+            row["test_phrase_audio_path"],
+            f"test-phrase-{profile_id[:8]}.wav",
+            media_type="audio/wav",
+        )
+    except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Generated test audio file is missing.")
-    return FileResponse(path=str(path), media_type="audio/wav", filename=f"test-phrase-{profile_id[:8]}.wav")
 
 
 @router.delete("/{profile_id}")
@@ -368,8 +420,8 @@ def revoke_and_delete_voice_profile(profile_id: str) -> dict[str, object]:
         except SarvamServiceError as exc:
             remote_error = str(exc)
 
-    safe_unlink(ref_path)
-    safe_unlink(test_path)
+    delete_stored_ref(ref_path)
+    delete_stored_ref(test_path)
     now = _now_iso()
     with get_db() as conn:
         conn.execute(

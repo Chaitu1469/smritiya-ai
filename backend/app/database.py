@@ -1,10 +1,11 @@
 import json
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator, Sequence
 
 from .config import get_settings
 
@@ -24,8 +25,15 @@ CREATE TABLE IF NOT EXISTS companions (
     is_deceased INTEGER NOT NULL DEFAULT 0,
     is_legacy_self INTEGER NOT NULL DEFAULT 0,
     voice_profile_id TEXT,
-    voice_mode TEXT NOT NULL DEFAULT 'cloned_voice',
+    voice_mode TEXT NOT NULL DEFAULT 'bulbul_preset',
+    voice_preference TEXT NOT NULL DEFAULT 'choose',
     bulbul_speaker TEXT NOT NULL DEFAULT '',
+    standard_voice_id TEXT NOT NULL DEFAULT '',
+    voice_language TEXT NOT NULL DEFAULT '',
+    voice_creation_status TEXT NOT NULL DEFAULT 'standard_default',
+    last_voice_error TEXT NOT NULL DEFAULT '',
+    consent_status TEXT NOT NULL DEFAULT 'not_requested',
+    consent_timestamp TEXT NOT NULL DEFAULT '',
     consent_authorizer_name TEXT NOT NULL DEFAULT '',
     consent_authorizer_relation TEXT NOT NULL DEFAULT '',
     consent_scope TEXT NOT NULL DEFAULT 'private_family_companion',
@@ -87,6 +95,9 @@ CREATE TABLE IF NOT EXISTS voice_profiles (
     reference_text TEXT NOT NULL DEFAULT '',
     provider_metadata_json TEXT NOT NULL DEFAULT '{}',
     sample_duration_seconds REAL,
+    vocal_duration_seconds REAL,
+    speech_detected INTEGER NOT NULL DEFAULT 1,
+    failure_category TEXT NOT NULL DEFAULT '',
     sample_quality_note TEXT NOT NULL DEFAULT '',
     test_phrase_audio_path TEXT NOT NULL DEFAULT '',
     consent_granted INTEGER NOT NULL DEFAULT 0,
@@ -395,6 +406,227 @@ CREATE TABLE IF NOT EXISTS archive_documents (
 );
 """
 
+# Indexes shared across SQLite and PostgreSQL
+INDEX_SQL_STATEMENTS = [
+    "CREATE INDEX IF NOT EXISTS idx_memories_companion ON memories(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_memories_hash ON memories(file_hash)",
+    "CREATE INDEX IF NOT EXISTS idx_facts_companion ON companion_facts(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_convs_companion ON conversations(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_turns_conv ON conversation_turns(conversation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_legacy_companion ON legacy_messages(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_events_companion ON family_events(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_contribs_companion ON memory_contributions(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_rels_companion ON family_relationships(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_assets_companion ON memory_assets(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_journals_companion ON user_journals(companion_id)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_health_service ON service_health_checks(service_key)",
+    "CREATE INDEX IF NOT EXISTS idx_facts_comp_fav_created ON companion_facts(companion_id, is_favorite DESC, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_mem_comp_fav_created ON memories(companion_id, is_favorite DESC, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_vp_status ON voice_profiles(status, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_contrib_status ON memory_contributions(status, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_embeddings_companion ON memory_embeddings(companion_id, item_kind)",
+    "CREATE INDEX IF NOT EXISTS idx_docs_companion ON archive_documents(companion_id, created_at DESC)",
+]
+
+POSTGRES_MIGRATION_COLUMNS = [
+    ("companions", "is_archived", "INTEGER NOT NULL DEFAULT 0"),
+    ("companions", "voice_preference", "TEXT NOT NULL DEFAULT 'choose'"),
+    ("companions", "standard_voice_id", "TEXT NOT NULL DEFAULT ''"),
+    ("companions", "voice_language", "TEXT NOT NULL DEFAULT ''"),
+    ("companions", "voice_creation_status", "TEXT NOT NULL DEFAULT 'standard_default'"),
+    ("companions", "last_voice_error", "TEXT NOT NULL DEFAULT ''"),
+    ("companions", "consent_status", "TEXT NOT NULL DEFAULT 'not_requested'"),
+    ("companions", "consent_timestamp", "TEXT NOT NULL DEFAULT ''"),
+    ("voice_profiles", "companion_id", "TEXT"),
+    ("voice_profiles", "file_hash", "TEXT NOT NULL DEFAULT ''"),
+    ("voice_profiles", "provider_metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("voice_profiles", "sample_duration_seconds", "DOUBLE PRECISION"),
+    ("voice_profiles", "vocal_duration_seconds", "DOUBLE PRECISION"),
+    ("voice_profiles", "speech_detected", "INTEGER NOT NULL DEFAULT 1"),
+    ("voice_profiles", "failure_category", "TEXT NOT NULL DEFAULT ''"),
+    ("voice_profiles", "sample_quality_note", "TEXT NOT NULL DEFAULT ''"),
+    ("voice_profiles", "test_phrase_audio_path", "TEXT NOT NULL DEFAULT ''"),
+    ("memories", "companion_id", "TEXT"),
+    ("memories", "is_favorite", "INTEGER NOT NULL DEFAULT 0"),
+    ("memories", "file_hash", "TEXT NOT NULL DEFAULT ''"),
+    ("conversation_turns", "stt_latency_ms", "DOUBLE PRECISION"),
+    ("conversation_turns", "retrieval_ms", "DOUBLE PRECISION"),
+    ("conversation_turns", "llm_first_token_ms", "DOUBLE PRECISION"),
+    ("conversation_turns", "first_audio_ms", "DOUBLE PRECISION"),
+    ("conversation_turns", "total_turn_ms", "DOUBLE PRECISION"),
+    ("conversation_turns", "evidence_score", "DOUBLE PRECISION"),
+    ("conversation_turns", "evidence_sufficient", "INTEGER NOT NULL DEFAULT 1"),
+]
+
+_DEFAULT_SETTINGS = {
+    "retain_conversation_audio": "true",
+    "retain_conversation_transcripts": "true",
+    "default_response_length": "balanced",
+    "default_language": "te-IN",
+    "auto_vad_enabled": "true",
+    "simplified_mode": "false",
+    "larger_text": "false",
+    "notifications_enabled": "true",
+    "playback_speed": "1.0",
+}
+
+_POSTGRES_INITIALIZED_URL = ""
+
+
+class DualRow:
+    """sqlite3.Row-compatible row wrapper supporting index access, key access, `.keys()`, and `dict(row)`."""
+
+    __slots__ = ("_columns", "_values", "_map")
+
+    def __init__(self, columns: Sequence[str], values: Sequence[Any]) -> None:
+        self._columns = tuple(columns)
+        self._values = tuple(values)
+        self._map = dict(zip(self._columns, self._values))
+
+    def keys(self) -> list[str]:
+        return list(self._columns)
+
+    def __getitem__(self, key: int | str) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return self._map[key]
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._map.get(key, default)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._map
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    def __repr__(self) -> str:
+        return f"DualRow({self._map!r})"
+
+
+def translate_sqlite_to_postgres(sql: str) -> str:
+    """
+    Safely translate the backend's ANSI SQL + SQLite `?` placeholders into PostgreSQL `%s`
+    outside single/double-quoted string literals, and rewrite `INSERT OR IGNORE`.
+    """
+    stripped = sql.strip()
+    if stripped.upper().startswith("PRAGMA "):
+        return ""
+
+    # Rewrite SQLite `INSERT OR IGNORE INTO ...` to PostgreSQL `INSERT INTO ... ON CONFLICT DO NOTHING`
+    insert_ignore = False
+    if re.match(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+", stripped, flags=re.IGNORECASE):
+        insert_ignore = True
+        stripped = re.sub(
+            r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+",
+            "INSERT INTO ",
+            stripped,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+
+    out: list[str] = []
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(stripped)
+    while i < n:
+        ch = stripped[i]
+        if ch == "'" and not in_double:
+            out.append(ch)
+            if in_single and i + 1 < n and stripped[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            out.append(ch)
+            in_double = not in_double
+        elif ch == "%" and not in_single and not in_double:
+            out.append("%%")
+        elif ch == "?" and not in_single and not in_double:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+
+    result = "".join(out)
+    if insert_ignore:
+        no_semi = result.rstrip().rstrip(";")
+        result = f"{no_semi} ON CONFLICT DO NOTHING"
+    return result
+
+
+class PostgresCursorAdapter:
+    def __init__(self, cur) -> None:
+        self._cur = cur
+        self._columns: list[str] = (
+            [d.name for d in cur.description] if cur.description else []
+        )
+
+    def fetchone(self) -> DualRow | None:
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        return DualRow(self._columns, row)
+
+    def fetchall(self) -> list[DualRow]:
+        rows = self._cur.fetchall()
+        if not rows:
+            return []
+        return [DualRow(self._columns, r) for r in rows]
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cur.rowcount or 0)
+
+
+class PostgresConnectionAdapter:
+    """Thin sqlite3.Connection-compatible wrapper around a psycopg v3 connection."""
+
+    is_postgres = True
+
+    def __init__(self, raw_conn) -> None:
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> PostgresCursorAdapter:
+        pg_sql = translate_sqlite_to_postgres(sql)
+        cur = self._conn.cursor()
+        if not pg_sql:
+            return PostgresCursorAdapter(cur)
+        if params:
+            cur.execute(pg_sql, tuple(params))
+        else:
+            cur.execute(pg_sql)
+        return PostgresCursorAdapter(cur)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def _postgres_schema_sql() -> str:
+    # Convert SQLite DDL cleanly: strip PRAGMA line and use DOUBLE PRECISION for REAL.
+    sql = re.sub(r"^\s*PRAGMA\s+[^;]+;\s*", "", SCHEMA_SQL, flags=re.IGNORECASE | re.MULTILINE)
+    sql = re.sub(r"\bREAL\b", "DOUBLE PRECISION", sql)
+    return sql
+
+
+def _open_postgres_conn(database_url: str):
+    import psycopg
+
+    # `prepare_threshold=None` is mandatory for PgBouncer / Neon transaction pooling in serverless functions
+    return psycopg.connect(database_url, autocommit=False, prepare_threshold=None, connect_timeout=10)
+
 
 def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
     cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
@@ -402,7 +634,9 @@ def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) 
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl};")
 
 
-def has_fts5(conn: sqlite3.Connection) -> bool:
+def has_fts5(conn: Any) -> bool:
+    if getattr(conn, "is_postgres", False):
+        return False
     try:
         row = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_facts_fts'"
@@ -412,7 +646,7 @@ def has_fts5(conn: sqlite3.Connection) -> bool:
         return False
 
 
-def sync_fts_indexes(conn: sqlite3.Connection) -> None:
+def sync_fts_indexes(conn: Any) -> None:
     if not has_fts5(conn):
         return
     conn.execute("DELETE FROM companion_facts_fts;")
@@ -439,8 +673,8 @@ def sync_fts_indexes(conn: sqlite3.Connection) -> None:
         )
 
 
-def sync_fact_fts(conn: sqlite3.Connection, fact_id: str) -> None:
-    """Incrementally upsert or remove a single companion_fact in FTS5."""
+def sync_fact_fts(conn: Any, fact_id: str) -> None:
+    """Incrementally upsert or remove a single companion_fact in FTS5 (no-op on Postgres)."""
     if not has_fts5(conn):
         return
     conn.execute("DELETE FROM companion_facts_fts WHERE fact_id = ?", (fact_id,))
@@ -455,13 +689,12 @@ def sync_fact_fts(conn: sqlite3.Connection, fact_id: str) -> None:
         )
 
 
-def delete_fact_fts(conn: sqlite3.Connection, fact_id: str) -> None:
+def delete_fact_fts(conn: Any, fact_id: str) -> None:
     if has_fts5(conn):
         conn.execute("DELETE FROM companion_facts_fts WHERE fact_id = ?", (fact_id,))
 
 
-def sync_memory_fts(conn: sqlite3.Connection, memory_id: str) -> None:
-    """Incrementally upsert a single audio memory in FTS5."""
+def sync_memory_fts(conn: Any, memory_id: str) -> None:
     if not has_fts5(conn):
         return
     conn.execute("DELETE FROM memories_fts WHERE memory_id = ?", (memory_id,))
@@ -481,13 +714,12 @@ def sync_memory_fts(conn: sqlite3.Connection, memory_id: str) -> None:
         )
 
 
-def delete_memory_fts(conn: sqlite3.Connection, memory_id: str) -> None:
+def delete_memory_fts(conn: Any, memory_id: str) -> None:
     if has_fts5(conn):
         conn.execute("DELETE FROM memories_fts WHERE memory_id = ?", (memory_id,))
 
 
-def delete_companion_fts(conn: sqlite3.Connection, companion_id: str) -> None:
-    """Remove FTS entries belonging to a deleted companion and re-detach orphaned memories."""
+def delete_companion_fts(conn: Any, companion_id: str) -> None:
     if not has_fts5(conn):
         return
     conn.execute("DELETE FROM companion_facts_fts WHERE companion_id = ?", (companion_id,))
@@ -495,7 +727,7 @@ def delete_companion_fts(conn: sqlite3.Connection, companion_id: str) -> None:
 
 
 def record_audit_event(
-    conn: sqlite3.Connection,
+    conn: Any,
     event_type: str,
     entity_type: str,
     entity_id: str,
@@ -516,8 +748,47 @@ def record_audit_event(
     )
 
 
+def _init_postgres(database_url: str) -> None:
+    global _POSTGRES_INITIALIZED_URL
+    raw = _open_postgres_conn(database_url)
+    try:
+        cur = raw.cursor()
+        schema_sql = _postgres_schema_sql()
+        for stmt in schema_sql.split(";"):
+            clean = stmt.strip()
+            if clean:
+                cur.execute(clean)
+        for tbl, col, ddl in POSTGRES_MIGRATION_COLUMNS:
+            cur.execute(f"ALTER TABLE {tbl} ADD COLUMN IF NOT EXISTS {col} {ddl}")
+        for idx_sql in INDEX_SQL_STATEMENTS:
+            cur.execute(idx_sql)
+        now = datetime.now(timezone.utc).isoformat()
+        for k, v in _DEFAULT_SETTINGS.items():
+            cur.execute(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES (%s, %s, %s) ON CONFLICT (key) DO NOTHING",
+                (k, v, now),
+            )
+        raw.commit()
+        _POSTGRES_INITIALIZED_URL = database_url
+    except Exception:
+        raw.rollback()
+        raise
+    finally:
+        raw.close()
+
+
 def init_db(db_path: Path | None = None) -> None:
-    target = db_path or get_settings().db_path
+    settings = get_settings()
+    if settings.is_postgres and db_path is None:
+        _init_postgres(settings.database_url)
+        return
+
+    # On Vercel serverless without DATABASE_URL, skip silent persistent claims during lifespan
+    # (individual writes fail honestly with HTTP 503 unless ALLOW_EPHEMERAL_SQLITE=true).
+    if settings.database_mode == "unconfigured_ephemeral" and db_path is None:
+        return
+
+    target = db_path or settings.db_path
     target.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(str(target), timeout=10.0) as conn:
         conn.execute("PRAGMA journal_mode = WAL;")
@@ -583,43 +854,13 @@ def init_db(db_path: Path | None = None) -> None:
             )
             sync_fts_indexes(conn)
         except sqlite3.OperationalError:
-            # Fallback safely if FTS5 extension is unavailable in an exotic Python build
             pass
 
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_memories_companion ON memories(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_memories_hash ON memories(file_hash);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_facts_companion ON companion_facts(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_convs_companion ON conversations(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_turns_conv ON conversation_turns(conversation_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_legacy_companion ON legacy_messages(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_events_companion ON family_events(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_contribs_companion ON memory_contributions(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_rels_companion ON family_relationships(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_assets_companion ON memory_assets(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_journals_companion ON user_journals(companion_id);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_health_service ON service_health_checks(service_key);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_facts_comp_fav_created ON companion_facts(companion_id, is_favorite DESC, created_at DESC);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_mem_comp_fav_created ON memories(companion_id, is_favorite DESC, created_at DESC);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_vp_status ON voice_profiles(status, created_at DESC);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_contrib_status ON memory_contributions(status, created_at DESC);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_embeddings_companion ON memory_embeddings(companion_id, item_kind);")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_docs_companion ON archive_documents(companion_id, created_at DESC);")
+        for idx_sql in INDEX_SQL_STATEMENTS:
+            conn.execute(f"{idx_sql};")
 
-        # Default app settings
         now = datetime.now(timezone.utc).isoformat()
-        defaults = {
-            "retain_conversation_audio": "true",
-            "retain_conversation_transcripts": "true",
-            "default_response_length": "balanced",
-            "default_language": "te-IN",
-            "auto_vad_enabled": "true",
-            "simplified_mode": "false",
-            "larger_text": "false",
-            "notifications_enabled": "true",
-            "playback_speed": "1.0",
-        }
-        for k, v in defaults.items():
+        for k, v in _DEFAULT_SETTINGS.items():
             conn.execute(
                 "INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)",
                 (k, v, now),
@@ -627,9 +868,35 @@ def init_db(db_path: Path | None = None) -> None:
         conn.commit()
 
 
+class PersistentDatabaseNotConfigured(RuntimeError):
+    """Raised in serverless production when DATABASE_URL (PostgreSQL) is missing."""
+
+
 @contextmanager
-def get_db(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    target = db_path or get_settings().db_path
+def get_db(db_path: Path | None = None) -> Iterator[Any]:
+    settings = get_settings()
+    if settings.is_postgres and db_path is None:
+        if _POSTGRES_INITIALIZED_URL != settings.database_url:
+            _init_postgres(settings.database_url)
+        raw = _open_postgres_conn(settings.database_url)
+        adapter = PostgresConnectionAdapter(raw)
+        try:
+            yield adapter
+            adapter.commit()
+        except Exception:
+            adapter.rollback()
+            raise
+        finally:
+            adapter.close()
+        return
+
+    if settings.database_mode == "unconfigured_ephemeral" and db_path is None:
+        raise PersistentDatabaseNotConfigured(
+            "Persistent PostgreSQL database (DATABASE_URL) is not configured on the backend service. "
+            "Configure Neon Postgres or Supabase Postgres on Vercel to save family profiles across instances."
+        )
+
+    target = db_path or settings.db_path
     conn = sqlite3.connect(str(target), timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")

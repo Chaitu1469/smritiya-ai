@@ -9,6 +9,13 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from ..config import get_settings
 from ..database import delete_memory_fts, get_db, record_audit_event, sync_memory_fts
 from ..models import MemoryOut, MemoryUpdateIn, StoryChapter
+from ..services.blob_storage_service import (
+    delete_stored_ref,
+    is_remote_ref,
+    persist_upload_bytes,
+    read_stored_bytes,
+    stored_file_response,
+)
 from ..services.saaras_service import transcribe_audio_with_saaras
 from ..services.sarvam_client import SarvamServiceError
 from ..services.storage_service import (
@@ -155,6 +162,19 @@ async def create_memory(
     )
     file_hash = compute_file_sha256(saved_path)
 
+    if settings.object_storage_mode in ("vercel_blob", "supabase_storage"):
+        stored_audio_ref = persist_upload_bytes(
+            "originals",
+            memory_id,
+            saved_path.suffix,
+            saved_path.read_bytes(),
+            mime_type or "audio/wav",
+            settings.originals_dir,
+        )
+        safe_unlink(str(saved_path))
+    else:
+        stored_audio_ref = str(saved_path)
+
     now = _now_iso()
     clean_title = title.strip() or "Untitled Family Memory"
     cid_val = companion_id.strip() or None
@@ -166,7 +186,7 @@ async def create_memory(
                 (file_hash, cid_val),
             ).fetchone()
             if dup:
-                safe_unlink(str(saved_path))
+                delete_stored_ref(stored_audio_ref)
                 raise HTTPException(
                     status_code=409,
                     detail=f"Duplicate audio recording already preserved as '{dup['title']}' (ID: {dup['id'][:8]}).",
@@ -190,7 +210,7 @@ async def create_memory(
                 family_member_name.strip(),
                 relationship.strip(),
                 spoken_language.strip() or "unknown",
-                str(saved_path),
+                stored_audio_ref,
                 safe_name,
                 mime_type,
                 size_bytes,
@@ -221,17 +241,17 @@ def get_memory(memory_id: str) -> MemoryOut:
 
 
 @router.get("/{memory_id}/audio")
-def get_original_memory_audio(memory_id: str) -> FileResponse:
+def get_original_memory_audio(memory_id: str):
     with get_db() as conn:
         row = _get_memory_row_or_404(conn, memory_id)
-    audio_path = Path(row["original_audio_path"])
-    if not audio_path.exists():
-        raise HTTPException(status_code=404, detail="Original audio file could not be found on disk.")
-    return FileResponse(
-        path=str(audio_path),
-        media_type=row["mime_type"] or "audio/wav",
-        filename=row["original_filename"],
-    )
+    try:
+        return stored_file_response(
+            row["original_audio_path"],
+            row["original_filename"],
+            media_type=row["mime_type"] or "audio/wav",
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Original audio file could not be found.")
 
 
 @router.patch("/{memory_id}", response_model=MemoryOut)
@@ -285,9 +305,9 @@ def delete_memory(memory_id: str) -> dict[str, object]:
         delete_memory_fts(conn, memory_id)
         record_audit_event(conn, "memory_deleted", "memory", memory_id, detail=row["title"])
 
-    safe_unlink(original_path)
+    delete_stored_ref(original_path)
     for g in generated_rows:
-        safe_unlink(g["generated_audio_path"])
+        delete_stored_ref(g["generated_audio_path"])
 
     return {"deleted": True, "memory_id": memory_id}
 
@@ -299,9 +319,11 @@ def transcribe_memory(
     mode: str = Query(default="transcribe"),
     with_diarization: bool = Query(default=False),
 ) -> MemoryOut:
+    settings = get_settings()
     with get_db() as conn:
         row = _get_memory_row_or_404(conn, memory_id)
-        audio_path = Path(row["original_audio_path"])
+        audio_ref = row["original_audio_path"]
+        orig_name = row["original_filename"] or "memory.wav"
         chosen_lang = language_code or row["spoken_language"] or "unknown"
         duration_seconds = row["duration_seconds"]
         conn.execute(
@@ -309,13 +331,31 @@ def transcribe_memory(
             (_now_iso(), memory_id),
         )
 
-    if not audio_path.exists():
-        with get_db() as conn:
-            conn.execute(
-                "UPDATE memories SET transcription_status = 'failed', transcription_error = ?, updated_at = ? WHERE id = ?",
-                ("Original audio file is missing on server disk.", _now_iso(), memory_id),
-            )
-        raise HTTPException(status_code=404, detail="Original audio file is missing on disk.")
+    temp_audio_path: Optional[Path] = None
+    if is_remote_ref(audio_ref):
+        try:
+            raw_bytes, _ctype = read_stored_bytes(audio_ref)
+        except FileNotFoundError:
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE memories SET transcription_status = 'failed', transcription_error = ?, updated_at = ? WHERE id = ?",
+                    ("Original audio file is unavailable in storage.", _now_iso(), memory_id),
+                )
+            raise HTTPException(status_code=404, detail="Original audio file is unavailable in storage.")
+        ext = Path(orig_name).suffix.lower() or ".wav"
+        settings.originals_dir.mkdir(parents=True, exist_ok=True)
+        temp_audio_path = settings.originals_dir / f"tmp-stt-{memory_id}{ext}"
+        temp_audio_path.write_bytes(raw_bytes)
+        audio_path = temp_audio_path
+    else:
+        audio_path = Path(audio_ref)
+        if not audio_path.exists():
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE memories SET transcription_status = 'failed', transcription_error = ?, updated_at = ? WHERE id = ?",
+                    ("Original audio file is missing on server disk.", _now_iso(), memory_id),
+                )
+            raise HTTPException(status_code=404, detail="Original audio file is missing on disk.")
 
     try:
         result = transcribe_audio_with_saaras(
@@ -333,6 +373,9 @@ def transcribe_memory(
             )
             row = _get_memory_row_or_404(conn, memory_id)
         raise HTTPException(status_code=502, detail=str(exc))
+    finally:
+        if temp_audio_path is not None:
+            safe_unlink(str(temp_audio_path))
 
     transcript_text = result.get("transcript", "").strip()
     detected_lang = result.get("language_code") or ("" if chosen_lang == "unknown" else chosen_lang)

@@ -195,11 +195,16 @@ def test_vercel_config_and_ephemeral_tmp_default(monkeypatch):
 
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL_POOLED", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.delenv("ALLOW_EPHEMERAL_SQLITE", raising=False)
     monkeypatch.delenv("STORAGE_DIR", raising=False)
     from app.config import get_settings
     get_settings.cache_clear()
     s = get_settings()
     assert s.is_ephemeral_serverless is True
+    assert s.database_mode == "unconfigured_ephemeral"
+    assert s.has_persistent_db is False
     assert s.db_path.parent.name == "smritiya"
     assert s.storage_dir.parent.name == "smritiya"
     get_settings.cache_clear()

@@ -321,8 +321,13 @@ export interface BackendHealthInfo {
   status: string
   environment: string
   database_available: boolean
+  database_mode?: string
+  database_persistent?: boolean
+  database_note?: string
   storage_available: boolean
+  object_storage_mode?: string
   storage_ephemeral: boolean
+  storage_note?: string
   websocket_supported?: boolean
   transport_mode?: 'websocket_realtime' | 'http_turns'
   sarvam_api_configured: boolean

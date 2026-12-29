@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .config import get_settings
-from .database import init_db
+from .database import PersistentDatabaseNotConfigured, init_db
 from .routers import (
     call_companion,
     companions,
@@ -23,7 +24,7 @@ from .routers import (
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     settings.ensure_directories()
-    init_db(settings.db_path)
+    init_db(settings.db_path if not settings.is_postgres else None)
     yield
 
 
@@ -35,6 +36,13 @@ def create_app() -> FastAPI:
         version="0.2.0",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(PersistentDatabaseNotConfigured)
+    async def _db_unconfigured_handler(_request: Request, exc: PersistentDatabaseNotConfigured):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": str(exc)},
+        )
 
     app.add_middleware(
         CORSMiddleware,
