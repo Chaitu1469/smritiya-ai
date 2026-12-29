@@ -186,15 +186,7 @@ Root `vercel.json` routes `/api/*` to FastAPI (`backend/main.py`) and `/*` to Vi
 
 ---
 
-## Submission Demo Video
 
-Local hackathon demo video location (excluded from Git via `.gitignore`):
-- `submission/demo/smritiya-ai-final-demo.mp4`
-
-Verify it is ignored by Git:
-```powershell
-git check-ignore -v submission/demo/smritiya-ai-final-demo.mp4
-```
 
 ---
 
