@@ -718,6 +718,18 @@ export function CreateCompanionPage() {
           {/* STEP 3 — Voice preference & language */}
           {step === 2 && (
             <div className="space-y-6">
+              {sampleFile && (
+                <div className={`rounded-2xl border px-4 py-3 text-xs leading-relaxed ${
+                  consentChecked
+                    ? 'border-[#304A39]/25 bg-[#EEF0E8] text-[#304A39]'
+                    : 'border-[#D78F77]/50 bg-[#F3DCD0]/65 text-[#8E4C35]'
+                }`}>
+                  <strong>Voice sample attached:</strong> {sampleFile.name}
+                  {consentChecked
+                    ? ' — ready to clone when you click Save family member on Step 5. Choose a backup standard voice below.'
+                    : ' — permission checkbox on Step 2 is unchecked, so we will use a standard voice unless you go back and confirm.'}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <h2 className="font-editorial text-3xl text-[#28332B]">Choose voice preference &amp; language</h2>
                 <p className="text-sm text-[#747B70]">
@@ -771,6 +783,18 @@ export function CreateCompanionPage() {
           {/* STEP 4 — Preview compatible standard voices */}
           {step === 3 && (
             <div className="space-y-6">
+              {sampleFile && (
+                <div className={`rounded-2xl border px-4 py-3 text-xs leading-relaxed ${
+                  consentChecked
+                    ? 'border-[#304A39]/25 bg-[#EEF0E8] text-[#304A39]'
+                    : 'border-[#D78F77]/50 bg-[#F3DCD0]/65 text-[#8E4C35]'
+                }`}>
+                  <strong>Your uploaded/recorded clip stays attached:</strong> {sampleFile.name}.{' '}
+                  {consentChecked
+                    ? 'Cloning happens when you click Save family member on Step 5 — these previews are only backup standard voices.'
+                    : 'Go back to Step 2 and check permission if you want this clip cloned.'}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <h2 className="font-editorial text-3xl text-[#28332B]">Preview a standard voice</h2>
                 <p className="text-sm text-[#747B70]">
